@@ -44,6 +44,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
+	case errors.Is(err, domain.ErrGroupNotFound):
+		writeError(w, http.StatusNotFound, "group_not_found", "group not found or session is not a participant")
 	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, domain.ErrConflict):

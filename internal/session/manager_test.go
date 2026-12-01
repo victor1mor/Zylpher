@@ -334,3 +334,7 @@ func (failingEngine) SendText(context.Context, domain.Session, domain.TextMessag
 func (failingEngine) SendMedia(context.Context, domain.Session, domain.MediaMessageRequest) (domain.MessageResult, error) {
 	return domain.MessageResult{}, nil
 }
+
+func (failingEngine) ListGroups(context.Context, domain.Session) ([]domain.Group, error) {
+	return nil, nil
+}

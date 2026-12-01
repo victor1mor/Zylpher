@@ -71,7 +71,10 @@ func TestReplyDestinationForTextAndMedia(t *testing.T) {
 		{"5511999999999@s.whatsapp.net", "5511999999999@s.whatsapp.net"},
 		{"12345678901234567@lid", "12345678901234567@lid"},
 		{"12345678901234567:3@lid", "12345678901234567@lid"},
-		{"5511999999999@g.us", ""},
+		{"120363012345678901@g.us", "120363012345678901@g.us"},
+		{"5511999999999-1600000000@g.us", "5511999999999-1600000000@g.us"},
+		{"120363012345678901:1@g.us", ""},
+		{"status@broadcast", ""},
 		{"not-a-contact@lid", ""},
 	} {
 		t.Run(tc.from, func(t *testing.T) {

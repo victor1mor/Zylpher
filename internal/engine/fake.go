@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ type Fake struct {
 	mu       sync.Mutex
 	next     int
 	statuses map[string]domain.SessionStatus
+	groups   []domain.Group
 }
 
 func NewFake() *Fake {
@@ -62,6 +64,25 @@ func (f *Fake) QRCode(ctx context.Context, session domain.Session) (string, bool
 		return "", false, err
 	}
 	return "", false, nil
+}
+
+// SetGroups defines the groups returned by ListGroups.
+func (f *Fake) SetGroups(groups []domain.Group) {
+	f.mu.Lock()
+	f.groups = slices.Clone(groups)
+	f.mu.Unlock()
+}
+
+func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.groups == nil {
+		return []domain.Group{}, nil
+	}
+	return slices.Clone(f.groups), nil
 }
 
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {

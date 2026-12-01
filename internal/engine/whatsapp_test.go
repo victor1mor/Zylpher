@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,6 +79,17 @@ func TestParseDestination(t *testing.T) {
 		{"18446744073709551616@lid", "", ""},
 		{"0@lid", "", ""},
 		{"status@broadcast", "", ""},
+		{" 120363012345678901@g.us ", "120363012345678901@g.us", "120363012345678901@g.us"},
+		{"5511999999999-1600000000@g.us", "5511999999999-1600000000@g.us", "5511999999999-1600000000@g.us"},
+		{"120363012345678901", "", ""},
+		{"120363012345678901:2@g.us", "", ""},
+		{"120363012345678901.1@g.us", "", ""},
+		{"1-2-3@g.us", "", ""},
+		{"-1@g.us", "", ""},
+		{"0@g.us", "", ""},
+		{"@g.us", "", ""},
+		{"abc@g.us", "", ""},
+		{"120363012345678901@g.us@g.us", "", ""},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			jid, to, err := ParseDestination(tc.input)
@@ -217,9 +229,67 @@ func TestSendError(t *testing.T) {
 		{whatsmeow.ErrMessageTimedOut, domain.ErrSendTimedOut},
 		{whatsmeow.ErrServerReturnedError, domain.ErrRemoteFailure},
 		{context.DeadlineExceeded, domain.ErrSendTimedOut},
+		{fmt.Errorf("failed to get group members: %w", whatsmeow.ErrNotInGroup), domain.ErrGroupNotFound},
+		{fmt.Errorf("failed to get group members: %w", whatsmeow.ErrGroupNotFound), domain.ErrGroupNotFound},
 	} {
 		if got := sendError(tt.err); !errors.Is(got, tt.want) {
 			t.Errorf("sendError(%v) = %v, want %v", tt.err, got, tt.want)
 		}
+	}
+}
+
+func TestJoinedGroupsKeepsOnlyJIDAndNameSortedByName(t *testing.T) {
+	member := types.GroupParticipant{JID: types.NewJID("5511999999999", types.DefaultUserServer)}
+	infos := []*types.GroupInfo{
+		{JID: types.NewJID("120363000000000002", types.GroupServer), GroupName: types.GroupName{Name: "monitoramento"}, Participants: []types.GroupParticipant{member}},
+		nil,
+		{JID: types.NewJID("5511999999999", types.DefaultUserServer), GroupName: types.GroupName{Name: "contato"}},
+		{JID: types.NewJID("120363000000000001", types.GroupServer), GroupName: types.GroupName{Name: "alertas"}},
+		{JID: types.NewJID("120363000000000000", types.GroupServer), GroupName: types.GroupName{Name: "alertas"}},
+	}
+	got := joinedGroups(infos)
+	want := []domain.Group{
+		{JID: "120363000000000000@g.us", Name: "alertas"},
+		{JID: "120363000000000001@g.us", Name: "alertas"},
+		{JID: "120363000000000002@g.us", Name: "monitoramento"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("groups = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("groups = %#v, want %#v", got, want)
+		}
+	}
+	if groups := joinedGroups(nil); groups == nil || len(groups) != 0 {
+		t.Fatalf("empty groups = %#v, want empty slice", groups)
+	}
+}
+
+func TestGroupQueryError(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		want error
+	}{
+		{whatsmeow.ErrNotConnected, domain.ErrSessionNotWorking},
+		{whatsmeow.ErrNotLoggedIn, domain.ErrSessionNotWorking},
+		{whatsmeow.ErrIQTimedOut, domain.ErrRemoteFailure},
+		{context.DeadlineExceeded, domain.ErrRemoteFailure},
+		{context.Canceled, context.Canceled},
+	} {
+		if got := groupQueryError(tt.err); !errors.Is(got, tt.want) {
+			t.Errorf("groupQueryError(%v) = %v, want %v", tt.err, got, tt.want)
+		}
+	}
+}
+
+func TestListGroupsRequiresConnection(t *testing.T) {
+	client, err := NewWhatsApp(context.Background(), filepath.Join(t.TempDir(), "whatsapp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	if _, err := client.ListGroups(context.Background(), domain.Session{Name: "default"}); !errors.Is(err, domain.ErrSessionNotWorking) {
+		t.Fatalf("ListGroups error = %v, want %v", err, domain.ErrSessionNotWorking)
 	}
 }

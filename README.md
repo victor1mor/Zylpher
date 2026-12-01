@@ -262,6 +262,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/start` | Inicia uma sessao. |
 | `POST` | `/sessions/{name}/stop` | Para uma sessao. |
 | `POST` | `/sessions/{name}/logout` | Desvincula o aparelho, para a sessão e exige novo pareamento no próximo início. |
+| `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
@@ -281,13 +282,30 @@ curl -fsS http://127.0.0.1:8080/sessions/default/messages/text \
   -d '{"to":"NUMERO_AUTORIZADO","text":"Teste do Zylpher"}'
 ```
 
+Para enviar a um grupo, a conta da sessão precisa participar dele. Liste os
+grupos e use o `jid` terminado em `@g.us` em `to`, no texto ou na mídia. A
+lista traz apenas o JID e o nome de cada grupo, sem participantes.
+
+```bash
+curl -fsS http://127.0.0.1:8080/sessions/default/groups \
+  -H "Authorization: Bearer $ZYLPHER_API_KEY"
+
+curl -fsS http://127.0.0.1:8080/sessions/default/messages/text \
+  -H "Authorization: Bearer $ZYLPHER_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"JID_DO_GRUPO@g.us","text":"Teste do Zylpher"}'
+```
+
+Se o grupo não existe ou a conta não participa dele, o envio responde `404`
+com o código `group_not_found`.
+
 Todas as rotas, inclusive `/health`, exigem o header Bearer. Bodies JSON tem
 limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 `_` ou `-`.
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 13
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 14
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go
@@ -545,7 +563,12 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 - O cliente WhatsApp nao e oficial; mudancas do protocolo podem interromper o
   funcionamento ou causar restricoes na conta.
 - Texto e midia (foto, audio, video, documento) desde a `v1.1.0`. Nao
-  administra figurinhas, chamadas, stories ou grupos.
+  administra figurinhas, chamadas ou stories.
+- Envia texto e mídia a grupos de que a conta já participa. Não cria grupos
+  nem administra participantes ou convites.
+- Mensagens recebidas em grupos chegam em `message.received` com `from` igual
+  ao autor e sem identificar o grupo. Responder a esse `from` envia a mensagem
+  no privado do autor.
 - Os anexos ficam em claro no disco até a exclusão pela API ou pela limpeza
   periódica. Proteja a pasta de dados como as credenciais.
 - Uma indisponibilidade prolongada do receptor pode aumentar a fila de

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -263,11 +265,63 @@ func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request
 	}, nil
 }
 
-// ParseDestination returns an individual WhatsApp address and its canonical API representation.
+// ListGroups returns the groups the session participates in, sorted by name.
+func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	loggingOut := w.loggingOut
+	client := w.client
+	w.mu.Unlock()
+	if loggingOut {
+		return nil, domain.ErrSessionNotWorking
+	}
+	// ponytail: read-only query; the lock is not held so incoming events keep flowing.
+	infos, err := client.GetJoinedGroups(ctx)
+	if err != nil {
+		return nil, groupQueryError(err)
+	}
+	return joinedGroups(infos), nil
+}
+
+func joinedGroups(infos []*types.GroupInfo) []domain.Group {
+	groups := make([]domain.Group, 0, len(infos))
+	for _, info := range infos {
+		if info == nil || info.JID.Server != types.GroupServer {
+			continue
+		}
+		groups = append(groups, domain.Group{JID: info.JID.String(), Name: info.Name})
+	}
+	slices.SortFunc(groups, func(a, b domain.Group) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.JID, b.JID))
+	})
+	return groups
+}
+
+func groupQueryError(err error) error {
+	switch {
+	case errors.Is(err, whatsmeow.ErrNotConnected), errors.Is(err, whatsmeow.ErrNotLoggedIn):
+		return domain.ErrSessionNotWorking
+	case errors.Is(err, context.Canceled):
+		return err
+	default:
+		return fmt.Errorf("%w: list WhatsApp groups: %w", domain.ErrRemoteFailure, err)
+	}
+}
+
+// ParseDestination returns an individual or group WhatsApp address and its canonical API representation.
 // Bare phone numbers retain their existing digits-only representation.
 func ParseDestination(input string) (types.JID, string, error) {
 	input = strings.TrimSpace(input)
 	user, server, qualified := strings.Cut(input, "@")
+	if server == types.GroupServer {
+		if !validGroupID(user) {
+			return types.EmptyJID, "", domain.ErrInvalidInput
+		}
+		jid := types.NewJID(user, types.GroupServer)
+		return jid, jid.String(), nil
+	}
 	if !qualified {
 		user = strings.TrimPrefix(user, "+")
 		server = types.DefaultUserServer
@@ -295,6 +349,21 @@ func ParseDestination(input string) (types.JID, string, error) {
 		return jid, jid.String(), nil
 	}
 	return jid, user, nil
+}
+
+// validGroupID accepts current numeric group IDs and the legacy creator-timestamp form.
+func validGroupID(user string) bool {
+	parts := strings.Split(user, "-")
+	if len(parts) > 2 {
+		return false
+	}
+	for _, part := range parts {
+		id, err := strconv.ParseUint(part, 10, 64)
+		if err != nil || id == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func textMessage(text string) *waE2E.Message {
@@ -382,6 +451,8 @@ func sendError(err error) error {
 		return domain.ErrSessionNotWorking
 	case errors.Is(err, whatsmeow.ErrRecipientADJID), errors.Is(err, whatsmeow.ErrUnknownServer):
 		return domain.ErrInvalidInput
+	case errors.Is(err, whatsmeow.ErrNotInGroup), errors.Is(err, whatsmeow.ErrGroupNotFound):
+		return domain.ErrGroupNotFound
 	case errors.Is(err, whatsmeow.ErrMessageTimedOut), errors.Is(err, context.DeadlineExceeded):
 		return domain.ErrSendTimedOut
 	case errors.Is(err, whatsmeow.ErrServerReturnedError):

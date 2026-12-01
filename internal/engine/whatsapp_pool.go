@@ -125,6 +125,14 @@ func (p *WhatsAppPool) SendMedia(ctx context.Context, session domain.Session, re
 	return client.SendMedia(ctx, session, request)
 }
 
+func (p *WhatsAppPool) ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return nil, domain.ErrSessionNotWorking
+	}
+	return client.ListGroups(ctx, session)
+}
+
 func (p *WhatsAppPool) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

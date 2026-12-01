@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -91,6 +92,28 @@ func (s *Server) handleLogoutSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, session)
+}
+
+func (s *Server) handleListGroups(w http.ResponseWriter, r *http.Request) {
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return
+	}
+	groups, err := s.engine.ListGroups(r.Context(), session)
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group query failed")
+		return
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, groups)
 }
 
 func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {

@@ -59,6 +59,17 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	_, err = sdk.GetSessionQR(ctx, name)
 	requireClientError(t, err, http.StatusNotFound, "qr_unavailable")
 
+	const group = "120363012345678901@g.us"
+	eng.SetGroups([]domain.Group{{JID: group, Name: "monitoramento"}})
+	if groups, err := sdk.ListGroups(ctx, name); err != nil || len(groups) != 1 || groups[0].Jid != group || groups[0].Name != "monitoramento" {
+		t.Fatalf("groups = %+v, err = %v", groups, err)
+	}
+	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: group, Text: "alerta"}); err != nil || sent.To != group {
+		t.Fatalf("group text = %+v, err = %v", sent, err)
+	}
+	_, err = sdk.ListGroups(ctx, "missing")
+	requireClientError(t, err, http.StatusNotFound, "not_found")
+
 	const lid = "12345@lid"
 	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: lid, Text: "oi"}); err != nil ||
 		sent.To != lid || sent.Status != "sent" || sent.Timestamp.IsZero() {

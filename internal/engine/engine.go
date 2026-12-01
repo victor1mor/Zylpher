@@ -14,6 +14,7 @@ type Engine interface {
 	QRCode(ctx context.Context, session domain.Session) (string, bool, error)
 	SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error)
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
+	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
 }
 
 type StatusHandler func(ctx context.Context, name string, status domain.SessionStatus)

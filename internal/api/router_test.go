@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -210,6 +211,11 @@ func TestSendTextFlow(t *testing.T) {
 	if result.Session != "default" || result.To != "5511999999999" || result.Status != "sent" || result.ID == "" || result.Timestamp.IsZero() {
 		t.Fatalf("message result = %#v", result)
 	}
+
+	group := doJSON[domain.MessageResult](t, router, http.MethodPost, "/sessions/default/messages/text", `{"to":" 120363012345678901@g.us ","text":"alerta"}`, http.StatusOK)
+	if group.To != "120363012345678901@g.us" || group.Status != "sent" {
+		t.Fatalf("group message result = %#v", group)
+	}
 }
 
 func TestSendTextDispatchesWebhook(t *testing.T) {
@@ -275,6 +281,9 @@ func TestSendTextErrors(t *testing.T) {
 		`{"to":"+0123456789","text":"oi"}`,
 		`{"to":"5511 99999999","text":"oi"}`,
 		`{"to":"5511999999999999","text":"oi"}`,
+		`{"to":"120363012345678901","text":"oi"}`,
+		`{"to":"120363012345678901:1@g.us","text":"oi"}`,
+		`{"to":"status@broadcast","text":"oi"}`,
 	} {
 		doJSON[domain.ErrorResponse](t, router, http.MethodPost, "/sessions/default/messages/text", body, http.StatusBadRequest)
 	}
@@ -290,6 +299,7 @@ func TestSendTextMapsEngineErrors(t *testing.T) {
 		{domain.ErrInvalidInput, http.StatusBadRequest, "invalid_input"},
 		{domain.ErrSendTimedOut, http.StatusGatewayTimeout, "send_timeout"},
 		{domain.ErrRemoteFailure, http.StatusBadGateway, "remote_failure"},
+		{domain.ErrGroupNotFound, http.StatusNotFound, "group_not_found"},
 	} {
 		t.Run(tt.wantCode, func(t *testing.T) {
 			manager := session.NewManager()
@@ -345,4 +355,72 @@ func doJSON[T any](t *testing.T, handler http.Handler, method string, path strin
 		t.Fatalf("decode response: %v; body: %s", err, res.Body.String())
 	}
 	return value
+}
+
+func TestListGroups(t *testing.T) {
+	fake := engine.NewFake()
+	fake.SetGroups([]domain.Group{{JID: "120363012345678901@g.us", Name: "monitoramento"}})
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), session.NewManager(), fake, nil)
+
+	doJSON[domain.ErrorResponse](t, router, http.MethodGet, "/sessions/missing/groups", "", http.StatusNotFound)
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
+	stopped := doJSON[domain.ErrorResponse](t, router, http.MethodGet, "/sessions/default/groups", "", http.StatusConflict)
+	if stopped.Error != "session_not_working" {
+		t.Fatalf("stopped error = %#v", stopped)
+	}
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
+
+	req := httptest.NewRequest(http.MethodGet, "/sessions/default/groups", nil)
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+	if got := strings.TrimSpace(res.Body.String()); got != `[{"jid":"120363012345678901@g.us","name":"monitoramento"}]` {
+		t.Fatalf("groups body = %s", got)
+	}
+
+	empty := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), session.NewManager(), engine.NewFake(), nil)
+	doJSON[domain.Session](t, empty, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
+	doJSON[domain.Session](t, empty, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
+	res = httptest.NewRecorder()
+	empty.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/sessions/default/groups", nil))
+	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != "[]" {
+		t.Fatalf("empty groups = %d %s", res.Code, got)
+	}
+}
+
+func TestListGroupsMapsEngineErrors(t *testing.T) {
+	for _, tt := range []struct {
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{domain.ErrSessionNotWorking, http.StatusConflict, "session_not_working"},
+		{fmt.Errorf("%w: list WhatsApp groups: timeout", domain.ErrRemoteFailure), http.StatusBadGateway, "remote_failure"},
+	} {
+		t.Run(tt.wantCode, func(t *testing.T) {
+			router := NewRouter(
+				slog.New(slog.NewTextHandler(io.Discard, nil)),
+				session.NewManager(),
+				groupErrorEngine{Fake: engine.NewFake(), err: tt.err},
+				nil,
+			)
+			doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
+			doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
+			response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, "/sessions/default/groups", "", tt.wantStatus)
+			if response.Error != tt.wantCode || strings.Contains(response.Message, "timeout") {
+				t.Fatalf("error = %#v, want code %q without internal detail", response, tt.wantCode)
+			}
+		})
+	}
+}
+
+type groupErrorEngine struct {
+	*engine.Fake
+	err error
+}
+
+func (e groupErrorEngine) ListGroups(context.Context, domain.Session) ([]domain.Group, error) {
+	return nil, e.err
 }

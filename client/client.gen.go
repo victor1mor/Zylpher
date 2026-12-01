@@ -26,6 +26,11 @@ type CreateSessionRequest struct {
 	Name string `json:"name"`
 }
 
+type Group struct {
+	Jid  string `json:"jid"`
+	Name string `json:"name"`
+}
+
 type SendMediaParams struct {
 	To       string
 	Kind     string
@@ -75,6 +80,11 @@ func (c *Client) CreateSession(ctx context.Context, body CreateSessionRequest) (
 // GetSession Consultar a sessão e atualizar seu estado real.
 func (c *Client) GetSession(ctx context.Context, name string) (Session, error) {
 	return readJSON[Session](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// ListGroups Listar os grupos da sessão.
+func (c *Client) ListGroups(ctx context.Context, name string) ([]Group, error) {
+	return readJSON[[]Group](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups", url.PathEscape(name)), 200, requestOptions{}))
 }
 
 // LogoutSession Desvincular o aparelho da sessão.

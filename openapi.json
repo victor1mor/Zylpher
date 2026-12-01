@@ -155,6 +155,25 @@
         }
       }
     },
+    "/sessions/{name}/groups": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "get": {
+        "operationId": "listGroups",
+        "summary": "Listar os grupos da sessão",
+        "description": "Consulta no WhatsApp os grupos de que a sessão participa. Devolve só o JID e o nome, por ordem de nome. Use o JID em to para enviar texto ou mídia ao grupo.",
+        "responses": {
+          "200": { "description": "Grupos por ordem de nome.", "content": {
+            "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Group" } } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não concluiu a consulta (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/messages/text": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
@@ -281,8 +300,8 @@
       "MessageSent": { "description": "WhatsApp aceitou o envio.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResult" } } } },
       "BadRequest": { "description": "Entrada inválida (invalid_input), JSON inválido ou acima de 64 KiB (invalid_json) ou falha de leitura do corpo de mídia (invalid_body).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "Unauthorized": { "description": "Chave Bearer ausente ou inválida (unauthorized).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "NotFound": { "description": "Sessão ou anexo ausente (not_found), QR indisponível (qr_unavailable) ou armazenamento de anexos desativado (media_disabled).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Conflict": { "description": "Sessão já existente ou em andamento (conflict), ou envio sem sessão WORKING (session_not_working).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "Sessão ou anexo ausente (not_found), QR indisponível (qr_unavailable), armazenamento de anexos desativado (media_disabled) ou grupo inexistente ou sem participação da sessão (group_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Conflict": { "description": "Sessão já existente ou em andamento (conflict), ou envio ou consulta sem sessão WORKING (session_not_working).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "MediaTooLarge": { "description": "Arquivo maior que ZYLPHER_MEDIA_MAX_BYTES (media_too_large).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "InternalError": { "description": "Falha interna (internal_error ou encode_error).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "RemoteFailure": { "description": "Falha de envio no WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
@@ -295,8 +314,16 @@
       "MediaKind": { "type": "string", "enum": ["image", "audio", "video", "document"] },
       "Destination": {
         "type": "string",
-        "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, ou JID individual @s.whatsapp.net ou @lid. Para responder, use payload.from de message.received na mesma sessão. Identificadores de dispositivo são removidos.",
-        "examples": ["12345@lid"]
+        "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, JID individual @s.whatsapp.net ou @lid, ou JID de grupo @g.us listado em GET /sessions/{name}/groups. Para responder, use payload.from de message.received na mesma sessão. Identificadores de dispositivo são removidos.",
+        "examples": ["12345@lid", "120363012345678901@g.us"]
+      },
+      "Group": {
+        "type": "object",
+        "required": ["jid", "name"],
+        "properties": {
+          "jid": { "type": "string", "examples": ["120363012345678901@g.us"] },
+          "name": { "type": "string" }
+        }
       },
       "Session": {
         "type": "object",
