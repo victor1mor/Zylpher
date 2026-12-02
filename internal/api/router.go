@@ -40,6 +40,7 @@ func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.
 	mux.HandleFunc("GET /metrics", server.handleMetrics)
 	mux.HandleFunc("GET /sessions", server.handleListSessions)
 	mux.HandleFunc("GET /sessions/{name}", server.handleGetSession)
+	mux.HandleFunc("DELETE /sessions/{name}", server.handleDeleteSession)
 	mux.HandleFunc("GET /sessions/{name}/qr", server.handleGetSessionQR)
 	mux.HandleFunc("POST /sessions", server.handleCreateSession)
 	mux.HandleFunc("POST /sessions/{name}/start", server.handleStartSession)

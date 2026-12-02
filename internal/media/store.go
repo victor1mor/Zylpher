@@ -149,6 +149,25 @@ func (s *Store) Delete(session, id string) error {
 	return nil
 }
 
+func (s *Store) DeleteSession(session string) error {
+	if !validSession(session) || strings.TrimSpace(s.dir) == "" {
+		return domain.ErrInvalidInput
+	}
+	if !filepath.IsLocal(session) {
+		// Reserved Windows device names cannot have a media directory.
+		return nil
+	}
+	root, err := os.OpenRoot(s.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.RemoveAll(session)
+}
+
 // Sweep deletes what nobody fetched in time, so the disk does not keep attachments forever.
 // It returns how many attachments it removed.
 func (s *Store) Sweep(maxAge time.Duration, now time.Time) (int, error) {

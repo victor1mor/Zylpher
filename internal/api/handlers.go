@@ -94,6 +94,22 @@ func (s *Server) handleLogoutSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, session)
 }
 
+func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
+	err := s.sessions.Delete(r.Context(), r.PathValue("name"), func(ctx context.Context, name string) error {
+		if s.media != nil {
+			if err := s.media.DeleteSession(name); err != nil {
+				return err
+			}
+		}
+		return s.webhook.DeleteSession(ctx, name)
+	})
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleListGroups(w http.ResponseWriter, r *http.Request) {
 	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
 	if err != nil {
@@ -137,6 +153,13 @@ func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrSessionNotWorking)
 		return
 	}
+
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
 
 	result, err := s.engine.SendText(r.Context(), session, request)
 	if err != nil {

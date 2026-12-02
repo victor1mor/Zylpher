@@ -82,6 +82,11 @@ func (c *Client) GetSession(ctx context.Context, name string) (Session, error) {
 	return readJSON[Session](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s", url.PathEscape(name)), 200, requestOptions{}))
 }
 
+// DeleteSession Excluir uma sessão parada e seus dados locais.
+func (c *Client) DeleteSession(ctx context.Context, name string) error {
+	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s", url.PathEscape(name)), 204, requestOptions{}))
+}
+
 // ListGroups Listar os grupos da sessão.
 func (c *Client) ListGroups(ctx context.Context, name string) ([]Group, error) {
 	return readJSON[[]Group](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups", url.PathEscape(name)), 200, requestOptions{}))

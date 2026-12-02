@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,6 +22,7 @@ const maxRetryDelay = 5 * time.Minute
 
 type outbox struct {
 	db               *sql.DB
+	deliveryMu       sync.Mutex
 	destination      [sha256.Size]byte
 	wake             chan struct{}
 	deliveryFailures atomic.Uint64
@@ -36,18 +38,36 @@ func OpenPersistentDispatcher(ctx context.Context, path, endpoint, secret string
 	if secret == "" {
 		return nil, errors.New("webhook secret is required")
 	}
+	db, err := openOutbox(ctx, path, true)
+	if err != nil {
+		return nil, err
+	}
+	d := NewDispatcher(endpoint, secret, client)
+	// Pending message content belongs to the configured receiver.
+	httpClient := *d.client
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	d.client = &httpClient
+	d.outbox = &outbox{db: db, destination: sha256.Sum256([]byte(endpoint)), wake: make(chan struct{}, 1)}
+	return d, nil
+}
+
+func openOutbox(ctx context.Context, path string, create bool) (*sql.DB, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
 	dir := filepath.Dir(absolute)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+	flags := os.O_RDWR
+	if create {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return nil, err
+		}
+		flags |= os.O_CREATE
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return nil, err
-	}
-	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := os.OpenFile(absolute, flags, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -71,13 +91,7 @@ func OpenPersistentDispatcher(ctx context.Context, path, endpoint, secret string
 		return nil, err
 	}
 
-	d := NewDispatcher(endpoint, secret, client)
-	// Pending message content belongs to the configured receiver.
-	httpClient := *d.client
-	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	d.client = &httpClient
-	d.outbox = &outbox{db: db, destination: sha256.Sum256([]byte(endpoint)), wake: make(chan struct{}, 1)}
-	return d, nil
+	return db, nil
 }
 
 func migrateOutbox(ctx context.Context, db *sql.DB) error {
@@ -124,6 +138,39 @@ func (q *outbox) enqueue(ctx context.Context, body []byte) error {
 	return err
 }
 
+func (d *Dispatcher) DeleteSession(ctx context.Context, name string) error {
+	if d == nil {
+		return nil
+	}
+	var db *sql.DB
+	if d.outbox != nil {
+		// Wait for any delivery already selected by the worker.
+		d.outbox.deliveryMu.Lock()
+		defer d.outbox.deliveryMu.Unlock()
+		db = d.outbox.db
+	} else {
+		if d.path == "" {
+			return nil
+		}
+		var err error
+		db, err = openOutbox(ctx, d.path, false)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+	}
+	// ponytail: scan pending events across receivers; add a session column and index if queues grow.
+	_, err := db.ExecContext(ctx, `
+		DELETE FROM webhook_outbox
+		WHERE CASE WHEN json_valid(CAST(body AS TEXT))
+			THEN json_extract(CAST(body AS TEXT), '$.session') END = ?
+	`, name)
+	return err
+}
+
 // Close releases the outbox after Run has returned.
 func (d *Dispatcher) Close() error {
 	return d.outbox.db.Close()
@@ -153,6 +200,8 @@ func (d *Dispatcher) Run(ctx context.Context, log *slog.Logger) {
 
 func (d *Dispatcher) deliverNext(ctx context.Context, log *slog.Logger) (time.Duration, error) {
 	q := d.outbox
+	q.deliveryMu.Lock()
+	defer q.deliveryMu.Unlock()
 	var id, nextAttempt int64
 	var attempts int
 	var body []byte

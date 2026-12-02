@@ -19,6 +19,8 @@ type Manager struct {
 	sessions     map[string]domain.Session
 	manualStops  map[string]bool
 	loggingOut   map[string]bool
+	deleting     map[string]bool
+	sending      map[string]int
 	store        *storage.FileSessionStore
 	engine       engine.Engine
 	eventHandler domain.EventHandler
@@ -32,7 +34,11 @@ func NewManagerWithEngine(eng engine.Engine) *Manager {
 	if eng == nil {
 		eng = engine.NewFake()
 	}
-	return &Manager{sessions: make(map[string]domain.Session), manualStops: make(map[string]bool), loggingOut: make(map[string]bool), engine: eng}
+	return &Manager{
+		sessions: make(map[string]domain.Session), manualStops: make(map[string]bool),
+		loggingOut: make(map[string]bool), deleting: make(map[string]bool), sending: make(map[string]int),
+		engine: eng,
+	}
 }
 
 func NewManagerWithStore(ctx context.Context, store *storage.FileSessionStore) (*Manager, error) {
@@ -50,7 +56,9 @@ func NewManagerWithStoreAndEngine(ctx context.Context, store *storage.FileSessio
 	if err != nil {
 		return nil, err
 	}
-	return &Manager{sessions: sessions, manualStops: make(map[string]bool), loggingOut: make(map[string]bool), store: store, engine: eng}, nil
+	manager := NewManagerWithEngine(eng)
+	manager.sessions, manager.store = sessions, store
+	return manager, nil
 }
 
 func (m *Manager) SetEventHandler(handler domain.EventHandler) {
@@ -138,7 +146,7 @@ func (m *Manager) Create(ctx context.Context, name string) (domain.Session, erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if _, exists := m.sessions[name]; exists {
+	if _, exists := m.sessions[name]; exists || m.deleting[strings.ToLower(name)] {
 		return domain.Session{}, domain.ErrConflict
 	}
 	m.sessions[name] = session
@@ -343,6 +351,90 @@ func (m *Manager) Logout(ctx context.Context, name string) (domain.Session, erro
 		m.manualStops[name] = true
 	}
 	return session, err
+}
+
+// BeginSend keeps a message and its webhook associated with the same session until release.
+func (m *Manager) BeginSend(session domain.Session) (release func(), err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	current, exists := m.sessions[session.Name]
+	if !exists || !current.CreatedAt.Equal(session.CreatedAt) {
+		return nil, domain.ErrNotFound
+	}
+	if current.Status != domain.SessionWorking || m.deleting[strings.ToLower(session.Name)] {
+		return nil, domain.ErrSessionNotWorking
+	}
+	m.sending[session.Name]++
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.sending[session.Name]--
+		if m.sending[session.Name] == 0 {
+			delete(m.sending, session.Name)
+		}
+	}, nil
+}
+
+func (m *Manager) Delete(ctx context.Context, name string, purge func(context.Context, string) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	name, err := normalizeSessionName(name)
+	if err != nil {
+		return domain.ErrInvalidInput
+	}
+	folded := strings.ToLower(name)
+	m.mu.Lock()
+	session, exists := m.sessions[name]
+	if !exists {
+		m.mu.Unlock()
+		return domain.ErrNotFound
+	}
+	if session.Status != domain.SessionStopped || m.loggingOut[name] || m.sending[name] != 0 {
+		m.mu.Unlock()
+		return domain.ErrConflict
+	}
+	// Media directories use the session name and can alias on case-insensitive filesystems.
+	for other := range m.sessions {
+		if other != name && strings.EqualFold(other, name) {
+			m.mu.Unlock()
+			return fmt.Errorf("%w: session names differ only by case", domain.ErrConflict)
+		}
+	}
+	m.loggingOut[name], m.deleting[folded] = true, true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.loggingOut, name)
+		delete(m.deleting, folded)
+		m.mu.Unlock()
+	}()
+
+	if err := m.engine.Logout(ctx, session); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.manualStops[name] = true
+	m.mu.Unlock()
+
+	// Once unlinked, finish local cleanup even if the HTTP caller disconnects.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := m.engine.DeleteCredentials(name); err != nil {
+		return err
+	}
+	if err := purge(ctx, name); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, name)
+	if err := m.saveLocked(ctx); err != nil {
+		m.sessions[name] = session
+		return err
+	}
+	delete(m.manualStops, name)
+	return nil
 }
 
 func (m *Manager) setStatusLocked(ctx context.Context, session domain.Session, status domain.SessionStatus) (domain.Session, error) {

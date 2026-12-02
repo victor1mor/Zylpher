@@ -38,11 +38,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	var webhooks *webhook.Dispatcher
+	outboxPath := filepath.Join(cfg.DataDir, "webhooks.db")
+	webhooks := webhook.NewInactiveDispatcher(outboxPath)
 	if cfg.WebhookURL != "" {
 		openCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		var err error
-		webhooks, err = webhook.OpenPersistentDispatcher(openCtx, filepath.Join(cfg.DataDir, "webhooks.db"), cfg.WebhookURL, cfg.WebhookSecret, nil)
+		webhooks, err = webhook.OpenPersistentDispatcher(openCtx, outboxPath, cfg.WebhookURL, cfg.WebhookSecret, nil)
 		cancel()
 		if err != nil {
 			log.Error("failed to open webhook outbox", "error", err)
@@ -68,7 +69,7 @@ func main() {
 		log.Error("failed to load sessions", "error", err)
 		os.Exit(1)
 	}
-	if webhooks != nil {
+	if cfg.WebhookURL != "" {
 		deliver := func(event domain.WebhookEvent) {
 			enqueueCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()

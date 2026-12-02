@@ -41,6 +41,7 @@ type WhatsApp struct {
 	pairCancel context.CancelFunc
 	media      *media.Store
 	loggingOut bool
+	incoming   sync.WaitGroup
 
 	statusCtx    context.Context
 	cancelStatus context.CancelFunc
@@ -414,24 +415,23 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	if w.client.Store.ID != nil {
 		recipient = *w.client.Store.ID
 	}
-	w.mu.Unlock()
-
 	if handler == nil || session == "" || recipient.IsEmpty() {
+		w.mu.Unlock()
 		return
 	}
-	if incoming, ok := mediaPart(message.Message); ok {
-		go func() {
+	w.incoming.Add(1)
+	w.mu.Unlock()
+
+	go func() {
+		defer w.incoming.Done()
+		if incoming, ok := mediaPart(message.Message); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 			defer cancel()
 			handler(domain.MessageReceivedEvent(receivedMedia(ctx, store, w.client.Download, session, recipient, message, incoming)))
-		}()
-		return
-	}
-	received, ok := receivedMessage(session, recipient, message)
-	if ok {
-		// ponytail: one goroutine per text; add a bounded queue when sustained traffic proves necessary.
-		go handler(domain.MessageReceivedEvent(received))
-	}
+		} else if received, ok := receivedMessage(session, recipient, message); ok {
+			handler(domain.MessageReceivedEvent(received))
+		}
+	}()
 }
 
 func (w *WhatsApp) emitStatus(status domain.SessionStatus) {
@@ -499,12 +499,14 @@ func (w *WhatsApp) Pair(ctx context.Context, render func(string)) error {
 func (w *WhatsApp) Close() error {
 	w.cancelStatus()
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.loggingOut = true
 	if w.pairCancel != nil {
 		w.pairCancel()
 	}
 	w.qrCode = ""
+	w.mu.Unlock()
 	w.client.Disconnect()
+	w.incoming.Wait()
 	return w.container.Close()
 }
 

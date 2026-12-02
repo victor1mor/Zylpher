@@ -66,6 +66,8 @@ func (f *Fake) QRCode(ctx context.Context, session domain.Session) (string, bool
 	return "", false, nil
 }
 
+func (f *Fake) DeleteCredentials(string) error { return nil }
+
 // SetGroups defines the groups returned by ListGroups.
 func (f *Fake) SetGroups(groups []domain.Group) {
 	f.mu.Lock()

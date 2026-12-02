@@ -96,6 +96,9 @@ func TestOpenAPIContract(t *testing.T) {
 		{"GET", "/sessions/{name}/media/{id}", "/sessions/default/media/attachment", "", "", 200},
 		{"DELETE", "/sessions/{name}/media/{id}", "/sessions/default/media/attachment", "", "", 204},
 		{"GET", "/sessions/{name}/media/{id}", "/sessions/default/media/attachment", "", "", 404},
+		{"DELETE", "/sessions/{name}", "/sessions/default", "", "", 409},
+		{"DELETE", "/sessions/{name}", "/sessions/second", "", "", 204},
+		{"DELETE", "/sessions/{name}", "/sessions/second", "", "", 404},
 	} {
 		t.Run(tc.method+" "+tc.path+"/"+strconv.Itoa(tc.status), func(t *testing.T) {
 			var op operation

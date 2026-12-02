@@ -82,6 +82,19 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
+      },
+      "delete": {
+        "operationId": "deleteSession",
+        "summary": "Excluir uma sessão parada e seus dados locais",
+        "responses": {
+          "204": { "description": "Sessão, credenciais, anexos e webhooks pendentes excluídos. Corpo vazio." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "A sessão deve estar STOPPED, sem operação em andamento ou outro nome que difira apenas por maiúsculas e minúsculas.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não concluiu o logout (logout_failed).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
       }
     },
     "/sessions/{name}/qr": {

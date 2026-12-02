@@ -311,6 +311,8 @@ func (failingEngine) Logout(context.Context, domain.Session) error {
 	return domain.ErrLogoutFailed
 }
 
+func (failingEngine) DeleteCredentials(string) error { return nil }
+
 func (failingEngine) Connect(context.Context, domain.Session) error {
 	return errors.New("connection failed")
 }

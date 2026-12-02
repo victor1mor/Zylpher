@@ -104,6 +104,13 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+
 	result, err := s.engine.SendMedia(r.Context(), session, domain.MediaMessageRequest{
 		To: to, Kind: kind, MimeType: contentType, Caption: caption, FileName: fileName, Voice: voice, Data: data,
 	})

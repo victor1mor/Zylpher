@@ -18,6 +18,7 @@ type Dispatcher struct {
 	secret []byte
 	client *http.Client
 	outbox *outbox
+	path   string
 }
 
 func NewDispatcher(url string, secret string, client *http.Client) *Dispatcher {
@@ -25,6 +26,11 @@ func NewDispatcher(url string, secret string, client *http.Client) *Dispatcher {
 		client = http.DefaultClient
 	}
 	return &Dispatcher{url: url, secret: []byte(secret), client: client}
+}
+
+// NewInactiveDispatcher allows deletion from an existing queue while delivery is disabled.
+func NewInactiveDispatcher(path string) *Dispatcher {
+	return &Dispatcher{path: path}
 }
 
 func (d *Dispatcher) Dispatch(ctx context.Context, event domain.WebhookEvent) error {

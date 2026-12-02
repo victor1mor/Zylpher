@@ -93,6 +93,22 @@ func (p *WhatsAppPool) Logout(ctx context.Context, session domain.Session) error
 	return client.Close()
 }
 
+// DeleteCredentials removes only the database of an already logged-out session.
+func (p *WhatsAppPool) DeleteCredentials(name string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.clients[name] != nil {
+		return domain.ErrConflict
+	}
+	database := p.database(name)
+	for _, suffix := range []string{"-wal", "-shm", "-journal", ""} {
+		if err := os.Remove(database + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (p *WhatsAppPool) Status(ctx context.Context, session domain.Session) (domain.SessionStatus, error) {
 	client := p.existing(session.Name)
 	if client == nil {
