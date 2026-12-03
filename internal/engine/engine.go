@@ -16,6 +16,7 @@ type Engine interface {
 	SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error)
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
+	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)
 }
 
 type StatusHandler func(ctx context.Context, name string, status domain.SessionStatus)

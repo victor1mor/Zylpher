@@ -266,6 +266,38 @@ func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request
 	}, nil
 }
 
+// ListContacts reads the linked device's local cache while the session is connected.
+func (w *WhatsApp) ListContacts(ctx context.Context, _ domain.Session) ([]domain.Contact, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	if w.loggingOut || !w.client.IsConnected() || !w.client.IsLoggedIn() {
+		w.mu.Unlock()
+		return nil, domain.ErrSessionNotWorking
+	}
+	infos, err := w.client.Store.Contacts.GetAllContacts(ctx)
+	w.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return knownContacts(infos), nil
+}
+
+func knownContacts(infos map[types.JID]types.ContactInfo) []domain.Contact {
+	contacts := make([]domain.Contact, 0, len(infos))
+	for jid, info := range infos {
+		if jid.User == "" || (jid.Server != types.DefaultUserServer && jid.Server != types.HiddenUserServer) {
+			continue
+		}
+		name := cmp.Or(strings.TrimSpace(info.FullName), strings.TrimSpace(info.FirstName),
+			strings.TrimSpace(info.BusinessName), strings.TrimSpace(info.PushName))
+		contacts = append(contacts, domain.Contact{JID: jid.String(), Name: name})
+	}
+	slices.SortFunc(contacts, func(a, b domain.Contact) int { return strings.Compare(a.JID, b.JID) })
+	return contacts
+}
+
 // ListGroups returns the groups the session participates in, sorted by name.
 func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group, error) {
 	if err := ctx.Err(); err != nil {

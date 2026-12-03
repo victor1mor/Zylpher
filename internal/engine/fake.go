@@ -16,6 +16,7 @@ type Fake struct {
 	next     int
 	statuses map[string]domain.SessionStatus
 	groups   []domain.Group
+	contacts map[string][]domain.Contact
 }
 
 func NewFake() *Fake {
@@ -85,6 +86,24 @@ func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group
 		return []domain.Group{}, nil
 	}
 	return slices.Clone(f.groups), nil
+}
+
+func (f *Fake) SetContacts(name string, contacts []domain.Contact) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.contacts == nil {
+		f.contacts = make(map[string][]domain.Contact)
+	}
+	f.contacts[name] = slices.Clone(contacts)
+}
+
+func (f *Fake) ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]domain.Contact{}, f.contacts[session.Name]...), nil
 }
 
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {

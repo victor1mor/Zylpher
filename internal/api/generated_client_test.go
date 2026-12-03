@@ -59,6 +59,28 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	_, err = sdk.GetSessionQR(ctx, name)
 	requireClientError(t, err, http.StatusNotFound, "qr_unavailable")
 
+	const contactJID = "12345@lid"
+	const contactName = "Contato de prova"
+	eng.SetContacts(name, []domain.Contact{{JID: contactJID, Name: contactName}})
+	_, err = wrongKey.ListContacts(ctx, name)
+	requireClientError(t, err, http.StatusUnauthorized, "unauthorized")
+	contacts, err := sdk.ListContacts(ctx, name)
+	if err != nil || len(contacts) != 1 || contacts[0].Jid != contactJID ||
+		contacts[0].Name == nil || *contacts[0].Name != contactName {
+		t.Fatalf("contacts = %+v, err = %v", contacts, err)
+	}
+	if empty, err := sdk.ListContacts(ctx, "default"); err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("other session contacts = %+v, err = %v, want []", empty, err)
+	}
+	if _, err := sdk.StopSession(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sdk.ListContacts(ctx, name)
+	requireClientError(t, err, http.StatusConflict, "session_not_working")
+	if _, err := sdk.StartSession(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+
 	const group = "120363012345678901@g.us"
 	eng.SetGroups([]domain.Group{{JID: group, Name: "monitoramento"}})
 	if groups, err := sdk.ListGroups(ctx, name); err != nil || len(groups) != 1 || groups[0].Jid != group || groups[0].Name != "monitoramento" {

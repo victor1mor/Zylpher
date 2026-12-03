@@ -263,6 +263,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/stop` | Para uma sessao. |
 | `POST` | `/sessions/{name}/logout` | Desvincula o aparelho, para a sessão e exige novo pareamento no próximo início. |
 | `DELETE` | `/sessions/{name}` | Exclui uma sessão em `STOPPED` e seus dados locais. |
+| `GET` | `/sessions/{name}/contacts` | Lista os contatos conhecidos pelo dispositivo vinculado à sessão. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
@@ -276,6 +277,13 @@ locais e os webhooks ainda na fila, mesmo com a entrega desativada. O
 sucesso retorna `204`. A API retorna `409` se houver uma operação em
 andamento ou se outra sessão tiver um nome que difira só por maiúsculas
 e minúsculas. Cópias de eventos já entregues pertencem ao receptor.
+
+`GET /sessions/{name}/contacts` requer uma sessão `WORKING`. A rota lê o
+cache local do dispositivo vinculado e retorna JIDs individuais em ordem
+de JID, com `name` quando disponível ou `[]` se o cache estiver vazio.
+A cobertura depende da sincronização com o WhatsApp. Uma mesma pessoa
+pode aparecer com um JID `@s.whatsapp.net` e outro `@lid`. No cliente
+Go, use `ListContacts`.
 
 Com uma sessão em `WORKING`, envie um texto para um número autorizado.
 Use o número com DDI e DDD, com ou sem o prefixo `+`. Para responder a um
@@ -314,7 +322,7 @@ limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 15
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 16
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go

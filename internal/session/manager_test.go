@@ -340,3 +340,7 @@ func (failingEngine) SendMedia(context.Context, domain.Session, domain.MediaMess
 func (failingEngine) ListGroups(context.Context, domain.Session) ([]domain.Group, error) {
 	return nil, nil
 }
+
+func (failingEngine) ListContacts(context.Context, domain.Session) ([]domain.Contact, error) {
+	return nil, nil
+}

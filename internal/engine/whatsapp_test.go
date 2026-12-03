@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -280,6 +281,24 @@ func TestGroupQueryError(t *testing.T) {
 		if got := groupQueryError(tt.err); !errors.Is(got, tt.want) {
 			t.Errorf("groupQueryError(%v) = %v, want %v", tt.err, got, tt.want)
 		}
+	}
+}
+
+func TestKnownContacts(t *testing.T) {
+	contacts := knownContacts(map[types.JID]types.ContactInfo{
+		types.NewJID("88", types.HiddenUserServer):  {FullName: "  Nome salvo ", PushName: "Alternativo"},
+		types.NewJID("22", types.DefaultUserServer): {},
+		types.NewJID("11", types.DefaultUserServer): {PushName: "Nome do perfil"},
+		types.NewJID("123", types.GroupServer):      {FullName: "Grupo"},
+		types.NewJID("", types.DefaultUserServer):   {FullName: "Inválido"},
+	})
+	want := []domain.Contact{
+		{JID: "11@s.whatsapp.net", Name: "Nome do perfil"},
+		{JID: "22@s.whatsapp.net"},
+		{JID: "88@lid", Name: "Nome salvo"},
+	}
+	if !slices.Equal(contacts, want) {
+		t.Fatalf("contacts = %+v, want %+v", contacts, want)
 	}
 }
 

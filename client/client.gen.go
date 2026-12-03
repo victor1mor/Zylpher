@@ -26,6 +26,11 @@ type CreateSessionRequest struct {
 	Name string `json:"name"`
 }
 
+type Contact struct {
+	Jid  string  `json:"jid"`
+	Name *string `json:"name,omitempty"`
+}
+
 type Group struct {
 	Jid  string `json:"jid"`
 	Name string `json:"name"`
@@ -85,6 +90,11 @@ func (c *Client) GetSession(ctx context.Context, name string) (Session, error) {
 // DeleteSession Excluir uma sessão parada e seus dados locais.
 func (c *Client) DeleteSession(ctx context.Context, name string) error {
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s", url.PathEscape(name)), 204, requestOptions{}))
+}
+
+// ListContacts Listar os contatos conhecidos pela sessão.
+func (c *Client) ListContacts(ctx context.Context, name string) ([]Contact, error) {
+	return readJSON[[]Contact](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts", url.PathEscape(name)), 200, requestOptions{}))
 }
 
 // ListGroups Listar os grupos da sessão.
