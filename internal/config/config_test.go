@@ -17,8 +17,8 @@ func TestLoadDefaults(t *testing.T) {
 
 	cfg := Load()
 
-	if cfg.Addr != "127.0.0.1:8080" {
-		t.Fatalf("Addr = %q, want %q", cfg.Addr, "127.0.0.1:8080")
+	if cfg.Addr != "127.0.0.1:7360" {
+		t.Fatalf("Addr = %q, want %q", cfg.Addr, "127.0.0.1:7360")
 	}
 	if cfg.APIKey != "" {
 		t.Fatalf("APIKey = %q, want empty", cfg.APIKey)

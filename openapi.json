@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "description": "Envie a chave ZYLPHER_API_KEY como Bearer nas rotas da API. Os corpos JSON têm limite de 64 KiB. Os webhooks saem do Zylpher para a URL configurada e usam HMAC."
   },
-  "servers": [{ "url": "http://127.0.0.1:8080", "description": "Endereço padrão" }],
+  "servers": [{ "url": "http://127.0.0.1:7360", "description": "Endereço padrão" }],
   "security": [{ "bearerAuth": [] }],
   "paths": {
     "/health": {

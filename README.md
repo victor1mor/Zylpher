@@ -103,7 +103,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now zylpher
 export ZYLPHER_API_KEY="$(sudo sed -n 's/^ZYLPHER_API_KEY=//p' /etc/zylpher/zylpher.env)"
 curl -fsS --retry 30 --retry-delay 1 --retry-connrefused \
-  -H "Authorization: Bearer $ZYLPHER_API_KEY" http://127.0.0.1:8080/health
+  -H "Authorization: Bearer $ZYLPHER_API_KEY" http://127.0.0.1:7360/health
 ```
 
 Se o serviço falhar ao iniciar, consulte `sudo systemctl status --no-pager zylpher`
@@ -115,7 +115,7 @@ No mesmo terminal, crie a sessão `default` uma vez, inicie-a e abra o QR no
 terminal local.
 
 ```bash
-base=http://127.0.0.1:8080
+base=http://127.0.0.1:7360
 auth="Authorization: Bearer $ZYLPHER_API_KEY"
 
 curl -fsS -H "$auth" -H 'Content-Type: application/json' \
@@ -211,7 +211,7 @@ Quando o servidor iniciar, crie e inicie a sessão no PowerShell. O mesmo
 procedimento de leitura do QR pelo WhatsApp se aplica.
 
 ```powershell
-$base = 'http://127.0.0.1:8080'
+$base = 'http://127.0.0.1:7360'
 $headers = @{ Authorization = "Bearer $env:ZYLPHER_API_KEY" }
 Invoke-RestMethod -Headers $headers -Uri "$base/health"
 Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json' -Body '{"name":"default"}' -Uri "$base/sessions"
@@ -236,7 +236,7 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 
 | Variavel | Padrao | Uso |
 | --- | --- | --- |
-| `ZYLPHER_ADDR` | `127.0.0.1:8080` | Endereco do servidor HTTP. |
+| `ZYLPHER_ADDR` | `127.0.0.1:7360` | Endereco do servidor HTTP. |
 | `ZYLPHER_API_KEY` | obrigatoria | Chave enviada como `Authorization: Bearer`. |
 | `ZYLPHER_DATA_DIR` | `data` | Pasta dos dados de sessão, mídia e fila de webhooks. |
 | `ZYLPHER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. |
@@ -244,6 +244,10 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 | `ZYLPHER_WEBHOOK_SECRET` | condicional | Obrigatoria quando o webhook estiver ativo. |
 | `ZYLPHER_MEDIA_MAX_BYTES` | `16777216` | Maior anexo aceito, nos dois sentidos (1 a 104857600). |
 | `ZYLPHER_MEDIA_TTL` | `24h` | Idade a partir da qual a limpeza remove anexos recebidos (minimo `1m`). |
+
+Os endereços padrão usam o bloco `7360–7369` do Zylpher. Em instalações
+existentes, confira o endereço dos clientes da API, o valor de
+`ZYLPHER_ADDR` e a URL do receptor em `ZYLPHER_WEBHOOK_URL`.
 
 ## API
 
@@ -303,7 +307,7 @@ diretamente em `to`, na sessão indicada pelo evento. Os JIDs de contato
 de dispositivo, o envio usa o JID do contato.
 
 ```bash
-curl -fsS http://127.0.0.1:8080/sessions/default/messages/text \
+curl -fsS http://127.0.0.1:7360/sessions/default/messages/text \
   -H "Authorization: Bearer $ZYLPHER_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"to":"NUMERO_AUTORIZADO","text":"Teste do Zylpher"}'
@@ -314,10 +318,10 @@ grupos e use o `jid` terminado em `@g.us` em `to`, no texto ou na mídia. A
 lista traz apenas o JID e o nome de cada grupo, sem participantes.
 
 ```bash
-curl -fsS http://127.0.0.1:8080/sessions/default/groups \
+curl -fsS http://127.0.0.1:7360/sessions/default/groups \
   -H "Authorization: Bearer $ZYLPHER_API_KEY"
 
-curl -fsS http://127.0.0.1:8080/sessions/default/messages/text \
+curl -fsS http://127.0.0.1:7360/sessions/default/messages/text \
   -H "Authorization: Bearer $ZYLPHER_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"to":"JID_DO_GRUPO@g.us","text":"Teste do Zylpher"}'
@@ -336,7 +340,7 @@ O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 17
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go
-c, err := client.New("http://127.0.0.1:8080", os.Getenv("ZYLPHER_API_KEY"), nil)
+c, err := client.New("http://127.0.0.1:7360", os.Getenv("ZYLPHER_API_KEY"), nil)
 if err != nil {
     return err
 }
@@ -433,7 +437,7 @@ No exemplo, defina `DESTINO` com o número autorizado, incluindo o DDI e
 usando apenas dígitos.
 
 ```bash
-curl -X POST "http://localhost:8080/sessions/default/messages/media?to=$DESTINO&kind=audio&voice=true" \
+curl -X POST "http://localhost:7360/sessions/default/messages/media?to=$DESTINO&kind=audio&voice=true" \
   -H "Authorization: Bearer $ZYLPHER_API_KEY" \
   -H "Content-Type: audio/ogg; codecs=opus" \
   --data-binary @resposta.ogg
@@ -501,7 +505,7 @@ envio e a falha de gravação aparece no log.
 Consulte `GET /metrics` com a mesma chave da API.
 
 ```bash
-curl -fsS http://127.0.0.1:8080/metrics \
+curl -fsS http://127.0.0.1:7360/metrics \
   -H "Authorization: Bearer $ZYLPHER_API_KEY"
 ```
 
@@ -524,7 +528,7 @@ tempo constante contra o HMAC calculado sobre os bytes exatos recebidos.
 
 ### Receptor local em systemd
 
-`cmd/zylpher-webhook-receiver` escuta em `127.0.0.1:18441`. Ele verifica a
+`cmd/zylpher-webhook-receiver` escuta em `127.0.0.1:7361`. Ele verifica a
 assinatura e grava o JSON original em SQLite antes de confirmar a entrega.
 O SHA-256 do corpo evita duplicatas em retentativas. Cada corpo pode ter até
 1 MiB, e o banco retém os eventos até que o operador faça a limpeza.
@@ -545,7 +549,7 @@ Ative a unidade com `systemctl daemon-reload` e
 `systemctl enable --now zylpher-webhook-receiver.service`. A rota `/ready`
 retorna HTTP 204, e o banco fica em
 `/var/lib/zylpher-webhook-receiver/events.db`. Configure
-`ZYLPHER_WEBHOOK_URL=http://127.0.0.1:18441/webhook` no Zylpher e reinicie
+`ZYLPHER_WEBHOOK_URL=http://127.0.0.1:7361/webhook` no Zylpher e reinicie
 `zylpher.service`.
 
 ## Seguranca

@@ -36,7 +36,7 @@ func main() {
 		log.Fatal("could not initialize webhook store")
 	}
 	server := &http.Server{
-		Addr:              "127.0.0.1:18441",
+		Addr:              "127.0.0.1:7361",
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

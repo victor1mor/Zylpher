@@ -29,7 +29,7 @@ type Config struct {
 
 func Load() Config {
 	return Config{
-		Addr:          env("ZYLPHER_ADDR", "127.0.0.1:8080"),
+		Addr:          env("ZYLPHER_ADDR", "127.0.0.1:7360"),
 		APIKey:        os.Getenv("ZYLPHER_API_KEY"),
 		DataDir:       env("ZYLPHER_DATA_DIR", "data"),
 		LogLevel:      env("ZYLPHER_LOG_LEVEL", "info"),
