@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -34,6 +35,7 @@ type WhatsApp struct {
 	mu         sync.Mutex
 	client     *whatsmeow.Client
 	container  *sqlstore.Container
+	chatDB     *sql.DB
 	session    string
 	events     domain.EventHandler
 	statuses   StatusHandler
@@ -63,9 +65,14 @@ func NewWhatsApp(ctx context.Context, database string) (*WhatsApp, error) {
 		return nil, fmt.Errorf("restrict credential directory: %w", err)
 	}
 
-	container, err := sqlstore.New(ctx, "sqlite", databaseURI(database), nil)
+	db, err := sql.Open("sqlite", databaseURI(database))
 	if err != nil {
 		return nil, fmt.Errorf("open credential store: %w", err)
+	}
+	container := sqlstore.NewWithDB(db, "sqlite", nil)
+	if err := container.Upgrade(ctx); err != nil {
+		_ = container.Close()
+		return nil, fmt.Errorf("upgrade credential store: %w", err)
 	}
 	if err := os.Chmod(database, 0o600); err != nil {
 		_ = container.Close()
@@ -76,8 +83,12 @@ func NewWhatsApp(ctx context.Context, database string) (*WhatsApp, error) {
 		_ = container.Close()
 		return nil, fmt.Errorf("load device: %w", err)
 	}
+	if err := createChatTable(ctx, db); err != nil {
+		_ = container.Close()
+		return nil, fmt.Errorf("create observed chat table: %w", err)
+	}
 	statusCtx, cancelStatus := context.WithCancel(context.Background())
-	whatsapp := &WhatsApp{client: whatsmeow.NewClient(device, nil), container: container, statusCtx: statusCtx, cancelStatus: cancelStatus}
+	whatsapp := &WhatsApp{client: whatsmeow.NewClient(device, nil), container: container, chatDB: db, statusCtx: statusCtx, cancelStatus: cancelStatus}
 	whatsapp.client.SetMediaHTTPClient(&http.Client{Transport: mediaDownloadTransport{http.DefaultTransport}})
 	whatsapp.client.AddEventHandler(whatsapp.handleEvent)
 	return whatsapp, nil
@@ -257,6 +268,7 @@ func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request
 	if err != nil {
 		return domain.MessageResult{}, sendError(err)
 	}
+	w.recordSentChat(ctx, recipient, response.Timestamp)
 	return domain.MessageResult{
 		ID:        string(response.ID),
 		Session:   session.Name,
@@ -444,10 +456,11 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	session := w.session
 	store := w.media
 	var recipient types.JID
-	if w.client.Store.ID != nil {
-		recipient = *w.client.Store.ID
+	if device := w.client.Store.ID; device != nil {
+		recipient = *device
 	}
-	if handler == nil || session == "" || recipient.IsEmpty() {
+	observed := observedMessage(message)
+	if (handler == nil && !observed) || session == "" || recipient.IsEmpty() {
 		w.mu.Unlock()
 		return
 	}
@@ -456,6 +469,12 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 
 	go func() {
 		defer w.incoming.Done()
+		if observed {
+			w.recordChat(context.Background(), recipient, message.Info.Chat, message.Info.Timestamp)
+		}
+		if handler == nil {
+			return
+		}
 		if incoming, ok := mediaPart(message.Message); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 			defer cancel()

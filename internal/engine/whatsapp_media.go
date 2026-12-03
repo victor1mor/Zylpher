@@ -234,6 +234,7 @@ func (w *WhatsApp) SendMedia(ctx context.Context, session domain.Session, reques
 	if err != nil {
 		return domain.MessageResult{}, sendError(err)
 	}
+	w.recordSentChat(ctx, recipient, response.Timestamp)
 	return domain.MessageResult{
 		ID:        string(response.ID),
 		Session:   session.Name,

@@ -26,6 +26,11 @@ type CreateSessionRequest struct {
 	Name string `json:"name"`
 }
 
+type Chat struct {
+	Jid           string    `json:"jid"`
+	LastMessageAt time.Time `json:"last_message_at"`
+}
+
 type Contact struct {
 	Jid  string  `json:"jid"`
 	Name *string `json:"name,omitempty"`
@@ -90,6 +95,11 @@ func (c *Client) GetSession(ctx context.Context, name string) (Session, error) {
 // DeleteSession Excluir uma sessão parada e seus dados locais.
 func (c *Client) DeleteSession(ctx context.Context, name string) error {
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s", url.PathEscape(name)), 204, requestOptions{}))
+}
+
+// ListChats Listar as conversas observadas pela sessão.
+func (c *Client) ListChats(ctx context.Context, name string) ([]Chat, error) {
+	return readJSON[[]Chat](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats", url.PathEscape(name)), 200, requestOptions{}))
 }
 
 // ListContacts Listar os contatos conhecidos pela sessão.

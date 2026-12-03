@@ -264,6 +264,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/logout` | Desvincula o aparelho, para a sessão e exige novo pareamento no próximo início. |
 | `DELETE` | `/sessions/{name}` | Exclui uma sessão em `STOPPED` e seus dados locais. |
 | `GET` | `/sessions/{name}/contacts` | Lista os contatos conhecidos pelo dispositivo vinculado à sessão. |
+| `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
@@ -284,6 +285,15 @@ de JID, com `name` quando disponível ou `[]` se o cache estiver vazio.
 A cobertura depende da sincronização com o WhatsApp. Uma mesma pessoa
 pode aparecer com um JID `@s.whatsapp.net` e outro `@lid`. No cliente
 Go, use `ListContacts`.
+
+`GET /sessions/{name}/chats` requer uma sessão `WORKING`. Retorna `jid`
+e `last_message_at` de conversas individuais e grupos com atividade
+observada a partir da ativação do recurso. A lista começa vazia, ordena
+da atividade mais recente à mais antiga e usa o JID para desempatar.
+O SQLite guarda apenas esses metadados por dispositivo vinculado,
+inclusive com webhooks desativados. Reiniciar preserva a lista.
+Desvincular ou excluir a sessão remove o catálogo. No cliente Go, use
+`ListChats`.
 
 Com uma sessão em `WORKING`, envie um texto para um número autorizado.
 Use o número com DDI e DDD, com ou sem o prefixo `+`. Para responder a um
@@ -322,7 +332,7 @@ limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 16
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 17
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go

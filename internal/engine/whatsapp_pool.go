@@ -141,6 +141,14 @@ func (p *WhatsAppPool) SendMedia(ctx context.Context, session domain.Session, re
 	return client.SendMedia(ctx, session, request)
 }
 
+func (p *WhatsAppPool) ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return nil, domain.ErrSessionNotWorking
+	}
+	return client.ListChats(ctx, session)
+}
+
 func (p *WhatsAppPool) ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error) {
 	client := p.existing(session.Name)
 	if client == nil {

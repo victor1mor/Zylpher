@@ -110,6 +110,24 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return
+	}
+	chats, err := s.engine.ListChats(r.Context(), session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, chats)
+}
+
 func (s *Server) handleListContacts(w http.ResponseWriter, r *http.Request) {
 	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
 	if err != nil {

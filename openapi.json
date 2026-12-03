@@ -168,6 +168,24 @@
         }
       }
     },
+    "/sessions/{name}/chats": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "get": {
+        "operationId": "listChats",
+        "summary": "Listar as conversas observadas pela sessão",
+        "description": "Lista conversas individuais e grupos com mensagens observadas pelo motor após a ativação do recurso. Requer uma sessão WORKING.",
+        "responses": {
+          "200": { "description": "Conversas da mais recente à mais antiga, com desempate por JID. Lista vazia quando nenhuma conversa foi observada.", "content": {
+            "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Chat" } } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
     "/sessions/{name}/contacts": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "get": {
@@ -347,6 +365,14 @@
         "type": "string",
         "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, JID individual @s.whatsapp.net ou @lid, ou JID de grupo @g.us listado em GET /sessions/{name}/groups. Para responder, use payload.from de message.received na mesma sessão. Identificadores de dispositivo são removidos.",
         "examples": ["12345@lid", "120363012345678901@g.us"]
+      },
+      "Chat": {
+        "type": "object",
+        "required": ["jid", "last_message_at"],
+        "properties": {
+          "jid": { "type": "string", "examples": ["12345@lid"] },
+          "last_message_at": { "type": "string", "format": "date-time" }
+        }
       },
       "Contact": {
         "type": "object",

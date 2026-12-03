@@ -72,10 +72,15 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if empty, err := sdk.ListContacts(ctx, "default"); err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("other session contacts = %+v, err = %v, want []", empty, err)
 	}
+	if chats, err := sdk.ListChats(ctx, name); err != nil || chats == nil || len(chats) != 0 {
+		t.Fatalf("chats = %+v, err = %v, want []", chats, err)
+	}
 	if _, err := sdk.StopSession(ctx, name); err != nil {
 		t.Fatal(err)
 	}
 	_, err = sdk.ListContacts(ctx, name)
+	requireClientError(t, err, http.StatusConflict, "session_not_working")
+	_, err = sdk.ListChats(ctx, name)
 	requireClientError(t, err, http.StatusConflict, "session_not_working")
 	if _, err := sdk.StartSession(ctx, name); err != nil {
 		t.Fatal(err)

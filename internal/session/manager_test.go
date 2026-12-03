@@ -344,3 +344,7 @@ func (failingEngine) ListGroups(context.Context, domain.Session) ([]domain.Group
 func (failingEngine) ListContacts(context.Context, domain.Session) ([]domain.Contact, error) {
 	return nil, nil
 }
+
+func (failingEngine) ListChats(context.Context, domain.Session) ([]domain.Chat, error) {
+	return nil, nil
+}

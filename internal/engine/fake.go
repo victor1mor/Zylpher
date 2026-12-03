@@ -106,6 +106,10 @@ func (f *Fake) ListContacts(ctx context.Context, session domain.Session) ([]doma
 	return append([]domain.Contact{}, f.contacts[session.Name]...), nil
 }
 
+func (f *Fake) ListChats(ctx context.Context, _ domain.Session) ([]domain.Chat, error) {
+	return []domain.Chat{}, ctx.Err()
+}
+
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {
 	if len(request.Data) == 0 || !request.Kind.Valid() {
 		return domain.MessageResult{}, domain.ErrInvalidInput
