@@ -278,6 +278,29 @@ func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request
 	}, nil
 }
 
+// CheckNumber queries WhatsApp for one normalized international phone number.
+func (w *WhatsApp) CheckNumber(ctx context.Context, _ domain.Session, phone string) (bool, error) {
+	w.mu.Lock()
+	client := w.client
+	working := !w.loggingOut && client.IsConnected() && client.IsLoggedIn()
+	w.mu.Unlock()
+	if !working {
+		return false, domain.ErrSessionNotWorking
+	}
+	results, err := client.IsOnWhatsApp(ctx, []string{"+" + phone})
+	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
+		return false, domain.ErrSessionNotWorking
+	}
+	if err != nil || len(results) != 1 {
+		return false, domain.ErrRemoteFailure
+	}
+	query := results[0].Query
+	if query != "" && strings.TrimPrefix(query, "+") != phone {
+		return false, domain.ErrRemoteFailure
+	}
+	return results[0].IsIn, nil
+}
+
 // ListContacts reads the linked device's local cache while the session is connected.
 func (w *WhatsApp) ListContacts(ctx context.Context, _ domain.Session) ([]domain.Contact, error) {
 	if err := ctx.Err(); err != nil {

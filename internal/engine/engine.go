@@ -18,6 +18,7 @@ type Engine interface {
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
 	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)
 	ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error)
+	CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error)
 }
 
 type StatusHandler func(ctx context.Context, name string, status domain.SessionStatus)

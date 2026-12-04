@@ -12,13 +12,77 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/victor1mor/Zylpher/client"
 	"github.com/victor1mor/Zylpher/internal/domain"
+	"github.com/victor1mor/Zylpher/internal/engine"
 	"github.com/victor1mor/Zylpher/internal/media"
+	"github.com/victor1mor/Zylpher/internal/session"
 )
+
+func TestCheckNumber(t *testing.T) {
+	ctx := t.Context()
+	driver := &numberCheckEngine{Fake: engine.NewFake()}
+	router := NewRouter(nil, session.NewManagerWithEngine(driver), driver, nil)
+	server := httptest.NewServer(RequireAPIKey(router, "test-key"))
+	defer server.Close()
+	sdk, err := client.New(server.URL, "test-key", server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"working", "stopped"} {
+		if _, err := sdk.CreateSession(ctx, client.CreateSessionRequest{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sdk.StartSession(ctx, "working"); err != nil {
+		t.Fatal(err)
+	}
+	for _, phone := range []string{"0123456789", "12025550123@s.whatsapp.net", "12345@lid", "12345@g.us"} {
+		_, err := sdk.CheckNumber(ctx, "working", client.CheckNumberRequest{Phone: phone})
+		requireClientError(t, err, http.StatusBadRequest, "invalid_input")
+	}
+	_, err = sdk.CheckNumber(ctx, "stopped", client.CheckNumberRequest{Phone: "+12025550123"})
+	requireClientError(t, err, http.StatusConflict, "session_not_working")
+	if calls := driver.calls.Load(); calls != 0 {
+		t.Fatalf("engine received %d calls for rejected requests", calls)
+	}
+
+	for _, test := range []struct {
+		phone      string
+		registered bool
+	}{{"+12025550123", true}, {"12025550124", false}} {
+		got, err := sdk.CheckNumber(ctx, "working", client.CheckNumberRequest{Phone: test.phone})
+		if err != nil || got.Registered != test.registered {
+			t.Fatalf("phone %q: registered = %v, error = %v", test.phone, got.Registered, err)
+		}
+	}
+	_, err = sdk.CheckNumber(ctx, "working", client.CheckNumberRequest{Phone: "12025550125"})
+	requireClientError(t, err, http.StatusBadGateway, "remote_failure")
+}
+
+type numberCheckEngine struct {
+	*engine.Fake
+	calls atomic.Int32
+}
+
+func (e *numberCheckEngine) CheckNumber(_ context.Context, session domain.Session, phone string) (bool, error) {
+	e.calls.Add(1)
+	if session.Name != "working" {
+		return false, domain.ErrSessionNotWorking
+	}
+	switch phone {
+	case "12025550123":
+		return true, nil
+	case "12025550124":
+		return false, nil
+	default:
+		return false, domain.ErrRemoteFailure
+	}
+}
 
 func TestGeneratedClientAgainstAPI(t *testing.T) {
 	router, store, eng := newMediaRouter(t, 64)

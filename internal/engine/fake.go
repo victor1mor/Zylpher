@@ -110,6 +110,10 @@ func (f *Fake) ListChats(ctx context.Context, _ domain.Session) ([]domain.Chat, 
 	return []domain.Chat{}, ctx.Err()
 }
 
+func (f *Fake) CheckNumber(ctx context.Context, _ domain.Session, _ string) (bool, error) {
+	return false, ctx.Err()
+}
+
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {
 	if len(request.Data) == 0 || !request.Kind.Valid() {
 		return domain.MessageResult{}, domain.ErrInvalidInput

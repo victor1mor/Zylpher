@@ -128,6 +128,39 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, chats)
 }
 
+func (s *Server) handleCheckNumber(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Phone string `json:"phone"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	_, phone, err := engine.ParseDestination(request.Phone)
+	if err != nil || strings.Contains(phone, "@") {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return
+	}
+	registered, err := s.engine.CheckNumber(r.Context(), session, phone)
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp number check failed")
+		return
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"registered": registered})
+}
+
 func (s *Server) handleListContacts(w http.ResponseWriter, r *http.Request) {
 	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
 	if err != nil {

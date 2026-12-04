@@ -348,3 +348,7 @@ func (failingEngine) ListContacts(context.Context, domain.Session) ([]domain.Con
 func (failingEngine) ListChats(context.Context, domain.Session) ([]domain.Chat, error) {
 	return nil, nil
 }
+
+func (failingEngine) CheckNumber(context.Context, domain.Session, string) (bool, error) {
+	return false, nil
+}

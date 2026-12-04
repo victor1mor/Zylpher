@@ -149,6 +149,14 @@ func (p *WhatsAppPool) ListChats(ctx context.Context, session domain.Session) ([
 	return client.ListChats(ctx, session)
 }
 
+func (p *WhatsAppPool) CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return false, domain.ErrSessionNotWorking
+	}
+	return client.CheckNumber(ctx, session, phone)
+}
+
 func (p *WhatsAppPool) ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error) {
 	client := p.existing(session.Name)
 	if client == nil {

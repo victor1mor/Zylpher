@@ -62,6 +62,14 @@ type SendTextRequest struct {
 	To   string `json:"to"`
 }
 
+type CheckNumberRequest struct {
+	Phone string `json:"phone"`
+}
+
+type CheckNumberResponse struct {
+	Registered bool `json:"registered"`
+}
+
 type GetSessionQRResponse struct {
 	Code    string `json:"code"`
 	Session string `json:"session"`
@@ -147,6 +155,11 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 // SendText Enviar texto em uma sessão WORKING.
 func (c *Client) SendText(ctx context.Context, name string, body SendTextRequest) (MessageResult, error) {
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/text", url.PathEscape(name)), 200, body)
+}
+
+// CheckNumber Verificar se um número está cadastrado no WhatsApp.
+func (c *Client) CheckNumber(ctx context.Context, name string, body CheckNumberRequest) (CheckNumberResponse, error) {
+	return writeJSON[CheckNumberResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/numbers/check", url.PathEscape(name)), 200, body)
 }
 
 // GetSessionQR Consultar o QR textual do pareamento.
