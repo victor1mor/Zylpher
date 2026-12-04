@@ -186,6 +186,33 @@
         }
       }
     },
+    "/sessions/{name}/chats/archive": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "setChatArchived",
+        "summary": "Arquivar ou desarquivar uma conversa individual",
+        "description": "Exige uma sessão WORKING. Arquivar também desafixa a conversa no WhatsApp.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["chat", "archived"],
+            "properties": {
+              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] },
+              "archived": { "type": "boolean", "description": "Use true para arquivar e false para desarquivar." }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Estado de arquivamento atualizado no WhatsApp, sem corpo na resposta." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha na atualização de arquivamento com o WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/numbers/check": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {

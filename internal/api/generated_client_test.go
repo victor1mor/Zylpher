@@ -161,6 +161,9 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err := sdk.SendChatPresence(ctx, name, client.SendChatPresenceRequest{Chat: "12345@lid", State: "composing"}); err != nil {
 		t.Fatalf("chat presence: %v", err)
 	}
+	if err := sdk.SetChatArchived(ctx, name, client.SetChatArchivedRequest{Chat: "12345@lid", Archived: false}); err != nil {
+		t.Fatalf("chat archive: %v", err)
+	}
 	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: group, Text: "alerta"}); err != nil || sent.To != group {
 		t.Fatalf("group text = %+v, err = %v", sent, err)
 	}

@@ -31,6 +31,11 @@ type Chat struct {
 	LastMessageAt time.Time `json:"last_message_at"`
 }
 
+type SetChatArchivedRequest struct {
+	Archived bool   `json:"archived"`
+	Chat     string `json:"chat"`
+}
+
 type Contact struct {
 	Jid  string  `json:"jid"`
 	Name *string `json:"name,omitempty"`
@@ -118,6 +123,11 @@ func (c *Client) DeleteSession(ctx context.Context, name string) error {
 // ListChats Listar as conversas observadas pela sessão.
 func (c *Client) ListChats(ctx context.Context, name string) ([]Chat, error) {
 	return readJSON[[]Chat](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// SetChatArchived Arquivar ou desarquivar uma conversa individual.
+func (c *Client) SetChatArchived(ctx context.Context, name string, body SetChatArchivedRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/archive", url.PathEscape(name)), 204, body))
 }
 
 // ListContacts Listar os contatos conhecidos pela sessão.

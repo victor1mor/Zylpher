@@ -274,6 +274,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
+| `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
 | `DELETE` | `/sessions/{name}/media/{id}` | Apaga um anexo recebido depois de buscado. |
@@ -309,6 +310,13 @@ O SQLite guarda apenas esses metadados por dispositivo vinculado,
 inclusive com webhooks desativados. Reiniciar preserva a lista.
 Desvincular ou excluir a sessão remove o catálogo. No cliente Go, use
 `ListChats`.
+
+`POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
+Envie o JID individual em `chat` e o booleano obrigatório `archived`
+com `true` para arquivar ou `false` para desarquivar. O estado é atualizado
+no WhatsApp. Arquivar também desafixa a conversa. A rota retorna `204`
+sem corpo, `400` para entrada inválida, `409` para sessão parada e
+`502` para falha na atualização. No cliente Go, use `SetChatArchived`.
 
 `POST /sessions/{name}/messages/read` requer uma sessão `WORKING`.
 Para uma mensagem recebida **em conversa individual**, envie o `payload.id`
@@ -362,7 +370,7 @@ limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 20
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 21
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go

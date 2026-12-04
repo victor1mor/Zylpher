@@ -129,6 +129,40 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, chats)
 }
 
+func (s *Server) handleSetChatArchived(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat     string `json:"chat"`
+		Archived *bool  `json:"archived"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	chat, err := engine.ParseIndividualChat(request.Chat)
+	if err != nil || request.Archived == nil {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return
+	}
+	err = s.engine.SetChatArchived(r.Context(), session, chat.String(), *request.Archived)
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp archive state update failed")
+		return
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleCheckNumber(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		Phone string `json:"phone"`

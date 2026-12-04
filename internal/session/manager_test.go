@@ -360,3 +360,7 @@ func (failingEngine) MarkRead(context.Context, domain.Session, string, string) e
 func (failingEngine) SendChatPresence(context.Context, domain.Session, string, string) error {
 	return nil
 }
+
+func (failingEngine) SetChatArchived(context.Context, domain.Session, string, bool) error {
+	return nil
+}

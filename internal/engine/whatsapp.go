@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
 	waStore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
@@ -337,6 +338,28 @@ func (w *WhatsApp) SendChatPresence(ctx context.Context, _ domain.Session, chat,
 		return domain.ErrSessionNotWorking
 	}
 	err = client.SendChatPresence(ctx, jid, types.ChatPresence(state), types.ChatPresenceMediaText)
+	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
+		return domain.ErrSessionNotWorking
+	}
+	if err != nil {
+		return domain.ErrRemoteFailure
+	}
+	return nil
+}
+
+func (w *WhatsApp) SetChatArchived(ctx context.Context, _ domain.Session, chat string, archived bool) error {
+	jid, err := ParseIndividualChat(chat)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	client := w.client
+	working := !w.loggingOut && client.IsConnected() && client.IsLoggedIn()
+	w.mu.Unlock()
+	if !working {
+		return domain.ErrSessionNotWorking
+	}
+	err = client.SendAppState(ctx, appstate.BuildArchive(jid, archived, time.Time{}, nil))
 	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
 		return domain.ErrSessionNotWorking
 	}

@@ -173,6 +173,14 @@ func (p *WhatsAppPool) SendChatPresence(ctx context.Context, session domain.Sess
 	return client.SendChatPresence(ctx, session, chat, state)
 }
 
+func (p *WhatsAppPool) SetChatArchived(ctx context.Context, session domain.Session, chat string, archived bool) error {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.ErrSessionNotWorking
+	}
+	return client.SetChatArchived(ctx, session, chat, archived)
+}
+
 func (p *WhatsAppPool) ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error) {
 	client := p.existing(session.Name)
 	if client == nil {
