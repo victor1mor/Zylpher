@@ -273,6 +273,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
+| `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
 | `DELETE` | `/sessions/{name}/media/{id}` | Apaga um anexo recebido depois de buscado. |
@@ -317,6 +318,13 @@ exibição ao remetente segue as configurações de privacidade do WhatsApp.
 Entrada inválida retorna `400`, sessão parada retorna `409` e falha no
 envio do recibo retorna `502`. No cliente Go, use `MarkRead`.
 
+`POST /sessions/{name}/presence` requer uma sessão `WORKING`. Envie
+o JID individual em `chat` e use `state: "composing"` para exibir
+“digitando…” ou `state: "paused"` para limpar o indicador. Cada chamada
+envia um estado e retorna `204` sem corpo. Entrada inválida retorna
+`400`, sessão parada retorna `409` e falha no envio retorna `502`.
+No cliente Go, use `SendChatPresence`.
+
 Com uma sessão em `WORKING`, envie um texto para um número autorizado.
 Use o número com DDI e DDD, com ou sem o prefixo `+`. Para responder a um
 contato individual, use o `payload.from` do evento `message.received`
@@ -354,7 +362,7 @@ limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 19
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 20
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go

@@ -118,6 +118,10 @@ func (f *Fake) MarkRead(ctx context.Context, _ domain.Session, _, _ string) erro
 	return ctx.Err()
 }
 
+func (f *Fake) SendChatPresence(ctx context.Context, _ domain.Session, _, _ string) error {
+	return ctx.Err()
+}
+
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {
 	if len(request.Data) == 0 || !request.Kind.Valid() {
 		return domain.MessageResult{}, domain.ErrInvalidInput

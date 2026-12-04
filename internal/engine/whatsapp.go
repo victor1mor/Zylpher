@@ -303,7 +303,7 @@ func (w *WhatsApp) CheckNumber(ctx context.Context, _ domain.Session, phone stri
 
 // MarkRead sends a receipt for one incoming message in an individual chat.
 func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id string) error {
-	jid, err := ParseReadChat(chat)
+	jid, err := ParseIndividualChat(chat)
 	if err != nil {
 		return err
 	}
@@ -315,6 +315,28 @@ func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id stri
 		return domain.ErrSessionNotWorking
 	}
 	err = client.MarkRead(ctx, []types.MessageID{id}, time.Now(), jid, types.EmptyJID)
+	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
+		return domain.ErrSessionNotWorking
+	}
+	if err != nil {
+		return domain.ErrRemoteFailure
+	}
+	return nil
+}
+
+func (w *WhatsApp) SendChatPresence(ctx context.Context, _ domain.Session, chat, state string) error {
+	jid, err := ParseIndividualChat(chat)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	client := w.client
+	working := !w.loggingOut && client.IsConnected() && client.IsLoggedIn()
+	w.mu.Unlock()
+	if !working {
+		return domain.ErrSessionNotWorking
+	}
+	err = client.SendChatPresence(ctx, jid, types.ChatPresence(state), types.ChatPresenceMediaText)
 	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
 		return domain.ErrSessionNotWorking
 	}
@@ -401,8 +423,8 @@ func groupQueryError(err error) error {
 	}
 }
 
-// ParseReadChat accepts only explicit individual JIDs.
-func ParseReadChat(input string) (types.JID, error) {
+// ParseIndividualChat accepts only explicit individual JIDs.
+func ParseIndividualChat(input string) (types.JID, error) {
 	jid, canonical, err := ParseDestination(input)
 	if err != nil || !strings.Contains(canonical, "@") || jid.Server == types.GroupServer {
 		return types.EmptyJID, domain.ErrInvalidInput

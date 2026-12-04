@@ -49,6 +49,7 @@ func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.
 	mux.HandleFunc("GET /sessions/{name}/contacts", server.handleListContacts)
 	mux.HandleFunc("POST /sessions/{name}/numbers/check", server.handleCheckNumber)
 	mux.HandleFunc("POST /sessions/{name}/messages/read", server.handleMarkRead)
+	mux.HandleFunc("POST /sessions/{name}/presence", server.handleSendChatPresence)
 	mux.HandleFunc("GET /sessions/{name}/chats", server.handleListChats)
 	mux.HandleFunc("GET /sessions/{name}/groups", server.handleListGroups)
 	mux.HandleFunc("POST /sessions/{name}/messages/text", server.handleSendText)

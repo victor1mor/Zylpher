@@ -165,6 +165,14 @@ func (p *WhatsAppPool) MarkRead(ctx context.Context, session domain.Session, cha
 	return client.MarkRead(ctx, session, chat, id)
 }
 
+func (p *WhatsAppPool) SendChatPresence(ctx context.Context, session domain.Session, chat, state string) error {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.ErrSessionNotWorking
+	}
+	return client.SendChatPresence(ctx, session, chat, state)
+}
+
 func (p *WhatsAppPool) ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error) {
 	client := p.existing(session.Name)
 	if client == nil {

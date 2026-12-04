@@ -75,6 +75,11 @@ type CheckNumberResponse struct {
 	Registered bool `json:"registered"`
 }
 
+type SendChatPresenceRequest struct {
+	Chat  string `json:"chat"`
+	State string `json:"state"`
+}
+
 type GetSessionQRResponse struct {
 	Code    string `json:"code"`
 	Session string `json:"session"`
@@ -170,6 +175,11 @@ func (c *Client) SendText(ctx context.Context, name string, body SendTextRequest
 // CheckNumber Verificar se um número está cadastrado no WhatsApp.
 func (c *Client) CheckNumber(ctx context.Context, name string, body CheckNumberRequest) (CheckNumberResponse, error) {
 	return writeJSON[CheckNumberResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/numbers/check", url.PathEscape(name)), 200, body)
+}
+
+// SendChatPresence Exibir ou limpar o indicador de digitação em uma conversa individual.
+func (c *Client) SendChatPresence(ctx context.Context, name string, body SendChatPresenceRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/presence", url.PathEscape(name)), 204, body))
 }
 
 // GetSessionQR Consultar o QR textual do pareamento.

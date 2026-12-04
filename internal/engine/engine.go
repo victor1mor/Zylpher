@@ -20,6 +20,7 @@ type Engine interface {
 	ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error)
 	CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error)
 	MarkRead(ctx context.Context, session domain.Session, chat, id string) error
+	SendChatPresence(ctx context.Context, session domain.Session, chat, state string) error
 }
 
 type StatusHandler func(ctx context.Context, name string, status domain.SessionStatus)

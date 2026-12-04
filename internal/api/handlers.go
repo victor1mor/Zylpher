@@ -170,7 +170,7 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	chat, err := engine.ParseReadChat(request.Chat)
+	chat, err := engine.ParseIndividualChat(request.Chat)
 	if err != nil || request.ID == "" || strings.ContainsFunc(request.ID, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
 	}) {
@@ -189,6 +189,40 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 	err = s.engine.MarkRead(r.Context(), session, chat.String(), request.ID)
 	if errors.Is(err, domain.ErrRemoteFailure) {
 		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp read receipt failed")
+		return
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleSendChatPresence(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat  string `json:"chat"`
+		State string `json:"state"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	chat, err := engine.ParseIndividualChat(request.Chat)
+	if err != nil || (request.State != "composing" && request.State != "paused") {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return
+	}
+	err = s.engine.SendChatPresence(r.Context(), session, chat.String(), request.State)
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp chat presence failed")
 		return
 	}
 	if err != nil {

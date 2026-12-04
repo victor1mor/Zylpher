@@ -243,6 +243,33 @@
         }
       }
     },
+    "/sessions/{name}/presence": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendChatPresence",
+        "summary": "Exibir ou limpar o indicador de digitação em uma conversa individual",
+        "description": "Exige uma sessão WORKING. Envie composing para indicar digitação e paused para limpar o indicador.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["chat", "state"],
+            "properties": {
+              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] },
+              "state": { "type": "string", "enum": ["composing", "paused"] }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Atualização de presença enviada pelo motor, sem corpo na resposta." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha no envio da presença ao WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/contacts": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "get": {

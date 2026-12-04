@@ -356,3 +356,7 @@ func (failingEngine) CheckNumber(context.Context, domain.Session, string) (bool,
 func (failingEngine) MarkRead(context.Context, domain.Session, string, string) error {
 	return nil
 }
+
+func (failingEngine) SendChatPresence(context.Context, domain.Session, string, string) error {
+	return nil
+}
