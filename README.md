@@ -273,6 +273,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
+| `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. |
@@ -334,6 +335,13 @@ a edição dentro da janela de 15 minutos documentada pelo WhatsApp. A
 rota retorna `204` quando o motor envia a edição, `400` para entrada
 inválida e `409` para sessão parada. No cliente Go, use `EditText`.
 
+`POST /sessions/{name}/messages/revoke` envia o pedido **Apagar para todos**
+de uma mensagem própria em uma conversa individual. Use a sessão
+`WORKING` que enviou a mensagem, o `id` original e o JID individual em
+`chat`. A rota retorna `204` quando o motor envia a revogação,
+`400` para entrada inválida e `409` para sessão parada. O efeito
+segue as regras do WhatsApp. No cliente Go, use `RevokeMessage`.
+
 `POST /sessions/{name}/presence` requer uma sessão `WORKING`. Envie
 o JID individual em `chat` e use `state: "composing"` para exibir
 “digitando…” ou `state: "paused"` para limpar o indicador. Cada chamada
@@ -378,7 +386,7 @@ limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 22
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 23
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go

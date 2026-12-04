@@ -380,6 +380,37 @@ func (s *Server) handleEditText(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleRevokeMessage(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		ID   string `json:"id"`
+		Chat string `json:"chat"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	chat, err := engine.ParseIndividualChat(request.Chat)
+	if err != nil || !validMessageID(request.ID) {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+	if err := s.engine.RevokeMessage(r.Context(), session, chat.String(), request.ID); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func validMessageID(id string) bool {
 	return id != "" && !strings.ContainsFunc(id, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)

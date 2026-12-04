@@ -73,6 +73,11 @@ type MarkReadRequest struct {
 	ID   string `json:"id"`
 }
 
+type RevokeMessageRequest struct {
+	Chat string `json:"chat"`
+	ID   string `json:"id"`
+}
+
 type SendTextRequest struct {
 	Text string `json:"text"`
 	To   string `json:"to"`
@@ -186,6 +191,11 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 // MarkRead Enviar recibo de leitura de uma mensagem individual.
 func (c *Client) MarkRead(ctx context.Context, name string, body MarkReadRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/read", url.PathEscape(name)), 204, body))
+}
+
+// RevokeMessage Apagar para todos uma mensagem própria de conversa individual.
+func (c *Client) RevokeMessage(ctx context.Context, name string, body RevokeMessageRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/revoke", url.PathEscape(name)), 204, body))
 }
 
 // SendText Enviar texto em uma sessão WORKING.

@@ -388,6 +388,34 @@
         }
       }
     },
+    "/sessions/{name}/messages/revoke": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "revokeMessage",
+        "summary": "Apagar para todos uma mensagem própria de conversa individual",
+        "description": "Exige uma sessão WORKING. Use o ID da mensagem original enviada pela própria sessão e o JID individual do destinatário.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["id", "chat"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "description": "ID original devolvido no envio." },
+              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Pedido de revogação enviado pelo motor, sem corpo na resposta." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha no envio da revogação ao WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
     "/sessions/{name}/messages/media": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {

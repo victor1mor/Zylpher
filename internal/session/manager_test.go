@@ -368,3 +368,7 @@ func (failingEngine) SetChatArchived(context.Context, domain.Session, string, bo
 func (failingEngine) EditText(context.Context, domain.Session, string, string, string) error {
 	return nil
 }
+
+func (failingEngine) RevokeMessage(context.Context, domain.Session, string, string) error {
+	return nil
+}

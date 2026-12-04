@@ -167,6 +167,9 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err := sdk.EditText(ctx, name, client.EditTextRequest{Chat: "12345@lid", ID: "MESSAGE1", Text: "editado"}); err != nil {
 		t.Fatalf("edit text: %v", err)
 	}
+	if err := sdk.RevokeMessage(ctx, name, client.RevokeMessageRequest{Chat: "12345@lid", ID: "MESSAGE1"}); err != nil {
+		t.Fatalf("revoke message: %v", err)
+	}
 	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: group, Text: "alerta"}); err != nil || sent.To != group {
 		t.Fatalf("group text = %+v, err = %v", sent, err)
 	}

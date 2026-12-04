@@ -55,6 +55,7 @@ func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.
 	mux.HandleFunc("GET /sessions/{name}/groups", server.handleListGroups)
 	mux.HandleFunc("POST /sessions/{name}/messages/text", server.handleSendText)
 	mux.HandleFunc("POST /sessions/{name}/messages/edit", server.handleEditText)
+	mux.HandleFunc("POST /sessions/{name}/messages/revoke", server.handleRevokeMessage)
 	mux.HandleFunc("POST /sessions/{name}/messages/media", server.handleSendMedia)
 	mux.HandleFunc("GET /sessions/{name}/media/{id}", server.handleGetMedia)
 	mux.HandleFunc("DELETE /sessions/{name}/media/{id}", server.handleDeleteMedia)

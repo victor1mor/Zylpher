@@ -280,6 +280,18 @@ func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request
 }
 
 func (w *WhatsApp) EditText(ctx context.Context, _ domain.Session, chat, id, text string) error {
+	return w.sendMessageUpdate(ctx, chat, func(client *whatsmeow.Client, jid types.JID) *waE2E.Message {
+		return client.BuildEdit(jid, id, textMessage(text))
+	})
+}
+
+func (w *WhatsApp) RevokeMessage(ctx context.Context, _ domain.Session, chat, id string) error {
+	return w.sendMessageUpdate(ctx, chat, func(client *whatsmeow.Client, jid types.JID) *waE2E.Message {
+		return client.BuildRevoke(jid, types.EmptyJID, id)
+	})
+}
+
+func (w *WhatsApp) sendMessageUpdate(ctx context.Context, chat string, build func(*whatsmeow.Client, types.JID) *waE2E.Message) error {
 	jid, err := ParseIndividualChat(chat)
 	if err != nil {
 		return err
@@ -290,7 +302,7 @@ func (w *WhatsApp) EditText(ctx context.Context, _ domain.Session, chat, id, tex
 	if w.loggingOut || !client.IsConnected() || !client.IsLoggedIn() {
 		return domain.ErrSessionNotWorking
 	}
-	// The edit's embedded key must use the same LID as the original send.
+	// The embedded message key must use the same LID as the original send.
 	if jid.Server == types.DefaultUserServer {
 		lid, err := client.Store.LIDs.GetLIDForPN(ctx, jid)
 		if err != nil {
@@ -308,7 +320,7 @@ func (w *WhatsApp) EditText(ctx context.Context, _ domain.Session, chat, id, tex
 		}
 		jid = lid
 	}
-	_, err = client.SendMessage(ctx, jid, client.BuildEdit(jid, id, textMessage(text)))
+	_, err = client.SendMessage(ctx, jid, build(client, jid))
 	if err != nil {
 		return sendError(err)
 	}
