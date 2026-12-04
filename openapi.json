@@ -216,6 +216,33 @@
         }
       }
     },
+    "/sessions/{name}/messages/read": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "markRead",
+        "summary": "Enviar recibo de leitura de uma mensagem individual",
+        "description": "Exige uma sessão WORKING. Para uma mensagem recebida em conversa individual, informe payload.id em id e payload.from em chat. A visibilidade do recibo segue a privacidade do WhatsApp.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["id", "chat"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "description": "ID da mensagem recebida." },
+              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Recibo enviado pelo motor, sem corpo na resposta." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha no envio do recibo ao WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/contacts": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "get": {

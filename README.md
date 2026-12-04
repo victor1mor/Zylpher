@@ -272,6 +272,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
+| `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
 | `DELETE` | `/sessions/{name}/media/{id}` | Apaga um anexo recebido depois de buscado. |
@@ -307,6 +308,14 @@ O SQLite guarda apenas esses metadados por dispositivo vinculado,
 inclusive com webhooks desativados. Reiniciar preserva a lista.
 Desvincular ou excluir a sessão remove o catálogo. No cliente Go, use
 `ListChats`.
+
+`POST /sessions/{name}/messages/read` requer uma sessão `WORKING`.
+Para uma mensagem recebida **em conversa individual**, envie o `payload.id`
+do evento `message.received` em `id` e o `payload.from` em `chat`, usando
+a sessão do próprio evento. O HTTP `204` indica o envio pelo motor. A
+exibição ao remetente segue as configurações de privacidade do WhatsApp.
+Entrada inválida retorna `400`, sessão parada retorna `409` e falha no
+envio do recibo retorna `502`. No cliente Go, use `MarkRead`.
 
 Com uma sessão em `WORKING`, envie um texto para um número autorizado.
 Use o número com DDI e DDD, com ou sem o prefixo `+`. Para responder a um
@@ -345,7 +354,7 @@ limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 18
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 19
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go

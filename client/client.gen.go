@@ -57,6 +57,11 @@ type MessageResult struct {
 	To        string    `json:"to"`
 }
 
+type MarkReadRequest struct {
+	Chat string `json:"chat"`
+	ID   string `json:"id"`
+}
+
 type SendTextRequest struct {
 	Text string `json:"text"`
 	To   string `json:"to"`
@@ -150,6 +155,11 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 		query.Set("voice", fmt.Sprint(params.Voice))
 	}
 	return readJSON[MessageResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/media", url.PathEscape(name)), 200, requestOptions{query: query, contentType: contentType, body: body}))
+}
+
+// MarkRead Enviar recibo de leitura de uma mensagem individual.
+func (c *Client) MarkRead(ctx context.Context, name string, body MarkReadRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/read", url.PathEscape(name)), 204, body))
 }
 
 // SendText Enviar texto em uma sessão WORKING.

@@ -221,6 +221,9 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 		result = "(*http.Response, error)"
 		op.Summary += ". Feche o corpo da resposta após a leitura"
 	case status == "204":
+		if jsonInput {
+			call = fmt.Sprintf("c.requestJSON(ctx, %q, %s, %s, body)", method, pathExpr, status)
+		}
 		call = "closeResponse(" + call + ")"
 	default:
 		log.Fatalf("%s: unsupported success response %s", op.OperationID, status)

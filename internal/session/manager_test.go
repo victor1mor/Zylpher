@@ -352,3 +352,7 @@ func (failingEngine) ListChats(context.Context, domain.Session) ([]domain.Chat, 
 func (failingEngine) CheckNumber(context.Context, domain.Session, string) (bool, error) {
 	return false, nil
 }
+
+func (failingEngine) MarkRead(context.Context, domain.Session, string, string) error {
+	return nil
+}

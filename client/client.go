@@ -89,15 +89,18 @@ func (c *Client) request(ctx context.Context, method, path string, status int, o
 }
 
 func writeJSON[T any](ctx context.Context, c *Client, method, path string, status int, input any) (T, error) {
+	return readJSON[T](c.requestJSON(ctx, method, path, status, input))
+}
+
+func (c *Client) requestJSON(ctx context.Context, method, path string, status int, input any) (*http.Response, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
-	return readJSON[T](c.request(ctx, method, path, status, requestOptions{
+	return c.request(ctx, method, path, status, requestOptions{
 		contentType: "application/json",
 		body:        bytes.NewReader(body),
-	}))
+	})
 }
 
 func readJSON[T any](res *http.Response, err error) (T, error) {

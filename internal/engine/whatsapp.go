@@ -301,6 +301,29 @@ func (w *WhatsApp) CheckNumber(ctx context.Context, _ domain.Session, phone stri
 	return results[0].IsIn, nil
 }
 
+// MarkRead sends a receipt for one incoming message in an individual chat.
+func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id string) error {
+	jid, err := ParseReadChat(chat)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	client := w.client
+	working := !w.loggingOut && client.IsConnected() && client.IsLoggedIn()
+	w.mu.Unlock()
+	if !working {
+		return domain.ErrSessionNotWorking
+	}
+	err = client.MarkRead(ctx, []types.MessageID{id}, time.Now(), jid, types.EmptyJID)
+	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
+		return domain.ErrSessionNotWorking
+	}
+	if err != nil {
+		return domain.ErrRemoteFailure
+	}
+	return nil
+}
+
 // ListContacts reads the linked device's local cache while the session is connected.
 func (w *WhatsApp) ListContacts(ctx context.Context, _ domain.Session) ([]domain.Contact, error) {
 	if err := ctx.Err(); err != nil {
@@ -376,6 +399,15 @@ func groupQueryError(err error) error {
 	default:
 		return fmt.Errorf("%w: list WhatsApp groups: %w", domain.ErrRemoteFailure, err)
 	}
+}
+
+// ParseReadChat accepts only explicit individual JIDs.
+func ParseReadChat(input string) (types.JID, error) {
+	jid, canonical, err := ParseDestination(input)
+	if err != nil || !strings.Contains(canonical, "@") || jid.Server == types.GroupServer {
+		return types.EmptyJID, domain.ErrInvalidInput
+	}
+	return jid, nil
 }
 
 // ParseDestination returns an individual or group WhatsApp address and its canonical API representation.

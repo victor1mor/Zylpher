@@ -155,6 +155,9 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if groups, err := sdk.ListGroups(ctx, name); err != nil || len(groups) != 1 || groups[0].Jid != group || groups[0].Name != "monitoramento" {
 		t.Fatalf("groups = %+v, err = %v", groups, err)
 	}
+	if err := sdk.MarkRead(ctx, name, client.MarkReadRequest{Chat: "12345@lid", ID: "MESSAGE1"}); err != nil {
+		t.Fatalf("mark read: %v", err)
+	}
 	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: group, Text: "alerta"}); err != nil || sent.To != group {
 		t.Fatalf("group text = %+v, err = %v", sent, err)
 	}
