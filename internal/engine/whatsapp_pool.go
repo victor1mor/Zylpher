@@ -133,6 +133,14 @@ func (p *WhatsAppPool) SendText(ctx context.Context, session domain.Session, req
 	return client.SendText(ctx, session, request)
 }
 
+func (p *WhatsAppPool) EditText(ctx context.Context, session domain.Session, chat, id, text string) error {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.ErrSessionNotWorking
+	}
+	return client.EditText(ctx, session, chat, id, text)
+}
+
 func (p *WhatsAppPool) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {
 	client := p.existing(session.Name)
 	if client == nil {

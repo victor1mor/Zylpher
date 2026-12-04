@@ -126,6 +126,10 @@ func (f *Fake) SetChatArchived(ctx context.Context, _ domain.Session, _ string, 
 	return ctx.Err()
 }
 
+func (f *Fake) EditText(ctx context.Context, _ domain.Session, _, _, _ string) error {
+	return ctx.Err()
+}
+
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {
 	if len(request.Data) == 0 || !request.Kind.Valid() {
 		return domain.MessageResult{}, domain.ErrInvalidInput

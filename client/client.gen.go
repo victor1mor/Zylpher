@@ -46,6 +46,12 @@ type Group struct {
 	Name string `json:"name"`
 }
 
+type EditTextRequest struct {
+	Chat string `json:"chat"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 type SendMediaParams struct {
 	To       string
 	Kind     string
@@ -153,6 +159,11 @@ func (c *Client) DownloadMedia(ctx context.Context, name string, id string) (*ht
 // DeleteMedia Excluir um anexo recebido.
 func (c *Client) DeleteMedia(ctx context.Context, name string, id string) error {
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/media/%s", url.PathEscape(name), url.PathEscape(id)), 204, requestOptions{}))
+}
+
+// EditText Editar uma mensagem de texto enviada em conversa individual.
+func (c *Client) EditText(ctx context.Context, name string, body EditTextRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/edit", url.PathEscape(name)), 204, body))
 }
 
 // SendMedia Enviar um arquivo em uma sessão WORKING.

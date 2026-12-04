@@ -14,6 +14,7 @@ type Engine interface {
 	Status(ctx context.Context, session domain.Session) (domain.SessionStatus, error)
 	QRCode(ctx context.Context, session domain.Session) (string, bool, error)
 	SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error)
+	EditText(ctx context.Context, session domain.Session, chat, id, text string) error
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
 	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)

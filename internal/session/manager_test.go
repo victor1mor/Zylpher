@@ -364,3 +364,7 @@ func (failingEngine) SendChatPresence(context.Context, domain.Session, string, s
 func (failingEngine) SetChatArchived(context.Context, domain.Session, string, bool) error {
 	return nil
 }
+
+func (failingEngine) EditText(context.Context, domain.Session, string, string, string) error {
+	return nil
+}
