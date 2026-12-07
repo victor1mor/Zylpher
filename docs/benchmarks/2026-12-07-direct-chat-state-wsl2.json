@@ -1,0 +1,113 @@
+{
+  "cenario": "Recibo de leitura, presença e arquivamento na conversa individual de teste",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Uma conexão HTTP persistente por motor e rodada, portas no loopback do mesmo host",
+    "waha_edicao": "CORE"
+  },
+  "imagens": {
+    "zybench-zylpher": "zylpher-bench:e506263",
+    "zybench-waha": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76",
+    "zybench-evolution": "evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3",
+    "zybench-postgres": "postgres:15.18-alpine@sha256:3d0f7584ed7d04e27fa050d6683a74746608faf21f202be78460d679cc56461f",
+    "zybench-redis": "redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6"
+  },
+  "recibo_de_leitura": {
+    "registro_utc": "2026-12-07T19:23:24+00:00",
+    "motor": "zylpher",
+    "http": 204,
+    "tempo_api_ms": 342.0,
+    "tipo_jid": "lid",
+    "mensagem_de_teste_validada": true,
+    "dois_tiques_azuis_confirmados_no_celular": true
+  },
+  "presenca": {
+    "registro_utc": "2026-12-07T19:24:35+00:00",
+    "janela_ms": 2000,
+    "etapas": [
+      {
+        "motor": "zylpher",
+        "etapa": "digitando",
+        "http": 204,
+        "tempo_api_ms": 24.9
+      },
+      {
+        "motor": "zylpher",
+        "etapa": "pausado",
+        "http": 204,
+        "tempo_api_ms": 1.9
+      },
+      {
+        "motor": "waha-gows",
+        "etapa": "digitando",
+        "http": 201,
+        "tempo_api_ms": 8.6
+      },
+      {
+        "motor": "waha-gows",
+        "etapa": "pausado",
+        "http": 201,
+        "tempo_api_ms": 6.0
+      },
+      {
+        "motor": "evolution-baileys",
+        "etapa": "indicador_temporizado",
+        "http": 201,
+        "tempo_api_ms": 2018.0
+      }
+    ],
+    "medidas": "Resposta HTTP. Evolution API inclui a espera configurada; exibição no celular não observada."
+  },
+  "arquivamento": {
+    "registro_utc": "2026-12-07T19:26:04+00:00",
+    "estado_inicial_cache_zylpher": {
+      "arquivada": false,
+      "fixada": false
+    },
+    "etapas": [
+      {
+        "motor": "zylpher",
+        "etapa": "arquivar",
+        "http": 204,
+        "tempo_api_ms": 1491.1,
+        "estado_confirmado_no_cache": true
+      },
+      {
+        "motor": "zylpher",
+        "etapa": "desarquivar",
+        "http": 204,
+        "tempo_api_ms": 920.4,
+        "estado_confirmado_no_cache": true
+      },
+      {
+        "motor": "evolution-baileys",
+        "etapa": "arquivar",
+        "http": 201,
+        "tempo_api_ms": 4643.3,
+        "estado_confirmado_no_cache": false
+      },
+      {
+        "motor": "evolution-baileys",
+        "etapa": "desarquivar",
+        "http": 201,
+        "tempo_api_ms": 2400.9,
+        "estado_confirmado_no_cache": true
+      }
+    ],
+    "estado_final_cache_zylpher": {
+      "arquivada": false,
+      "fixada": false
+    },
+    "leitura_do_estado": "Cache local do Zylpher para o JID da conversa, em modo somente leitura.",
+    "waha_gows": "Arquivar e desarquivar indisponíveis nesse motor segundo a matriz de suporte do WAHA."
+  },
+  "sessoes_originais_apos_a_prova": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open"
+  }
+}

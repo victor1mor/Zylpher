@@ -668,6 +668,78 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 - Credenciais SQLite equivalem ao acesso da conta e nao devem entrar em Git,
   logs ou backups sem criptografia.
 
+## Desempenho
+
+O [benchmark de desempenho](docs/desempenho.md) acompanha Zylpher, WAHA
+(GOWS) e Evolution API (Baileys). Cada rodada registra as versões, o
+ambiente, a operação e os tempos p50, p95 e p99.
+
+A [matriz de cobertura](docs/cobertura.md) relaciona as operações já
+construídas, suas provas e a meta de paridade funcional na edição
+auto-hospedada do Zylpher sob Apache-2.0.
+
+Na listagem autenticada de sessões vazias, com os três serviços no mesmo
+Ubuntu/WSL 2, o p95 mediano foi de **0,677 ms no Zylpher**, **4,502 ms
+no WAHA GOWS** e **9,317 ms na Evolution API Baileys**. Nesse cenário,
+o p95 do Zylpher foi **85,0% menor que o do WAHA** e **92,7% menor que
+o da Evolution API**, em 2.700 requisições por motor.
+[Dados das três execuções](docs/benchmarks/2026-12-07-sessions-wsl2.json)
+
+Com uma sessão pareada em cada motor, o p95 mediano da listagem foi de
+**0,641 ms no Zylpher**, **5,006 ms no WAHA GOWS** e **12,279 ms na
+Evolution API Baileys**, também com 2.700 requisições por motor.
+[Dados com sessão pareada](docs/benchmarks/2026-12-07-sessions-paired-wsl2.json)
+
+Na consulta do estado de uma sessão ativa pelo nome, o p95 mediano foi de
+**0,634 ms no Zylpher**, **5,192 ms no WAHA GOWS** e **6,797 ms na
+Evolution API Baileys**, em 2.700 requisições por motor.
+[Dados da consulta de estado](docs/benchmarks/2026-12-07-session-status-wsl2.json)
+
+Os três motores também geraram um QR válido e excluíram a sessão
+descartável. As sessões pareadas continuaram ativas.
+[Prova do ciclo até o QR](docs/benchmarks/2026-12-07-session-qr-wsl2.json)
+
+Na listagem do mesmo grupo real, o p95 foi de **28,010 ms no WAHA GOWS**,
+**107,396 ms no Zylpher** e **603,485 ms na Evolution API Baileys**,
+com 30 requisições por motor.
+[Dados da listagem de grupos](docs/benchmarks/2026-12-07-groups-wsl2.json)
+
+Na consulta individual do mesmo grupo, o p95 foi de **6,217 ms no WAHA
+GOWS**, **167,007 ms no Zylpher local** e **550,774 ms na Evolution API
+Baileys**, com 30 requisições por motor.
+[Dados da consulta individual](docs/benchmarks/2026-12-07-group-detail-wsl2.json)
+
+Na consulta do próprio número da conta de teste, o p95 foi de **12,719 ms
+na Evolution API**, **94,443 ms no Zylpher** e **99,414 ms no WAHA GOWS**.
+[Dados da consulta de cadastro](docs/benchmarks/2026-12-07-number-check-wsl2.json)
+
+No teste de envio de texto, as três APIs aceitaram uma mensagem cada, e as
+três apareceram no histórico do mesmo grupo e no celular de teste.
+[Prova de envio de texto](docs/desempenho.md#prova-de-envio-de-texto-ao-grupo)
+
+No teste de mídia, os três motores enviaram a mesma imagem sintética,
+e as três cópias abriram no celular.
+[Prova de envio de imagem](docs/desempenho.md#prova-de-envio-de-imagem-ao-grupo)
+
+Na conversa individual, as três edições e as três revogações foram
+confirmadas no celular de teste.
+[Prova de edição e revogação](docs/benchmarks/2026-12-07-direct-messages-wsl2.json)
+
+O recibo de leitura do Zylpher apareceu no celular. A prova também
+registrou as respostas de presença e arquivamento.
+[Prova do estado da conversa](docs/desempenho.md#estado-da-conversa-individual)
+
+O receptor do Zylpher validou eventos assinados de sessão, envio e
+recebimento. A imagem de teste enviada ao grupo pela segunda conta
+foi baixada com SHA-256 íntegro e removida do armazenamento local.
+[Prova de webhooks e anexos](docs/benchmarks/2026-12-07-webhook-zylpher-wsl2.json)
+
+No envio com webhook, o p95 até o registro no receptor foi de **514 ms
+no Zylpher** e **512 ms na Evolution API**, em 12 amostras por motor,
+com receptores diferentes. Os dois motores entregaram o evento após a
+falha controlada.
+[Latência e recuperação dos webhooks](docs/desempenho.md#latência-e-recuperação-dos-webhooks)
+
 ## Validar
 
 ```bash

@@ -1,0 +1,194 @@
+{
+  "cenario": "Consulta autenticada do estado da mesma sessão de teste ativa pelo nome",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Uma conexão HTTP persistente por motor e rodada, portas no loopback do mesmo host",
+    "waha_edicao": "CORE"
+  },
+  "zylpher_commit": "e506263853d5a3b8325fbc2954c08a651b38ca7c",
+  "zylpher_binario_linux_sha256": "49675c621e6e641a08729e3441841edd173ba24049d46428a8167f0c9341bc74",
+  "imagens": {
+    "zybench-zylpher": "zylpher-bench:e506263",
+    "zybench-waha": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76",
+    "zybench-evolution": "evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3",
+    "zybench-postgres": "postgres:15.18-alpine@sha256:3d0f7584ed7d04e27fa050d6683a74746608faf21f202be78460d679cc56461f",
+    "zybench-redis": "redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6"
+  },
+  "rotas": {
+    "zylpher": "GET /sessions/{session}",
+    "waha-gows": "GET /api/sessions/{session}",
+    "evolution-baileys": "GET /instance/connectionState/{session}"
+  },
+  "validacao_por_resposta": "HTTP 200, nome da sessão e estado ativo: WORKING no Zylpher e WAHA, open na Evolution API",
+  "execucoes": [
+    {
+      "tipo": "comparativo",
+      "inicio_utc": "2026-12-07T19:06:09+00:00",
+      "sistema_do_cliente": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+      "operacao": "session-status",
+      "estado_sessoes": "pareada",
+      "itens_por_resposta": 1,
+      "rodadas": 3,
+      "primeira_rodada": [
+        "zylpher",
+        "waha-gows",
+        "evolution-baileys"
+      ],
+      "aquecimento_por_rodada": 30,
+      "pausa_entre_requisicoes_s": 0,
+      "resultados": {
+        "zylpher": {
+          "versao": "e506263",
+          "amostras": 900,
+          "p50_ms": 0.369,
+          "p95_ms": 0.6339,
+          "p99_ms": 0.753,
+          "corpo_p50_bytes": 130
+        },
+        "waha-gows": {
+          "versao": "2026.11.1",
+          "amostras": 900,
+          "p50_ms": 3.1588,
+          "p95_ms": 5.8393,
+          "p99_ms": 7.5208,
+          "corpo_p50_bytes": 530
+        },
+        "evolution-baileys": {
+          "versao": "2.3.8",
+          "amostras": 900,
+          "p50_ms": 4.5054,
+          "p95_ms": 6.4769,
+          "p99_ms": 8.6296,
+          "corpo_p50_bytes": 54
+        }
+      }
+    },
+    {
+      "tipo": "comparativo",
+      "inicio_utc": "2026-12-07T19:06:18+00:00",
+      "sistema_do_cliente": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+      "operacao": "session-status",
+      "estado_sessoes": "pareada",
+      "itens_por_resposta": 1,
+      "rodadas": 3,
+      "primeira_rodada": [
+        "zylpher",
+        "waha-gows",
+        "evolution-baileys"
+      ],
+      "aquecimento_por_rodada": 30,
+      "pausa_entre_requisicoes_s": 0,
+      "resultados": {
+        "zylpher": {
+          "versao": "e506263",
+          "amostras": 900,
+          "p50_ms": 0.3213,
+          "p95_ms": 0.4722,
+          "p99_ms": 0.5771,
+          "corpo_p50_bytes": 130
+        },
+        "waha-gows": {
+          "versao": "2026.11.1",
+          "amostras": 900,
+          "p50_ms": 2.8203,
+          "p95_ms": 4.8945,
+          "p99_ms": 6.7201,
+          "corpo_p50_bytes": 530
+        },
+        "evolution-baileys": {
+          "versao": "2.3.8",
+          "amostras": 900,
+          "p50_ms": 4.441,
+          "p95_ms": 6.7966,
+          "p99_ms": 9.5142,
+          "corpo_p50_bytes": 54
+        }
+      }
+    },
+    {
+      "tipo": "comparativo",
+      "inicio_utc": "2026-12-07T19:06:26+00:00",
+      "sistema_do_cliente": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+      "operacao": "session-status",
+      "estado_sessoes": "pareada",
+      "itens_por_resposta": 1,
+      "rodadas": 3,
+      "primeira_rodada": [
+        "zylpher",
+        "waha-gows",
+        "evolution-baileys"
+      ],
+      "aquecimento_por_rodada": 30,
+      "pausa_entre_requisicoes_s": 0,
+      "resultados": {
+        "zylpher": {
+          "versao": "e506263",
+          "amostras": 900,
+          "p50_ms": 0.4157,
+          "p95_ms": 0.7414,
+          "p99_ms": 1.0516,
+          "corpo_p50_bytes": 130
+        },
+        "waha-gows": {
+          "versao": "2026.11.1",
+          "amostras": 900,
+          "p50_ms": 2.9396,
+          "p95_ms": 5.1919,
+          "p99_ms": 6.6017,
+          "corpo_p50_bytes": 530
+        },
+        "evolution-baileys": {
+          "versao": "2.3.8",
+          "amostras": 900,
+          "p50_ms": 4.6297,
+          "p95_ms": 7.3569,
+          "p99_ms": 11.6516,
+          "corpo_p50_bytes": 54
+        }
+      }
+    }
+  ],
+  "medianas_das_execucoes": {
+    "zylpher": {
+      "amostras_total": 2700,
+      "p50_ms": 0.369,
+      "p95_ms": 0.6339,
+      "p99_ms": 0.753,
+      "corpo_p50_bytes": 130,
+      "faixa_de_p95_ms": [
+        0.4722,
+        0.7414
+      ]
+    },
+    "waha-gows": {
+      "amostras_total": 2700,
+      "p50_ms": 2.9396,
+      "p95_ms": 5.1919,
+      "p99_ms": 6.7201,
+      "corpo_p50_bytes": 530,
+      "faixa_de_p95_ms": [
+        4.8945,
+        5.8393
+      ]
+    },
+    "evolution-baileys": {
+      "amostras_total": 2700,
+      "p50_ms": 4.5054,
+      "p95_ms": 6.7966,
+      "p99_ms": 9.5142,
+      "corpo_p50_bytes": 54,
+      "faixa_de_p95_ms": [
+        6.4769,
+        7.3569
+      ]
+    }
+  },
+  "reducao_percentual_do_p95_do_zylpher": {
+    "waha-gows": 87.8,
+    "evolution-baileys": 90.7
+  }
+}

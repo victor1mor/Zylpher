@@ -1,0 +1,213 @@
+{
+  "cenario": "Entrega assinada de message.sent e recuperação após indisponibilidade do receptor",
+  "zylpher_binario_sha256": "5d231f5b99144b3211ffd18feb3bd3d6d1a38a0972cb7b40f009ca9d30bc6d00",
+  "receptor_binario_sha256": "0d5430e6b2050bf776742a2201fc3f514e3f010ad853e622692c28cd99013046",
+  "zylpher": {
+    "registro_utc": "2026-12-07T20:30:09+00:00",
+    "conexoes_antes": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING"
+    },
+    "metodo": "Relógio monotônico desde o início do POST de texto até a primeira leitura do registro assinado no SQLite do receptor",
+    "intervalo_de_observacao_ms": 2,
+    "destino": "conversa da conta de teste consigo mesma",
+    "metricas_antes": {
+      "pendentes": 0,
+      "falhas": 0,
+      "tentativas_adicionais": 0
+    },
+    "amostras": [
+      {
+        "inicio_http_ate_receptor_ms": 300.64,
+        "resposta_api_ms": 245.14
+      },
+      {
+        "inicio_http_ate_receptor_ms": 329.43,
+        "resposta_api_ms": 248.2
+      },
+      {
+        "inicio_http_ate_receptor_ms": 435.17,
+        "resposta_api_ms": 378.88
+      },
+      {
+        "inicio_http_ate_receptor_ms": 304.71,
+        "resposta_api_ms": 250.37
+      },
+      {
+        "inicio_http_ate_receptor_ms": 514.37,
+        "resposta_api_ms": 459.39
+      },
+      {
+        "inicio_http_ate_receptor_ms": 413.73,
+        "resposta_api_ms": 358.74
+      },
+      {
+        "inicio_http_ate_receptor_ms": 326.93,
+        "resposta_api_ms": 246.65
+      },
+      {
+        "inicio_http_ate_receptor_ms": 446.89,
+        "resposta_api_ms": 391.29
+      },
+      {
+        "inicio_http_ate_receptor_ms": 296.37,
+        "resposta_api_ms": 214.98
+      },
+      {
+        "inicio_http_ate_receptor_ms": 360.69,
+        "resposta_api_ms": 304.57
+      },
+      {
+        "inicio_http_ate_receptor_ms": 293.07,
+        "resposta_api_ms": 236.65
+      },
+      {
+        "inicio_http_ate_receptor_ms": 331.9,
+        "resposta_api_ms": 251.32
+      }
+    ],
+    "baseline": {
+      "aquecimento": 2,
+      "amostras": 12,
+      "pausa_entre_envios_ms": 650,
+      "inicio_http_ate_receptor_ms": {
+        "p50": 329.43,
+        "p95": 514.37
+      },
+      "resposta_api_ms": {
+        "p50": 250.37,
+        "p95": 459.39
+      }
+    },
+    "recuperacao": {
+      "envio_http": 200,
+      "resposta_api_ms": 348.73,
+      "metricas_com_receptor_pausado": {
+        "pendentes": 1,
+        "falhas": 1,
+        "tentativas_adicionais": 0
+      },
+      "registros_no_receptor_durante_a_falha": 0,
+      "conexoes_durante": {
+        "zylpher": "WORKING",
+        "waha-gows": "WORKING",
+        "evolution-baileys": "open",
+        "zylpher-isolado": "WORKING"
+      },
+      "modo_de_falha": "pausa somente do processo receptor",
+      "periodo_pausado_ms": 6260.89,
+      "inicio_da_retomada_ate_registro_ms": 551.24,
+      "inicio_http_ate_registro_ms": 6402.52,
+      "mesma_mensagem_registrada": true,
+      "registros_no_receptor": 1,
+      "diferenca_de_falhas": 1,
+      "diferenca_de_retentativas": 1,
+      "metricas_apos_recuperacao": {
+        "pendentes": 0,
+        "falhas": 1,
+        "tentativas_adicionais": 1
+      }
+    },
+    "conexoes_apos": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING"
+    }
+  },
+  "incidente_na_medicao_preliminar": {
+    "amostras_descartadas": 8,
+    "causa": "Escrita da instrumentação pela camada inferior ao ponto de montagem do OverlayFS, com falha SQLite no arquivo de journal e HTTP 503 em /metrics.",
+    "recuperacao": "Backup preservado, journal recuperado, fila reconciliada com o receptor, banco reconstruído com verificação de integridade e instrumentação removida. Nenhum motor reiniciado."
+  },
+  "evolution_baileys_2_3_8": {
+    "registro_utc": "2026-12-07T20:33:20+00:00",
+    "estado_antes": "open",
+    "metodo": "Do início do POST de texto até o registro com commit no receptor dedicado em ponte Docker privada; mensagens para a própria conta.",
+    "estado_apos_ativar": "open",
+    "amostras": [
+      {
+        "inicio_http_ate_receptor_ms": 500.59,
+        "resposta_api_ms": 471.23
+      },
+      {
+        "inicio_http_ate_receptor_ms": 503.07,
+        "resposta_api_ms": 480.01
+      },
+      {
+        "inicio_http_ate_receptor_ms": 511.63,
+        "resposta_api_ms": 475.71
+      },
+      {
+        "inicio_http_ate_receptor_ms": 504.73,
+        "resposta_api_ms": 472.97
+      },
+      {
+        "inicio_http_ate_receptor_ms": 490.01,
+        "resposta_api_ms": 474.56
+      },
+      {
+        "inicio_http_ate_receptor_ms": 481.49,
+        "resposta_api_ms": 468.95
+      },
+      {
+        "inicio_http_ate_receptor_ms": 494.45,
+        "resposta_api_ms": 474.91
+      },
+      {
+        "inicio_http_ate_receptor_ms": 502.88,
+        "resposta_api_ms": 480.59
+      },
+      {
+        "inicio_http_ate_receptor_ms": 499.91,
+        "resposta_api_ms": 477.29
+      },
+      {
+        "inicio_http_ate_receptor_ms": 479.24,
+        "resposta_api_ms": 467.89
+      },
+      {
+        "inicio_http_ate_receptor_ms": 491.59,
+        "resposta_api_ms": 469.61
+      },
+      {
+        "inicio_http_ate_receptor_ms": 501.14,
+        "resposta_api_ms": 471.94
+      }
+    ],
+    "baseline": {
+      "amostras": 12,
+      "aquecimento": 2,
+      "pausa_entre_envios_ms": 650,
+      "inicio_http_ate_receptor_ms": {
+        "p50": 499.91,
+        "p95": 511.63
+      },
+      "resposta_api_ms": {
+        "p50": 472.97,
+        "p95": 480.59
+      }
+    },
+    "recuperacao": {
+      "envio_http": 201,
+      "resposta_api_ms": 472.49,
+      "respostas_do_receptor": [
+        503,
+        204
+      ],
+      "mesma_mensagem_nas_duas_tentativas": true,
+      "registros_aceitos": 1,
+      "estado_durante_a_recuperacao": "open",
+      "primeira_falha_ate_registro_ms": 5304.49,
+      "inicio_http_ate_registro_ms": 5796.41
+    },
+    "configuracao_original_restaurada": true,
+    "estado_apos": "open"
+  },
+  "waha_gows_2026_11_1": {
+    "medicao_ao_vivo": "pendente",
+    "motivo": "A sessão pareada estava sem webhooks. Aplicar a configuração exige parada e reinício."
+  }
+}

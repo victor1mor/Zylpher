@@ -1,0 +1,465 @@
+{
+  "cenario": "Consultar o mesmo grupo por identificador, validando JID, nome e dois participantes em toda resposta",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Uma conexão HTTP persistente por motor e rodada, portas no loopback do mesmo host",
+    "waha_edicao": "CORE"
+  },
+  "motores": {
+    "zylpher": {
+      "imagem": "zylpher-bench:webhook-local",
+      "binario_sha256": "5d231f5b99144b3211ffd18feb3bd3d6d1a38a0972cb7b40f009ca9d30bc6d00",
+      "origem": "cópia de trabalho local com a rota de detalhe, instância isolada com webhooks configurados"
+    },
+    "waha-gows": {
+      "versao": "2026.11.1",
+      "imagem": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76"
+    },
+    "evolution-baileys": {
+      "versao": "2.3.8",
+      "imagem": "evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3"
+    }
+  },
+  "rotas": {
+    "zylpher": "GET /sessions/{name}/groups/{jid}",
+    "waha-gows": "GET /api/{session}/groups/{id}",
+    "evolution-baileys": "GET /group/findGroupInfos/{instance}?groupJid={jid}"
+  },
+  "registro_utc": "2026-12-07T20:16:47+00:00",
+  "aquecimento_por_rodada": 2,
+  "pausa_entre_requisicoes_s": 0.5,
+  "rodadas": [
+    {
+      "ordem": [
+        "zylpher",
+        "waha-gows",
+        "evolution-baileys"
+      ],
+      "amostras": {
+        "zylpher": [
+          {
+            "ms": 165.4897,
+            "bytes": 100
+          },
+          {
+            "ms": 165.9445,
+            "bytes": 100
+          },
+          {
+            "ms": 164.4425,
+            "bytes": 100
+          },
+          {
+            "ms": 166.9098,
+            "bytes": 100
+          },
+          {
+            "ms": 166.1174,
+            "bytes": 100
+          },
+          {
+            "ms": 164.6625,
+            "bytes": 100
+          },
+          {
+            "ms": 165.3901,
+            "bytes": 100
+          },
+          {
+            "ms": 166.4142,
+            "bytes": 100
+          },
+          {
+            "ms": 164.891,
+            "bytes": 100
+          },
+          {
+            "ms": 165.2002,
+            "bytes": 100
+          }
+        ],
+        "waha-gows": [
+          {
+            "ms": 5.1257,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.2949,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.1735,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.5148,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.3552,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.2186,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.6936,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.581,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.2638,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.5996,
+            "bytes": 1342
+          }
+        ],
+        "evolution-baileys": [
+          {
+            "ms": 569.5081,
+            "bytes": 467
+          },
+          {
+            "ms": 537.7924,
+            "bytes": 467
+          },
+          {
+            "ms": 523.1495,
+            "bytes": 467
+          },
+          {
+            "ms": 491.9908,
+            "bytes": 467
+          },
+          {
+            "ms": 500.2693,
+            "bytes": 467
+          },
+          {
+            "ms": 529.7219,
+            "bytes": 467
+          },
+          {
+            "ms": 543.8078,
+            "bytes": 467
+          },
+          {
+            "ms": 481.0757,
+            "bytes": 467
+          },
+          {
+            "ms": 528.8201,
+            "bytes": 467
+          },
+          {
+            "ms": 520.0161,
+            "bytes": 467
+          }
+        ]
+      }
+    },
+    {
+      "ordem": [
+        "waha-gows",
+        "evolution-baileys",
+        "zylpher"
+      ],
+      "amostras": {
+        "waha-gows": [
+          {
+            "ms": 6.5072,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.971,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.6057,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.331,
+            "bytes": 1342
+          },
+          {
+            "ms": 6.2171,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.7502,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.7443,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.8785,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.0753,
+            "bytes": 1342
+          },
+          {
+            "ms": 6.0677,
+            "bytes": 1342
+          }
+        ],
+        "evolution-baileys": [
+          {
+            "ms": 465.1953,
+            "bytes": 467
+          },
+          {
+            "ms": 523.6902,
+            "bytes": 467
+          },
+          {
+            "ms": 484.1256,
+            "bytes": 467
+          },
+          {
+            "ms": 476.1009,
+            "bytes": 467
+          },
+          {
+            "ms": 550.7735,
+            "bytes": 467
+          },
+          {
+            "ms": 537.8799,
+            "bytes": 467
+          },
+          {
+            "ms": 497.3642,
+            "bytes": 467
+          },
+          {
+            "ms": 530.0776,
+            "bytes": 467
+          },
+          {
+            "ms": 524.1432,
+            "bytes": 467
+          },
+          {
+            "ms": 491.8373,
+            "bytes": 467
+          }
+        ],
+        "zylpher": [
+          {
+            "ms": 166.6101,
+            "bytes": 100
+          },
+          {
+            "ms": 167.5901,
+            "bytes": 100
+          },
+          {
+            "ms": 165.5429,
+            "bytes": 100
+          },
+          {
+            "ms": 165.8067,
+            "bytes": 100
+          },
+          {
+            "ms": 165.7714,
+            "bytes": 100
+          },
+          {
+            "ms": 165.1598,
+            "bytes": 100
+          },
+          {
+            "ms": 166.4196,
+            "bytes": 100
+          },
+          {
+            "ms": 165.9019,
+            "bytes": 100
+          },
+          {
+            "ms": 166.2637,
+            "bytes": 100
+          },
+          {
+            "ms": 165.811,
+            "bytes": 100
+          }
+        ]
+      }
+    },
+    {
+      "ordem": [
+        "evolution-baileys",
+        "zylpher",
+        "waha-gows"
+      ],
+      "amostras": {
+        "evolution-baileys": [
+          {
+            "ms": 494.9411,
+            "bytes": 467
+          },
+          {
+            "ms": 494.8845,
+            "bytes": 467
+          },
+          {
+            "ms": 496.9955,
+            "bytes": 467
+          },
+          {
+            "ms": 500.116,
+            "bytes": 467
+          },
+          {
+            "ms": 521.2725,
+            "bytes": 467
+          },
+          {
+            "ms": 524.6752,
+            "bytes": 467
+          },
+          {
+            "ms": 543.875,
+            "bytes": 467
+          },
+          {
+            "ms": 528.5944,
+            "bytes": 467
+          },
+          {
+            "ms": 547.1397,
+            "bytes": 467
+          },
+          {
+            "ms": 518.1919,
+            "bytes": 467
+          }
+        ],
+        "zylpher": [
+          {
+            "ms": 167.0068,
+            "bytes": 100
+          },
+          {
+            "ms": 165.2356,
+            "bytes": 100
+          },
+          {
+            "ms": 165.5014,
+            "bytes": 100
+          },
+          {
+            "ms": 165.1545,
+            "bytes": 100
+          },
+          {
+            "ms": 166.4729,
+            "bytes": 100
+          },
+          {
+            "ms": 165.4437,
+            "bytes": 100
+          },
+          {
+            "ms": 165.9967,
+            "bytes": 100
+          },
+          {
+            "ms": 166.0752,
+            "bytes": 100
+          },
+          {
+            "ms": 165.4798,
+            "bytes": 100
+          },
+          {
+            "ms": 165.3421,
+            "bytes": 100
+          }
+        ],
+        "waha-gows": [
+          {
+            "ms": 4.9784,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.2805,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.2116,
+            "bytes": 1342
+          },
+          {
+            "ms": 5.0729,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.6718,
+            "bytes": 1342
+          },
+          {
+            "ms": 3.9207,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.9934,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.8189,
+            "bytes": 1342
+          },
+          {
+            "ms": 4.8194,
+            "bytes": 1342
+          },
+          {
+            "ms": 6.2146,
+            "bytes": 1342
+          }
+        ]
+      }
+    }
+  ],
+  "resultados": {
+    "zylpher": {
+      "amostras": 30,
+      "p50_ms": 165.7714,
+      "p95_ms": 167.0068,
+      "p99_ms": 167.5901,
+      "corpo_p50_bytes": 100
+    },
+    "waha-gows": {
+      "amostras": 30,
+      "p50_ms": 4.8785,
+      "p95_ms": 6.2171,
+      "p99_ms": 6.5072,
+      "corpo_p50_bytes": 1342
+    },
+    "evolution-baileys": {
+      "amostras": 30,
+      "p50_ms": 521.2725,
+      "p95_ms": 550.7735,
+      "p99_ms": 569.5081,
+      "corpo_p50_bytes": 467
+    }
+  }
+}

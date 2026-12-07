@@ -1,0 +1,355 @@
+{
+  "cenario": "Consulta de cadastro do próprio número da conta pareada de teste",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Uma conexão HTTP persistente por motor e rodada, portas no loopback do mesmo host",
+    "waha_edicao": "CORE"
+  },
+  "versoes": {
+    "zylpher": "e506263",
+    "waha-gows": "2026.11.1",
+    "evolution-baileys": "2.3.8"
+  },
+  "imagens": {
+    "zybench-zylpher": "zylpher-bench:e506263",
+    "zybench-waha": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76",
+    "zybench-evolution": "evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3",
+    "zybench-postgres": "postgres:15.18-alpine@sha256:3d0f7584ed7d04e27fa050d6683a74746608faf21f202be78460d679cc56461f",
+    "zybench-redis": "redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6"
+  },
+  "rotas": {
+    "zylpher": "POST /sessions/{session}/numbers/check",
+    "waha-gows": "GET /api/contacts/check-exists",
+    "evolution-baileys": "POST /chat/whatsappNumbers/{instance}"
+  },
+  "validacao": "Cadastro confirmado em todas as respostas após conferir a identidade do número da conta pareada. Número e JIDs omitidos.",
+  "aquecimento_por_rodada": 1,
+  "pausa_entre_requisicoes_s": 0.5,
+  "registro_utc": "2026-12-07T19:15:50+00:00",
+  "rodadas": [
+    {
+      "ordem": [
+        "zylpher",
+        "waha-gows",
+        "evolution-baileys"
+      ],
+      "amostras": {
+        "zylpher": {
+          "ms": [
+            93.5807,
+            94.2146,
+            92.7019,
+            92.7327,
+            92.6457,
+            93.4705,
+            92.3923,
+            92.6727,
+            93.4174,
+            93.5067
+          ],
+          "bytes": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "codigos_http": [
+            200
+          ]
+        },
+        "waha-gows": {
+          "ms": [
+            98.4916,
+            98.9543,
+            96.8391,
+            96.8985,
+            97.7828,
+            95.8574,
+            96.4255,
+            96.3541,
+            99.4143,
+            97.2547
+          ],
+          "bytes": [
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76
+          ],
+          "codigos_http": [
+            200
+          ]
+        },
+        "evolution-baileys": {
+          "ms": [
+            9.6711,
+            8.2243,
+            8.7489,
+            9.1607,
+            9.5152,
+            9.0044,
+            10.3781,
+            9.4097,
+            9.3343,
+            8.7779
+          ],
+          "bytes": [
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77
+          ],
+          "codigos_http": [
+            200
+          ]
+        }
+      }
+    },
+    {
+      "ordem": [
+        "waha-gows",
+        "evolution-baileys",
+        "zylpher"
+      ],
+      "amostras": {
+        "waha-gows": {
+          "ms": [
+            96.4985,
+            96.4867,
+            95.1722,
+            97.8078,
+            97.1642,
+            96.383,
+            96.7162,
+            97.7271,
+            98.3494,
+            99.6423
+          ],
+          "bytes": [
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76
+          ],
+          "codigos_http": [
+            200
+          ]
+        },
+        "evolution-baileys": {
+          "ms": [
+            8.66,
+            9.325,
+            12.7193,
+            11.8319,
+            9.5577,
+            11.2128,
+            10.2235,
+            9.7462,
+            11.7042,
+            15.173
+          ],
+          "bytes": [
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77
+          ],
+          "codigos_http": [
+            200
+          ]
+        },
+        "zylpher": {
+          "ms": [
+            93.5879,
+            93.1051,
+            92.3755,
+            92.576,
+            93.0158,
+            97.8578,
+            94.3194,
+            93.8887,
+            93.4863,
+            92.8651
+          ],
+          "bytes": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "codigos_http": [
+            200
+          ]
+        }
+      }
+    },
+    {
+      "ordem": [
+        "evolution-baileys",
+        "zylpher",
+        "waha-gows"
+      ],
+      "amostras": {
+        "evolution-baileys": {
+          "ms": [
+            12.1488,
+            10.2685,
+            8.5569,
+            8.6229,
+            11.0398,
+            9.533,
+            7.3746,
+            10.4155,
+            9.7875,
+            7.2151
+          ],
+          "bytes": [
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77,
+            77
+          ],
+          "codigos_http": [
+            200
+          ]
+        },
+        "zylpher": {
+          "ms": [
+            93.2546,
+            91.7944,
+            92.631,
+            93.3689,
+            92.8245,
+            94.4429,
+            93.7148,
+            93.6868,
+            92.5459,
+            93.3527
+          ],
+          "bytes": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "codigos_http": [
+            200
+          ]
+        },
+        "waha-gows": {
+          "ms": [
+            95.7319,
+            96.4958,
+            95.5959,
+            97.7984,
+            95.26,
+            96.7228,
+            95.4733,
+            97.9362,
+            96.0644,
+            95.4026
+          ],
+          "bytes": [
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76,
+            76
+          ],
+          "codigos_http": [
+            200
+          ]
+        }
+      }
+    }
+  ],
+  "resultados": {
+    "zylpher": {
+      "amostras": 30,
+      "p50_ms": 93.2546,
+      "p95_ms": 94.4429,
+      "p99_ms": 97.8578,
+      "corpo_p50_bytes": 20,
+      "codigos_http": [
+        200
+      ]
+    },
+    "waha-gows": {
+      "amostras": 30,
+      "p50_ms": 96.7162,
+      "p95_ms": 99.4143,
+      "p99_ms": 99.6423,
+      "corpo_p50_bytes": 76,
+      "codigos_http": [
+        200
+      ]
+    },
+    "evolution-baileys": {
+      "amostras": 30,
+      "p50_ms": 9.533,
+      "p95_ms": 12.7193,
+      "p99_ms": 15.173,
+      "corpo_p50_bytes": 77,
+      "codigos_http": [
+        200
+      ]
+    }
+  }
+}

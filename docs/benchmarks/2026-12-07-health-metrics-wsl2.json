@@ -1,0 +1,33 @@
+{
+  "registro_utc": "2026-12-07T19:20:00+00:00",
+  "zylpher_commit": "e506263853d5a3b8325fbc2954c08a651b38ca7c",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Uma conexão HTTP persistente por motor e rodada, portas no loopback do mesmo host",
+    "waha_edicao": "CORE"
+  },
+  "aquecimento_por_rota": 20,
+  "configuracao": "Zylpher pareado com dispatcher de webhook desativado",
+  "rotas": {
+    "/health": {
+      "amostras": 100,
+      "http": 200,
+      "http_sem_chave": 401,
+      "corpo_bytes": 16,
+      "p50_ms": 0.4922,
+      "p95_ms": 0.738
+    },
+    "/metrics": {
+      "amostras": 100,
+      "http": 200,
+      "http_sem_chave": 401,
+      "corpo_bytes": 693,
+      "p50_ms": 0.4931,
+      "p95_ms": 0.71
+    }
+  }
+}

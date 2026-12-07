@@ -1,0 +1,108 @@
+{
+  "cenario": "Receptor de webhooks assinado em instância isolada do Zylpher",
+  "origem_do_binario": "Cópia de trabalho local, incluindo a consulta individual de grupos e com a Cloud API desativada por configuração",
+  "sha256": {
+    "zylpher_linux": "5d231f5b99144b3211ffd18feb3bd3d6d1a38a0972cb7b40f009ca9d30bc6d00",
+    "receiver_linux": "0d5430e6b2050bf776742a2201fc3f514e3f010ad853e622692c28cd99013046"
+  },
+  "entregas": {
+    "session.status": {
+      "estado_starting": 1,
+      "receptor_valida_hmac_sha256": true,
+      "eventos_por_estado": {
+        "STARTING": 18,
+        "STOPPED": 17,
+        "WORKING": 1
+      }
+    },
+    "message.sent": {
+      "resposta_da_api": {
+        "http": 200,
+        "tempo_api_ms": 928.4,
+        "id_retornado": true
+      },
+      "assinado_e_armazenado": true,
+      "sessao_confere": true,
+      "destino_confere": true
+    },
+    "message.received": {
+      "documento_sintetico_sincronizado": {
+        "registro_utc": "2026-12-07T20:19:21+00:00",
+        "arquivo": {
+          "tipo": "documento sintetico",
+          "bytes": 80,
+          "sha256": "b598aae8064507e9ee96a0041a01d4db154618f2ae4cafe698d839f0c99ac0cc"
+        },
+        "receptor": "Dois aparelhos distintos da mesma conta principal de teste",
+        "envio": {
+          "http": 200,
+          "tempo_api_ms": 622.9,
+          "id_retornado": true
+        },
+        "webhook_message_received": {
+          "assinado_e_armazenado": true,
+          "grupo_confere": true,
+          "legenda_confere": true,
+          "tipo_confere": true,
+          "sha256_confere": true,
+          "bytes_conferem": true
+        },
+        "download_media": {
+          "http": 200,
+          "tempo_api_ms": 2.1,
+          "sha256_confere": true,
+          "bytes_exatos": true
+        },
+        "delete_media": {
+          "http": 204,
+          "tempo_api_ms": 1.5,
+          "get_posterior_http": 404
+        }
+      },
+      "imagem_da_segunda_conta": {
+        "registro_utc": "2026-12-07T20:20:33+00:00",
+        "webhook_message_received": {
+          "assinado_e_armazenado": true,
+          "grupo_confere": true,
+          "legenda_confere": true,
+          "remetente_confere_com_a_segunda_conta": true,
+          "id_confere_com_o_historico_independente": true,
+          "tipo": "image",
+          "mime": "image/jpeg",
+          "bytes": 97683,
+          "erro_de_midia": null
+        },
+        "download_media": {
+          "http": 200,
+          "tempo_api_ms": 1.4,
+          "bytes_conferem": true,
+          "sha256_confere": true
+        },
+        "delete_media": {
+          "http": 204,
+          "tempo_api_ms": 0.8,
+          "get_posterior_http": 404
+        }
+      }
+    }
+  },
+  "fila_apos_starting": {
+    "pendentes": 0,
+    "falhas": 0
+  },
+  "controles_do_receptor": {
+    "ready_http": 204,
+    "post_sem_assinatura_http": 401
+  },
+  "pareamento_isolado": "Instância extra ativa na conta principal de teste, confirmada pelo armazenamento local.",
+  "sessoes_originais": "Pareamentos mantidos",
+  "registro_utc": "2026-12-07T20:15:39+00:00",
+  "detalhe_do_grupo": {
+    "http": 200,
+    "tempo_api_ms": 166.0,
+    "jid_e_nome_conferem": true,
+    "participantes": 2,
+    "apenas_admins_podem_enviar": false,
+    "descricao_presente": false
+  }
+}

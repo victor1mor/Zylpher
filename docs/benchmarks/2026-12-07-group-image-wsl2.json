@@ -1,0 +1,61 @@
+{
+  "cenario": "Uma imagem sintética por motor no mesmo grupo de teste",
+  "registro_utc": "2026-12-07T19:09:31+00:00",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Portas no loopback do mesmo host. Uma solicitação HTTP por motor.",
+    "waha_edicao": "CORE"
+  },
+  "imagens": {
+    "zybench-zylpher": "zylpher-bench:e506263",
+    "zybench-waha": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76",
+    "zybench-evolution": "evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3",
+    "zybench-postgres": "postgres:15.18-alpine@sha256:3d0f7584ed7d04e27fa050d6683a74746608faf21f202be78460d679cc56461f",
+    "zybench-redis": "redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6"
+  },
+  "arquivo_enviado": {
+    "formato": "PNG",
+    "largura": 256,
+    "altura": 192,
+    "bytes": 616,
+    "sha256": "5aa7628c9873bd9c96576bc55b7cb9aeaad82a8ea88fdedee43fe8378a03c453"
+  },
+  "respostas": [
+    {
+      "motor": "zylpher",
+      "etapa": "resposta",
+      "http": 200,
+      "tempo_api_ms": 554.5,
+      "id_retornado": true
+    },
+    {
+      "motor": "waha-gows",
+      "etapa": "resposta",
+      "http": 201,
+      "tempo_api_ms": 640.1,
+      "id_retornado": true
+    },
+    {
+      "motor": "evolution-baileys",
+      "etapa": "resposta",
+      "http": 201,
+      "tempo_api_ms": 1593.4,
+      "id_retornado": true
+    }
+  ],
+  "leituras_de_validacao": {
+    "historico_waha": {
+      "legendas_observadas": 3,
+      "com_indicacao_de_imagem": 3
+    },
+    "aparelho_destinatario": {
+      "imagens_abertas": 3,
+      "fonte": "confirmação do operador no celular de teste"
+    }
+  },
+  "medidas": "Tempo até a resposta HTTP completa, uma amostra por motor."
+}

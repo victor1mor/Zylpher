@@ -1,0 +1,123 @@
+{
+  "cenario": "Criar sessões descartáveis, gerar o primeiro QR, parar quando disponível e excluir",
+  "registro_utc": "2026-12-07T19:12:58+00:00",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Portas no loopback; contêineres descartáveis em rede Docker própria",
+    "waha_edicao": "CORE"
+  },
+  "imagens": {
+    "zybench-zylpher": "zylpher-bench:e506263",
+    "zybench-waha": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76",
+    "zybench-evolution": "evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3",
+    "zybench-postgres": "postgres:15.18-alpine@sha256:3d0f7584ed7d04e27fa050d6683a74746608faf21f202be78460d679cc56461f",
+    "zybench-redis": "redis:7.4.8-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6"
+  },
+  "pareamento_das_sessoes_descartaveis": "QR disponível, sem leitura pelo celular",
+  "tempo_ate_qr": "Tempo desde o início do POST de criação até validar a representação PNG. Intervalo de 250 ms entre consultas quando necessário.",
+  "etapas": [
+    {
+      "motor": "zylpher",
+      "etapa": "criacao",
+      "http": 201,
+      "tempo_api_ms": 2.6
+    },
+    {
+      "motor": "zylpher",
+      "etapa": "inicio",
+      "http": 200,
+      "tempo_api_ms": 513.8
+    },
+    {
+      "motor": "zylpher",
+      "etapa": "qr",
+      "http": 200,
+      "tentativas_consulta": 3,
+      "tempo_api_ms": 2.0,
+      "tempo_ate_qr_ms": 1048.8,
+      "png_validado": true
+    },
+    {
+      "motor": "waha-gows",
+      "etapa": "criacao",
+      "http": 201,
+      "tempo_api_ms": 47.7
+    },
+    {
+      "motor": "waha-gows",
+      "etapa": "inicio",
+      "http": 201,
+      "tempo_api_ms": 563.3
+    },
+    {
+      "motor": "waha-gows",
+      "etapa": "qr",
+      "http": 200,
+      "tentativas_consulta": 1,
+      "tempo_api_ms": 541.9,
+      "tempo_ate_qr_ms": 1155.2,
+      "png_validado": true
+    },
+    {
+      "motor": "evolution-baileys",
+      "etapa": "criacao",
+      "http": 201,
+      "tempo_api_ms": 63.8
+    },
+    {
+      "motor": "evolution-baileys",
+      "etapa": "qr",
+      "http": 200,
+      "tentativas_consulta": 1,
+      "tempo_api_ms": 2234.6,
+      "tempo_ate_qr_ms": 2299.4,
+      "png_validado": true
+    },
+    {
+      "motor": "zylpher",
+      "etapa": "parada",
+      "http": 200,
+      "tempo_api_ms": 344.1,
+      "estado_antes": "STARTING",
+      "stopped_confirmado": true
+    },
+    {
+      "motor": "zylpher",
+      "etapa": "exclusao",
+      "http": 204,
+      "tempo_api_ms": 1.8,
+      "listagem_vazia": true
+    },
+    {
+      "motor": "waha-gows",
+      "etapa": "parada",
+      "http": 201,
+      "tempo_api_ms": 345.9,
+      "estado_antes": "SCAN_QR_CODE",
+      "stopped_confirmado": true
+    },
+    {
+      "motor": "waha-gows",
+      "etapa": "exclusao",
+      "http": 200,
+      "tempo_api_ms": 8.1,
+      "listagem_vazia": true
+    },
+    {
+      "motor": "evolution-baileys",
+      "etapa": "exclusao",
+      "http": 200,
+      "tempo_api_ms": 85.2,
+      "listagem_vazia": true
+    }
+  ],
+  "sessoes_originais_apos_a_prova": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open"
+  }
+}
