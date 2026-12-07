@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -115,21 +117,34 @@ func TestTextMessage(t *testing.T) {
 
 func TestReceivedMessage(t *testing.T) {
 	timestamp := time.Date(2026, time.July, 10, 18, 0, 0, 0, time.UTC)
+	sender := types.NewJID("5511999999999", types.DefaultUserServer)
+	recipient := types.NewJID("5511888888888", types.DefaultUserServer)
 	message := &events.Message{
 		Info: types.MessageInfo{
-			MessageSource: types.MessageSource{Sender: types.NewJID("5511999999999", types.DefaultUserServer)},
+			MessageSource: types.MessageSource{Sender: sender, Chat: sender},
 			ID:            "message-1",
 			Timestamp:     timestamp,
 		},
 		Message: &waE2E.Message{Conversation: proto.String("oi")},
 	}
 
-	got, ok := receivedMessage("default", types.NewJID("5511888888888", types.DefaultUserServer), message)
+	got, ok := receivedMessage("default", recipient, message)
 	if !ok {
 		t.Fatal("received message was ignored")
 	}
 	if got.ID != "message-1" || got.Session != "default" || got.From != "5511999999999@s.whatsapp.net" || got.To != "5511888888888@s.whatsapp.net" || got.Text != "oi" || !got.Timestamp.Equal(timestamp) {
 		t.Fatalf("received message = %#v", got)
+	}
+	body, err := json.Marshal(got)
+	if err != nil || bytes.Contains(body, []byte(`"group_jid"`)) {
+		t.Fatalf("individual message = %s, %v", body, err)
+	}
+
+	group := types.NewJID("120363012345678900", types.GroupServer)
+	message.Info.Chat = group
+	got, ok = receivedMessage("default", recipient, message)
+	if !ok || got.GroupJID != group.String() || got.From != sender.String() || got.To != recipient.String() {
+		t.Fatalf("received group message = %#v, ok = %t", got, ok)
 	}
 }
 

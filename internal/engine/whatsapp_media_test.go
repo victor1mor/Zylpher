@@ -63,12 +63,14 @@ func TestReceivedMediaStoresAndReports(t *testing.T) {
 	message := mediaEvent("3EB0FOTO", &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
 		Mimetype: proto.String("image/jpeg"), Caption: proto.String("olha"), FileLength: proto.Uint64(4),
 	}})
+	group := types.NewJID("120363012345678900", types.GroupServer)
+	message.Info.Chat = group
 	incoming, _ := mediaPart(message.Message)
 	download := func(context.Context, whatsmeow.DownloadableMessage) ([]byte, error) { return []byte("jpeg"), nil }
 
 	received := receivedMedia(context.Background(), store, download, "default", recipient, message, incoming)
 	if received.Text != "olha" || received.MediaError != "" || received.Media == nil ||
-		received.Media.ID != "3EB0FOTO" || received.Media.Size != 4 || received.From == "" {
+		received.Media.ID != "3EB0FOTO" || received.Media.Size != 4 || received.From == "" || received.GroupJID != group.String() {
 		t.Fatalf("received = %#v / %#v", received, received.Media)
 	}
 	if _, data, err := store.Open("default", "3EB0FOTO"); err != nil || string(data) != "jpeg" {

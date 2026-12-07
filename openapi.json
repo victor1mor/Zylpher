@@ -531,7 +531,7 @@
       "MediaKind": { "type": "string", "enum": ["image", "audio", "video", "document"] },
       "Destination": {
         "type": "string",
-        "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, JID individual @s.whatsapp.net ou @lid, ou JID de grupo @g.us listado em GET /sessions/{name}/groups. Para responder, use payload.from de message.received na mesma sessão. Identificadores de dispositivo são removidos.",
+        "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, JID individual @s.whatsapp.net ou @lid, ou JID de grupo @g.us listado em GET /sessions/{name}/groups. Para responder na mesma sessão, use payload.group_jid de message.received no grupo ou payload.from em conversa individual. Identificadores de dispositivo são removidos.",
         "examples": ["12345@lid", "120363012345678901@g.us"]
       },
       "Chat": {
@@ -587,6 +587,7 @@
           "session": { "$ref": "#/components/schemas/SessionName" },
           "from": { "type": "string" },
           "to": { "type": "string" },
+          "group_jid": { "type": "string", "description": "JID @g.us do grupo em que o texto ou a mídia foi recebido. Ausente em conversas individuais." },
           "text": { "type": "string", "description": "Texto da mensagem ou legenda do anexo, que pode ser vazia." },
           "timestamp": { "type": "string", "format": "date-time" },
           "media": { "$ref": "#/components/schemas/ReceivedMedia" },

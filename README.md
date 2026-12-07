@@ -524,10 +524,12 @@ Eventos atuais:
 | Evento | Payload |
 | --- | --- |
 | `message.sent` | Resultado do envio: ID, sessao, destino, status e timestamp. |
-| `message.received` | ID, sessao, remetente, destinatario, texto e timestamp. |
+| `message.received` | ID, sessao, remetente, destinatario, texto, timestamp e `group_jid` quando recebido em grupo. |
 | `session.status` | Sessao completa depois de cada mudanca de estado persistida. |
 
 Mensagens sem texto e sem anexo suportado são ignoradas.
+Para responder no mesmo grupo, use `payload.group_jid` em `to` na sessão
+do evento. Em conversa individual, use `payload.from`.
 O JSON do evento entra em `<ZYLPHER_DATA_DIR>/webhooks.db` antes da primeira
 tentativa. Um processo entrega um evento por vez, com timeout de cinco
 segundos por tentativa. Um `2xx` confirma a entrega e remove o evento da
@@ -647,9 +649,6 @@ permissões do diretório para `0700` antes de iniciar o serviço.
   administra figurinhas, chamadas ou stories.
 - Envia texto e mídia a grupos de que a conta já participa. Não cria grupos
   nem administra participantes ou convites.
-- Mensagens recebidas em grupos chegam em `message.received` com `from` igual
-  ao autor e sem identificar o grupo. Responder a esse `from` envia a mensagem
-  no privado do autor.
 - Os anexos ficam em claro no disco até a exclusão pela API ou pela limpeza
   periódica. Proteja a pasta de dados como as credenciais.
 - Uma indisponibilidade prolongada do receptor pode aumentar a fila de

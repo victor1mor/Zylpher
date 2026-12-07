@@ -20,6 +20,7 @@ type ReceivedMessage struct {
 	Session   string    `json:"session"`
 	From      string    `json:"from"`
 	To        string    `json:"to"`
+	GroupJID  string    `json:"group_jid,omitempty"`
 	Text      string    `json:"text"`
 	Timestamp time.Time `json:"timestamp"`
 	// Media is set when the message carries an attachment. Text then holds the caption, if any.

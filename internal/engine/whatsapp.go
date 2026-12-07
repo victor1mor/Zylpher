@@ -571,14 +571,22 @@ func receivedMessage(session string, recipient types.JID, message *events.Messag
 	if text == "" {
 		return domain.ReceivedMessage{}, false
 	}
-	return domain.ReceivedMessage{
-		ID:        string(message.Info.ID),
+	return newReceivedMessage(session, recipient, message.Info, text), true
+}
+
+func newReceivedMessage(session string, recipient types.JID, info types.MessageInfo, text string) domain.ReceivedMessage {
+	received := domain.ReceivedMessage{
+		ID:        string(info.ID),
 		Session:   session,
-		From:      message.Info.Sender.String(),
+		From:      info.Sender.String(),
 		To:        recipient.String(),
 		Text:      text,
-		Timestamp: message.Info.Timestamp.UTC(),
-	}, true
+		Timestamp: info.Timestamp.UTC(),
+	}
+	if info.Chat.Server == types.GroupServer && validGroupID(info.Chat.User) {
+		received.GroupJID = info.Chat.String()
+	}
+	return received
 }
 
 func (w *WhatsApp) handleEvent(event any) {

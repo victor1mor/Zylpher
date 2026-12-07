@@ -97,14 +97,7 @@ type downloader func(ctx context.Context, part whatsmeow.DownloadableMessage) ([
 // receivedMedia downloads and stores the attachment, then builds the webhook message. Failures
 // do not drop the message: it goes out with MediaError set, so the consumer can answer.
 func receivedMedia(ctx context.Context, store *media.Store, download downloader, session string, recipient types.JID, message *events.Message, incoming incomingMedia) domain.ReceivedMessage {
-	received := domain.ReceivedMessage{
-		ID:        string(message.Info.ID),
-		Session:   session,
-		From:      message.Info.Sender.String(),
-		To:        recipient.String(),
-		Text:      incoming.caption,
-		Timestamp: message.Info.Timestamp.UTC(),
-	}
+	received := newReceivedMessage(session, recipient, message.Info, incoming.caption)
 	switch {
 	case store == nil:
 		received.MediaError = MediaErrorNoStore
