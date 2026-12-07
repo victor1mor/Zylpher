@@ -332,6 +332,21 @@
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "description": "O WhatsApp não concluiu a consulta (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
+      },
+      "post": {
+        "operationId": "createGroup",
+        "summary": "Criar um grupo com um participante inicial",
+        "description": "Cria um grupo pela sessão WORKING. Se a criação ficar sem confirmação, confira a listagem antes de tentar novamente.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateGroupRequest" } } } },
+        "responses": {
+          "201": { "description": "Grupo criado. A inclusão do participante inicial é informada em participant_added quando confirmada ou recusada.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreatedGroup" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "A criação do grupo ficou sem confirmação (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
       }
     },
     "/sessions/{name}/messages/text": {
@@ -556,6 +571,23 @@
         "properties": {
           "jid": { "type": "string", "examples": ["120363012345678901@g.us"] },
           "name": { "type": "string" }
+        }
+      },
+      "CreateGroupRequest": {
+        "type": "object",
+        "required": ["name", "participant"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 25, "pattern": "\\S", "description": "Nome do grupo. Espaços no início e no fim são removidos." },
+          "participant": { "type": "string", "description": "JID individual @s.whatsapp.net ou @lid do participante inicial, diferente da conta da sessão." }
+        }
+      },
+      "CreatedGroup": {
+        "type": "object",
+        "required": ["jid", "name"],
+        "properties": {
+          "jid": { "type": "string", "examples": ["120363012345678901@g.us"] },
+          "name": { "type": "string" },
+          "participant_added": { "type": "boolean", "description": "Indica se o participante inicial foi incluído. Ausente se o WhatsApp não informou o resultado da inclusão." }
         }
       },
       "Session": {

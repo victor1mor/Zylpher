@@ -254,6 +254,24 @@ func TestSendError(t *testing.T) {
 	}
 }
 
+func TestCreatedGroupReportsParticipantSeparately(t *testing.T) {
+	phone := types.NewJID("5511999999999", types.DefaultUserServer)
+	lid := types.NewJID("12345", types.HiddenUserServer)
+	group := types.GroupInfo{JID: types.NewJID("123", types.GroupServer)}
+	if got := createdGroup(&group, "monitoramento", lid); got.ParticipantAdded != nil || got.Name != "monitoramento" || got.JID != group.JID.String() {
+		t.Fatalf("creation without participant result = %+v", got)
+	}
+
+	group.Participants = []types.GroupParticipant{{JID: lid, PhoneNumber: phone, LID: lid, Error: 403}}
+	if got := createdGroup(&group, "monitoramento", phone); got.ParticipantAdded == nil || *got.ParticipantAdded || got.JID != group.JID.String() {
+		t.Fatalf("creation with refused participant = %+v", got)
+	}
+	group.Participants[0].Error = 0
+	if got := createdGroup(&group, "monitoramento", phone); got.ParticipantAdded == nil || !*got.ParticipantAdded {
+		t.Fatalf("creation with added participant = %+v", got)
+	}
+}
+
 func TestJoinedGroupsKeepsOnlyJIDAndNameSortedByName(t *testing.T) {
 	member := types.GroupParticipant{JID: types.NewJID("5511999999999", types.DefaultUserServer)}
 	infos := []*types.GroupInfo{

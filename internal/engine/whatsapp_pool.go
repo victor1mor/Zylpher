@@ -213,6 +213,14 @@ func (p *WhatsAppPool) ListGroups(ctx context.Context, session domain.Session) (
 	return client.ListGroups(ctx, session)
 }
 
+func (p *WhatsAppPool) CreateGroup(ctx context.Context, session domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.CreatedGroup{}, domain.ErrSessionNotWorking
+	}
+	return client.CreateGroup(ctx, session, request)
+}
+
 func (p *WhatsAppPool) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

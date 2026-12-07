@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
@@ -302,6 +303,42 @@ func (s *Server) handleListGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, groups)
+}
+
+func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
+	var request domain.CreateGroupRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Name = strings.TrimSpace(request.Name)
+	participant, err := engine.ParseIndividualChat(request.Participant)
+	if err != nil || request.Name == "" || utf8.RuneCountInString(request.Name) > 25 {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	request.Participant = participant.String()
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+
+	group, err := s.engine.CreateGroup(r.Context(), session, request)
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group creation could not be confirmed")
+		return
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, group)
 }
 
 func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {

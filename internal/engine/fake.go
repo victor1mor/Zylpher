@@ -88,6 +88,19 @@ func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group
 	return slices.Clone(f.groups), nil
 }
 
+func (f *Fake) CreateGroup(ctx context.Context, _ domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.CreatedGroup{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next++
+	group := domain.Group{JID: fmt.Sprintf("%d@g.us", f.next), Name: request.Name}
+	f.groups = append(f.groups, group)
+	added := true
+	return domain.CreatedGroup{Group: group, ParticipantAdded: &added}, nil
+}
+
 func (f *Fake) SetContacts(name string, contacts []domain.Contact) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

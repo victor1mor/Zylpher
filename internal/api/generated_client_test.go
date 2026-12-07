@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -155,6 +156,26 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if groups, err := sdk.ListGroups(ctx, name); err != nil || len(groups) != 1 || groups[0].Jid != group || groups[0].Name != "monitoramento" {
 		t.Fatalf("groups = %+v, err = %v", groups, err)
 	}
+	groupRequest := client.CreateGroupRequest{Name: " Monitoramento novo ", Participant: "12345@lid"}
+	createdGroup, err := sdk.CreateGroup(ctx, name, groupRequest)
+	if err != nil || !strings.HasSuffix(createdGroup.Jid, "@g.us") || createdGroup.Name != "Monitoramento novo" ||
+		createdGroup.ParticipantAdded == nil || !*createdGroup.ParticipantAdded {
+		t.Fatalf("created group = %+v, err = %v", createdGroup, err)
+	}
+	listedGroups, err := sdk.ListGroups(ctx, name)
+	if err != nil || !slices.ContainsFunc(listedGroups, func(group client.Group) bool {
+		return group.Jid == createdGroup.Jid && group.Name == createdGroup.Name
+	}) {
+		t.Fatalf("groups after creation = %+v, err = %v", listedGroups, err)
+	}
+	_, err = sdk.CreateGroup(ctx, name, client.CreateGroupRequest{Name: strings.Repeat("á", 26), Participant: "12345@lid"})
+	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
+	_, err = sdk.CreateGroup(ctx, name, client.CreateGroupRequest{Name: "monitoramento", Participant: group})
+	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
+	_, err = sdk.CreateGroup(ctx, "missing", groupRequest)
+	requireClientError(t, err, http.StatusNotFound, "not_found")
+	_, err = wrongKey.CreateGroup(ctx, name, groupRequest)
+	requireClientError(t, err, http.StatusUnauthorized, "unauthorized")
 	if err := sdk.MarkRead(ctx, name, client.MarkReadRequest{Chat: "12345@lid", ID: "MESSAGE1"}); err != nil {
 		t.Fatalf("mark read: %v", err)
 	}

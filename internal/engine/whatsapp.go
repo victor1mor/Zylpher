@@ -469,6 +469,50 @@ func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.G
 	return joinedGroups(infos), nil
 }
 
+func (w *WhatsApp) CreateGroup(ctx context.Context, _ domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
+	participant, err := ParseIndividualChat(request.Participant)
+	if err != nil {
+		return domain.CreatedGroup{}, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.loggingOut {
+		return domain.CreatedGroup{}, domain.ErrSessionNotWorking
+	}
+	if participant == w.client.Store.GetJID().ToNonAD() || participant == w.client.Store.GetLID().ToNonAD() {
+		return domain.CreatedGroup{}, domain.ErrInvalidInput
+	}
+	if ctx.Err() != nil {
+		return domain.CreatedGroup{}, domain.ErrRemoteFailure
+	}
+	info, err := w.client.CreateGroup(ctx, whatsmeow.ReqCreateGroup{
+		Name:         request.Name,
+		Participants: []types.JID{participant},
+	})
+	// A valid JID confirms creation even if parsing the rest of the response failed.
+	if info != nil && info.JID.Server == types.GroupServer && validGroupID(info.JID.User) {
+		return createdGroup(info, request.Name, participant), nil
+	}
+	switch {
+	case errors.Is(err, whatsmeow.ErrNotConnected), errors.Is(err, whatsmeow.ErrNotLoggedIn):
+		return domain.CreatedGroup{}, domain.ErrSessionNotWorking
+	default:
+		return domain.CreatedGroup{}, domain.ErrRemoteFailure
+	}
+}
+
+func createdGroup(info *types.GroupInfo, requestedName string, participant types.JID) domain.CreatedGroup {
+	result := domain.CreatedGroup{Group: domain.Group{JID: info.JID.String(), Name: cmp.Or(info.Name, requestedName)}}
+	for _, member := range info.Participants {
+		if participant == member.JID || participant == member.PhoneNumber || participant == member.LID {
+			added := member.Error == 0
+			result.ParticipantAdded = &added
+			break
+		}
+	}
+	return result
+}
+
 func joinedGroups(infos []*types.GroupInfo) []domain.Group {
 	groups := make([]domain.Group, 0, len(infos))
 	for _, info := range infos {

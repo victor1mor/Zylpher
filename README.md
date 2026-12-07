@@ -271,6 +271,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/numbers/check` | Consulta se um número internacional está cadastrado no WhatsApp. |
 | `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
+| `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
@@ -380,13 +381,21 @@ curl -fsS http://127.0.0.1:7360/sessions/default/messages/text \
 Se o grupo não existe ou a conta não participa dele, o envio responde `404`
 com o código `group_not_found`.
 
+`POST /sessions/{name}/groups` requer uma sessão `WORKING`. Envie `name`
+com até 25 caracteres e `participant` com o JID individual do participante
+inicial (`@s.whatsapp.net` ou `@lid`). A conta da sessão entra como criadora.
+HTTP `201` retorna `jid` e `name` do grupo criado. O campo
+`participant_added` indica se o participante entrou quando a resposta do
+WhatsApp informa esse resultado. Se a criação ficar sem confirmação,
+confira a listagem antes de repetir a chamada. No cliente Go, use `CreateGroup`.
+
 Todas as rotas, inclusive `/health`, exigem o header Bearer. Bodies JSON tem
 limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 `_` ou `-`.
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 23
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 24
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go
@@ -647,8 +656,9 @@ permissões do diretório para `0700` antes de iniciar o serviço.
   funcionamento ou causar restricoes na conta.
 - Texto e midia (foto, audio, video, documento) desde a `v1.1.0`. Nao
   administra figurinhas, chamadas ou stories.
-- Envia texto e mídia a grupos de que a conta já participa. Não cria grupos
-  nem administra participantes ou convites.
+- Cria grupos com um participante inicial e envia texto e mídia a grupos
+  de que a conta participa. A administração de participantes e convites
+  está prevista no roadmap.
 - Os anexos ficam em claro no disco até a exclusão pela API ou pela limpeza
   periódica. Proteja a pasta de dados como as credenciais.
 - Uma indisponibilidade prolongada do receptor pode aumentar a fila de
