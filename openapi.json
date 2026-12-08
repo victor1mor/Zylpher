@@ -349,6 +349,27 @@
         }
       }
     },
+    "/sessions/{name}/groups/{jid}/invite": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$" }, "description": "JID de um grupo da sessão." }
+      ],
+      "get": {
+        "operationId": "getGroupInviteLink",
+        "summary": "Consultar o link atual de convite do grupo",
+        "description": "Consulta o convite existente pela sessão WORKING, conforme as permissões do WhatsApp. A consulta preserva o link atual.",
+        "responses": {
+          "200": { "description": "Link atual de convite.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupInvite" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "A sessão não pode consultar o convite (group_invite_forbidden).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Sessão ausente (not_found) ou grupo inexistente ou sem participação da sessão (group_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não confirmou o link (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/groups/{jid}/participants": {
       "parameters": [
         { "$ref": "#/components/parameters/SessionName" },
@@ -655,6 +676,13 @@
         "properties": {
           "name": { "type": "string", "minLength": 1, "maxLength": 25, "pattern": "\\S", "description": "Nome do grupo. Espaços no início e no fim são removidos." },
           "participant": { "type": "string", "description": "JID individual @s.whatsapp.net ou @lid do participante inicial, diferente da conta da sessão." }
+        }
+      },
+      "GroupInvite": {
+        "type": "object",
+        "required": ["link"],
+        "properties": {
+          "link": { "type": "string", "format": "uri", "description": "Link atual de convite informado pelo WhatsApp." }
         }
       },
       "GroupParticipant": {

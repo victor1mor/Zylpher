@@ -25,6 +25,12 @@ As duas contas confirmaram a contagem de membros passar de 2 para 1 e voltar
 a 2. [Prova de adição e remoção](benchmarks/2026-12-08-group-membership-wsl2.json)
 
 O receptor isolado armazenou [`session.status`, `message.sent` e `message.received` assinados](benchmarks/2026-12-07-webhook-zylpher-wsl2.json).
+A rota `getGroupInviteLink` respondeu `200` duas vezes no grupo da segunda
+conta, pelo adaptador nativo do Zylpher. As consultas devolveram o mesmo
+link, comparado em memória. A instância de teste voltou com o mesmo
+pareamento após o reinício autorizado.
+[Prova da consulta do convite](benchmarks/2026-12-08-group-invite-wsl2.json)
+
 Na imagem enviada pela segunda conta, a prova confirmou o grupo e o
 autor separadamente. Para eventos de envio, a prova
 [mediu latência e confirmou retentativa no Zylpher e na Evolution API](benchmarks/2026-12-07-webhook-delivery-recovery-wsl2.json).

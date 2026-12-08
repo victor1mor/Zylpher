@@ -57,6 +57,10 @@ type CreatedGroup struct {
 	ParticipantAdded *bool  `json:"participant_added,omitempty"`
 }
 
+type GroupInvite struct {
+	Link string `json:"link"`
+}
+
 type GroupParticipant struct {
 	IsAdmin      bool   `json:"is_admin"`
 	IsSuperAdmin bool   `json:"is_super_admin"`
@@ -183,6 +187,11 @@ func (c *Client) ListGroups(ctx context.Context, name string) ([]Group, error) {
 // CreateGroup Criar um grupo com um participante inicial.
 func (c *Client) CreateGroup(ctx context.Context, name string, body CreateGroupRequest) (CreatedGroup, error) {
 	return writeJSON[CreatedGroup](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups", url.PathEscape(name)), 201, body)
+}
+
+// GetGroupInviteLink Consultar o link atual de convite do grupo.
+func (c *Client) GetGroupInviteLink(ctx context.Context, name string, jid string) (GroupInvite, error) {
+	return readJSON[GroupInvite](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/invite", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
 // ListGroupParticipants Listar participantes de um grupo.

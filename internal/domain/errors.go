@@ -14,6 +14,7 @@ var (
 	ErrGroupNotFound            = errors.New("group not found or session is not a participant")
 	ErrGroupAdminForbidden      = errors.New("session cannot change group administrators")
 	ErrGroupParticipantNotFound = errors.New("group participant not found")
+	ErrGroupInviteForbidden     = errors.New("session cannot read the group invite link")
 )
 
 type ErrorResponse struct {

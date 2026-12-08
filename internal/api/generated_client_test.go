@@ -174,6 +174,10 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	}
 	_, err = wrongKey.ListGroupParticipants(ctx, name, createdGroup.Jid)
 	requireClientError(t, err, http.StatusUnauthorized, "unauthorized")
+	invite, err := sdk.GetGroupInviteLink(ctx, name, createdGroup.Jid)
+	if err != nil || invite.Link != "https://chat.whatsapp.com/synthetic-test-invite" {
+		t.Fatal("SDK did not return the synthetic group invite")
+	}
 	if err := sdk.SetGroupAdmin(ctx, name, createdGroup.Jid, groupRequest.Participant, client.GroupAdminRequest{IsAdmin: true}); err != nil {
 		t.Fatal(err)
 	}

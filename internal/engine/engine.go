@@ -18,6 +18,7 @@ type Engine interface {
 	RevokeMessage(ctx context.Context, session domain.Session, chat, id string) error
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
+	GetGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error)
 	ListGroupParticipants(ctx context.Context, session domain.Session, groupJID string) ([]domain.GroupParticipant, error)
 	SetGroupAdmin(ctx context.Context, session domain.Session, groupJID, participantJID string, isAdmin bool) error
 	AddGroupParticipant(ctx context.Context, session domain.Session, groupJID, participantJID string) (domain.GroupParticipantAddResult, error)

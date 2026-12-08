@@ -12,6 +12,10 @@ type GroupParticipant struct {
 	IsSuperAdmin bool   `json:"is_super_admin"`
 }
 
+type GroupInvite struct {
+	Link string `json:"link"`
+}
+
 type GroupAdminRequest struct {
 	IsAdmin *bool `json:"is_admin"`
 }

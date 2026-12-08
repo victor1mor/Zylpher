@@ -337,6 +337,20 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, group)
 }
 
+func (s *Server) handleGetGroupInviteLink(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	session, jid, ok := s.groupTarget(w, r)
+	if !ok {
+		return
+	}
+	link, err := s.engine.GetGroupInviteLink(r.Context(), session, jid)
+	if err != nil {
+		writeGroupQueryError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, domain.GroupInvite{Link: link})
+}
+
 func (s *Server) handleListGroupParticipants(w http.ResponseWriter, r *http.Request) {
 	session, jid, ok := s.groupTarget(w, r)
 	if !ok {

@@ -93,6 +93,8 @@ func TestOpenAPIContract(t *testing.T) {
 		{"POST", "/sessions/{name}/groups", "/sessions/second/groups", `{"name":"monitoramento","participant":"12345@lid"}`, "application/json", 409},
 		{"GET", "/sessions/{name}/groups/{jid}/participants", "/sessions/default/groups/1@g.us/participants", "", "", 200},
 		{"GET", "/sessions/{name}/groups/{jid}/participants", "/sessions/second/groups/123@g.us/participants", "", "", 409},
+		{"GET", "/sessions/{name}/groups/{jid}/invite", "/sessions/default/groups/1@g.us/invite", "", "", 200},
+		{"GET", "/sessions/{name}/groups/{jid}/invite", "/sessions/second/groups/123@g.us/invite", "", "", 409},
 		{"PATCH", "/sessions/{name}/groups/{jid}/participants/{participant}", "/sessions/default/groups/1@g.us/participants/12345@lid", `{"is_admin":true}`, "application/json", 204},
 		{"PATCH", "/sessions/{name}/groups/{jid}/participants/{participant}", "/sessions/default/groups/1@g.us/participants/12345@lid", `{"is_admin":false}`, "application/json", 204},
 		{"POST", "/sessions/{name}/groups/{jid}/participants", "/sessions/default/groups/1@g.us/participants", `{"jid":"98765@lid"}`, "application/json", 200},

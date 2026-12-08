@@ -89,6 +89,17 @@ func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group
 	return slices.Clone(f.groups), nil
 }
 
+func (f *Fake) GetGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error) {
+	groups, err := f.ListGroups(ctx, session)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(groups, func(group domain.Group) bool { return group.JID == groupJID }) {
+		return "", domain.ErrGroupNotFound
+	}
+	return "https://chat.whatsapp.com/synthetic-test-invite", nil
+}
+
 func (f *Fake) SetGroupParticipants(groupJID string, participants []domain.GroupParticipant) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

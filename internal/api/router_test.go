@@ -432,6 +432,51 @@ func TestListGroupParticipants(t *testing.T) {
 	}
 }
 
+func TestGetGroupInviteLink(t *testing.T) {
+	const group = "120363012345678901@g.us"
+	const deniedGroup = "120363012345678902@g.us"
+	fake := engine.NewFake()
+	fake.SetGroups([]domain.Group{{JID: group}})
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), session.NewManager(), groupInviteQueryTestEngine{fake}, nil)
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
+	path := "/sessions/default/groups/" + group + "/invite"
+	if result := doJSON[domain.ErrorResponse](t, router, http.MethodGet, path, "", http.StatusConflict); result.Error != "session_not_working" {
+		t.Fatalf("stopped request = %#v", result)
+	}
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
+	for i := 0; i < 2; i++ {
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
+		if res.Code != http.StatusOK || res.Header().Get("Cache-Control") != "no-store" ||
+			strings.TrimSpace(res.Body.String()) != `{"link":"https://chat.whatsapp.com/synthetic-test-invite"}` {
+			t.Fatalf("invite query %d: HTTP %d, Cache-Control %q", i+1, res.Code, res.Header().Get("Cache-Control"))
+		}
+	}
+	for _, tt := range []struct {
+		path, code string
+		status     int
+	}{
+		{"/sessions/default/groups/12345@lid/invite", "invalid_input", http.StatusBadRequest},
+		{"/sessions/missing/groups/" + group + "/invite", "not_found", http.StatusNotFound},
+		{"/sessions/default/groups/999@g.us/invite", "group_not_found", http.StatusNotFound},
+		{"/sessions/default/groups/" + deniedGroup + "/invite", "group_invite_forbidden", http.StatusForbidden},
+	} {
+		response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, tt.path, "", tt.status)
+		if response.Error != tt.code {
+			t.Fatalf("%s error = %#v, want %s", tt.path, response, tt.code)
+		}
+	}
+}
+
+type groupInviteQueryTestEngine struct{ *engine.Fake }
+
+func (e groupInviteQueryTestEngine) GetGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error) {
+	if groupJID == "120363012345678902@g.us" {
+		return "", domain.ErrGroupInviteForbidden
+	}
+	return e.Fake.GetGroupInviteLink(ctx, session, groupJID)
+}
+
 func TestGroupMembership(t *testing.T) {
 	const group = "120363012345678901@g.us"
 	const participant = "12345@lid"

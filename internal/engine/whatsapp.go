@@ -469,6 +469,31 @@ func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.G
 	return joinedGroups(infos), nil
 }
 
+func (w *WhatsApp) GetGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
+	group, err := ParseGroupJID(groupJID)
+	if err != nil {
+		return "", err
+	}
+	w.mu.Lock()
+	loggingOut := w.loggingOut
+	client := w.client
+	w.mu.Unlock()
+	if loggingOut {
+		return "", domain.ErrSessionNotWorking
+	}
+	link, err := client.GetGroupInviteLink(ctx, group, false)
+	if errors.Is(err, whatsmeow.ErrGroupInviteLinkUnauthorized) {
+		return "", domain.ErrGroupInviteForbidden
+	}
+	if err != nil {
+		return "", groupQueryError(err)
+	}
+	if link == whatsmeow.InviteLinkPrefix {
+		return "", domain.ErrRemoteFailure
+	}
+	return link, nil
+}
+
 func (w *WhatsApp) ListGroupParticipants(ctx context.Context, _ domain.Session, groupJID string) ([]domain.GroupParticipant, error) {
 	info, err := w.groupInfo(ctx, groupJID)
 	if err != nil {

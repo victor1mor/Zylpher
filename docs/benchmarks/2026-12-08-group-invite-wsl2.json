@@ -1,0 +1,134 @@
+{
+  "registro_utc": "2026-12-08T19:22:32+00:00",
+  "rota": "GET /sessions/{name}/groups/{jid}/invite",
+  "grupo": "grupo de teste do comparativo original, com as duas contas de teste",
+  "roteador": "Zylpher compilado localmente",
+  "transporte": "WAHA GOWS já pareado na conta criadora",
+  "prova_nativa_whatsmeow_nesta_rodada": false,
+  "conexoes_antes": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-mudanca-membros": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "resultados": {
+    "consultas": [
+      {
+        "formato_valido": true,
+        "http": 200,
+        "ms": 300.897,
+        "no_store": true
+      },
+      {
+        "formato_valido": true,
+        "http": 200,
+        "ms": 295.438,
+        "no_store": true
+      }
+    ],
+    "consultas_http_waha": [
+      200,
+      200
+    ],
+    "formato_respostas_waha": [
+      "texto",
+      "texto"
+    ],
+    "http_sem_bearer": 401,
+    "link_igual": true
+  },
+  "conexoes_depois": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-mudanca-membros": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "testes_locais": [
+    "go test ./...",
+    "go test -race ./internal/engine ./internal/session ./internal/api",
+    "go vet ./..."
+  ],
+  "comparacao": "Os links foram comparados em memória. O registro contém somente status HTTP, formato, cabeçalho, latência e o resultado da comparação.",
+  "ensaio_preliminar": {
+    "registro_utc": "2026-12-08T19:21:36+00:00",
+    "http_waha": [
+      200,
+      200
+    ],
+    "http_roteador": [
+      502,
+      502
+    ],
+    "causa": "O adaptador da prova esperava JSON e o WAHA retornou texto. A correção ficou restrita à prova."
+  },
+  "verificacao_para_prova_nativa": {
+    "registro_utc": "2026-12-08T19:25:38+00:00",
+    "instancias_pareadas_verificadas": 6,
+    "instancias_com_rota_disponivel": 0,
+    "vinculos_ativos_por_conta": 4,
+    "vaga_adicional_confirmada_no_celular": false,
+    "consultas_nativas_no_grupo": 0,
+    "vinculos_preservados": true
+  },
+  "prova_nativa_zylpher": {
+    "registro_utc": "2026-12-08T19:32:13+00:00",
+    "grupo": "grupo de teste criado pela segunda conta na prova de promoção e rebaixamento",
+    "adaptador": "Zylpher nativo com whatsmeow",
+    "instancia": "zylpher-mudanca-membros",
+    "reinicio_dedicado_autorizado": {
+      "pareamento_igual": true,
+      "estado": "WORKING",
+      "ms_ate_verificacao": 18903.8
+    },
+    "vinculos_com_mesmos_estados_depois_do_reinicio": true,
+    "consultas": [
+      {
+        "http": 200,
+        "ms": 747.16,
+        "formato_valido": true
+      },
+      {
+        "http": 200,
+        "ms": 167.93,
+        "formato_valido": true
+      }
+    ],
+    "link_igual": true,
+    "conexoes_antes_das_consultas": {
+      "evolution-baileys": "open",
+      "waha-gows": "WORKING",
+      "waha-isolado": "FAILED",
+      "zylpher": "WORKING",
+      "zylpher-admin-segunda": "WORKING",
+      "zylpher-isolado": "WORKING",
+      "zylpher-journal": "WORKING",
+      "zylpher-mudanca-membros": "WORKING",
+      "zylpher-participantes": "WORKING",
+      "zylpher-rastreamento": "STOPPED"
+    },
+    "conexoes_depois_das_consultas": {
+      "evolution-baileys": "open",
+      "waha-gows": "WORKING",
+      "waha-isolado": "FAILED",
+      "zylpher": "WORKING",
+      "zylpher-admin-segunda": "WORKING",
+      "zylpher-isolado": "WORKING",
+      "zylpher-journal": "WORKING",
+      "zylpher-mudanca-membros": "WORKING",
+      "zylpher-participantes": "WORKING",
+      "zylpher-rastreamento": "STOPPED"
+    }
+  }
+}
