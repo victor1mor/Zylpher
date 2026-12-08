@@ -274,6 +274,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
 | `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. |
 | `GET` | `/sessions/{name}/groups/{jid}/invite` | Consulta o link atual de convite do grupo. |
+| `POST` | `/sessions/{name}/groups/{jid}/invite/revoke` | Revoga o convite atual e devolve um link novo. |
 | `POST` | `/sessions/{name}/groups/{jid}/participants` | Adiciona um participante pelo JID individual. |
 | `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. |
 | `DELETE` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Remove um participante pelo JID individual. |
@@ -422,6 +423,13 @@ O WhatsApp define a permissão de consulta. Uma recusa por permissão retorna
 `403 group_invite_forbidden`. A consulta mantém o convite atual. No cliente
 Go, use `GetGroupInviteLink`.
 [Prova de duas consultas do convite](docs/benchmarks/2026-12-08-group-invite-wsl2.json).
+
+`POST /sessions/{name}/groups/{jid}/invite/revoke` invalida o convite atual
+e retorna `200` com o novo `link` e `Cache-Control: no-store`. A sessão
+precisa estar `WORKING` e ter permissão para revogar o convite no WhatsApp.
+Em caso de `502 remote_failure`, consulte o link atual antes de repetir.
+No cliente Go, use `RevokeGroupInviteLink`.
+[Prova da revogação do convite](docs/benchmarks/2026-12-08-group-invite-revoke-wsl2.json).
 
 `POST /sessions/{name}/groups` requer uma sessão `WORKING`. Envie `name`
 com até 25 caracteres e `participant` com o JID individual do participante

@@ -31,6 +31,11 @@ link, comparado em memória. A instância de teste voltou com o mesmo
 pareamento após o reinício autorizado.
 [Prova da consulta do convite](benchmarks/2026-12-08-group-invite-wsl2.json)
 
+A rota `revokeGroupInviteLink` retornou `200` no grupo da segunda conta.
+O adaptador nativo confirmou que o WhatsApp passou a rejeitar o convite
+anterior e que o novo aponta para o mesmo grupo. O registro preserva
+somente os resultados. [Prova de revogação](benchmarks/2026-12-08-group-invite-revoke-wsl2.json)
+
 Na imagem enviada pela segunda conta, a prova confirmou o grupo e o
 autor separadamente. Para eventos de envio, a prova
 [mediu latência e confirmou retentativa no Zylpher e na Evolution API](benchmarks/2026-12-07-webhook-delivery-recovery-wsl2.json).

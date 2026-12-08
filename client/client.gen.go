@@ -194,6 +194,11 @@ func (c *Client) GetGroupInviteLink(ctx context.Context, name string, jid string
 	return readJSON[GroupInvite](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/invite", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
+// RevokeGroupInviteLink Revogar e substituir o link de convite do grupo.
+func (c *Client) RevokeGroupInviteLink(ctx context.Context, name string, jid string) (GroupInvite, error) {
+	return readJSON[GroupInvite](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/groups/%s/invite/revoke", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
 // ListGroupParticipants Listar participantes de um grupo.
 func (c *Client) ListGroupParticipants(ctx context.Context, name string, jid string) ([]GroupParticipant, error) {
 	return readJSON[[]GroupParticipant](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/participants", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))

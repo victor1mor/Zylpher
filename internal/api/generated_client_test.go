@@ -178,6 +178,13 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err != nil || invite.Link != "https://chat.whatsapp.com/synthetic-test-invite" {
 		t.Fatal("SDK did not return the synthetic group invite")
 	}
+	newInvite, err := sdk.RevokeGroupInviteLink(ctx, name, createdGroup.Jid)
+	if err != nil || newInvite.Link == "" || newInvite.Link == invite.Link {
+		t.Fatal("SDK did not return a different group invite after revocation")
+	}
+	if current, err := sdk.GetGroupInviteLink(ctx, name, createdGroup.Jid); err != nil || current.Link != newInvite.Link {
+		t.Fatal("SDK did not return the replacement as the current group invite")
+	}
 	if err := sdk.SetGroupAdmin(ctx, name, createdGroup.Jid, groupRequest.Participant, client.GroupAdminRequest{IsAdmin: true}); err != nil {
 		t.Fatal(err)
 	}

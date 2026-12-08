@@ -345,6 +345,10 @@ func (failingEngine) GetGroupInviteLink(context.Context, domain.Session, string)
 	return "", domain.ErrGroupNotFound
 }
 
+func (failingEngine) RevokeGroupInviteLink(context.Context, domain.Session, string) (string, error) {
+	return "", domain.ErrGroupNotFound
+}
+
 func (failingEngine) ListGroupParticipants(context.Context, domain.Session, string) ([]domain.GroupParticipant, error) {
 	return nil, domain.ErrGroupNotFound
 }

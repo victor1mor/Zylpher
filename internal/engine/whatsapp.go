@@ -470,18 +470,30 @@ func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.G
 }
 
 func (w *WhatsApp) GetGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
+	return w.groupInviteLink(ctx, groupJID, false)
+}
+
+func (w *WhatsApp) RevokeGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
+	return w.groupInviteLink(ctx, groupJID, true)
+}
+
+func (w *WhatsApp) groupInviteLink(ctx context.Context, groupJID string, reset bool) (string, error) {
 	group, err := ParseGroupJID(groupJID)
 	if err != nil {
 		return "", err
 	}
 	w.mu.Lock()
-	loggingOut := w.loggingOut
-	client := w.client
-	w.mu.Unlock()
-	if loggingOut {
+	if w.loggingOut {
+		w.mu.Unlock()
 		return "", domain.ErrSessionNotWorking
 	}
-	link, err := client.GetGroupInviteLink(ctx, group, false)
+	client := w.client
+	if reset {
+		defer w.mu.Unlock()
+	} else {
+		w.mu.Unlock()
+	}
+	link, err := client.GetGroupInviteLink(ctx, group, reset)
 	if errors.Is(err, whatsmeow.ErrGroupInviteLinkUnauthorized) {
 		return "", domain.ErrGroupInviteForbidden
 	}

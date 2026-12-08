@@ -351,6 +351,32 @@ func (s *Server) handleGetGroupInviteLink(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, domain.GroupInvite{Link: link})
 }
 
+func (s *Server) handleRevokeGroupInviteLink(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	session, jid, ok := s.groupTarget(w, r)
+	if !ok {
+		return
+	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+
+	link, err := s.engine.RevokeGroupInviteLink(r.Context(), session, jid)
+	switch {
+	case errors.Is(err, domain.ErrGroupInviteForbidden):
+		writeError(w, http.StatusForbidden, "group_invite_forbidden", "session cannot revoke the group invite link")
+	case errors.Is(err, domain.ErrRemoteFailure):
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp invite revocation could not be confirmed")
+	case err != nil:
+		writeDomainError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, domain.GroupInvite{Link: link})
+	}
+}
+
 func (s *Server) handleListGroupParticipants(w http.ResponseWriter, r *http.Request) {
 	session, jid, ok := s.groupTarget(w, r)
 	if !ok {

@@ -452,6 +452,20 @@ func TestGetGroupInviteLink(t *testing.T) {
 			t.Fatalf("invite query %d: HTTP %d, Cache-Control %q", i+1, res.Code, res.Header().Get("Cache-Control"))
 		}
 	}
+	post := httptest.NewRecorder()
+	router.ServeHTTP(post, httptest.NewRequest(http.MethodPost, path+"/revoke", nil))
+	var rotated domain.GroupInvite
+	if err := json.Unmarshal(post.Body.Bytes(), &rotated); err != nil || post.Code != http.StatusOK ||
+		post.Header().Get("Cache-Control") != "no-store" || rotated.Link != "https://chat.whatsapp.com/synthetic-test-invite-1" {
+		t.Fatalf("revocation response: HTTP %d, Cache-Control %q", post.Code, post.Header().Get("Cache-Control"))
+	}
+	if latest := doJSON[domain.GroupInvite](t, router, http.MethodGet, path, "", http.StatusOK); latest != rotated {
+		t.Fatal("reading the invite after revocation did not return the replacement")
+	}
+	denied := doJSON[domain.ErrorResponse](t, router, http.MethodPost, "/sessions/default/groups/"+deniedGroup+"/invite/revoke", "", http.StatusForbidden)
+	if denied.Error != "group_invite_forbidden" {
+		t.Fatalf("denied revocation = %#v", denied)
+	}
 	for _, tt := range []struct {
 		path, code string
 		status     int
@@ -475,6 +489,13 @@ func (e groupInviteQueryTestEngine) GetGroupInviteLink(ctx context.Context, sess
 		return "", domain.ErrGroupInviteForbidden
 	}
 	return e.Fake.GetGroupInviteLink(ctx, session, groupJID)
+}
+
+func (e groupInviteQueryTestEngine) RevokeGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error) {
+	if groupJID == "120363012345678902@g.us" {
+		return "", domain.ErrGroupInviteForbidden
+	}
+	return e.Fake.RevokeGroupInviteLink(ctx, session, groupJID)
 }
 
 func TestGroupMembership(t *testing.T) {

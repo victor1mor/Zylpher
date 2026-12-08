@@ -1,0 +1,86 @@
+{
+  "registro_utc": "2026-12-08T19:56:35+00:00",
+  "rota": "POST /sessions/{name}/groups/{jid}/invite/revoke",
+  "grupo": "grupo de duas contas da prova de consulta nativa",
+  "instancia": "Zylpher isolado da segunda conta",
+  "metodo_de_validacao": "GetGroupInfoFromLink do whatsmeow, somente leitura",
+  "conexoes_antes_do_reinicio": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-mudanca-membros": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "conexoes_antes_da_prova": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-mudanca-membros": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "controle_sem_bearer": {
+    "http": 401,
+    "ms": 0.84,
+    "no_store": false
+  },
+  "consulta_anterior": {
+    "http": 200,
+    "ms": 305.19,
+    "no_store": true
+  },
+  "revogacao": {
+    "http": 200,
+    "ms": 2308.08,
+    "no_store": true
+  },
+  "novo_diferente_do_antigo": true,
+  "consulta_posterior": {
+    "http": 200,
+    "ms": 299.54,
+    "no_store": true
+  },
+  "novo_permanece_atual": true,
+  "resolucao_nativa": {
+    "convite_antigo_antes": "grupo_confirmado",
+    "convite_antigo_depois": "revogado",
+    "convite_novo_depois": "grupo_confirmado",
+    "convite_novo_diferente": true,
+    "revogacao_solicitada": true,
+    "rodadas_de_resolucao": 1
+  },
+  "membros_preservados": true,
+  "conexoes_depois": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-mudanca-membros": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "reinicio_dedicado_autorizado": {
+    "pareamento_igual": true,
+    "estado": "WORKING",
+    "ms_ate_verificacao": 17798.64
+  },
+  "escopo_da_medicao": "O tempo da chamada de revogação inclui as consultas de metadados da prova isolada.",
+  "dados_registrados": "Os convites foram comparados em memória. O registro contém apenas estados, códigos HTTP e resultados das consultas.",
+  "testes_locais": [
+    "go test ./...",
+    "go test -race ./internal/engine ./internal/session ./internal/api",
+    "go vet ./..."
+  ]
+}

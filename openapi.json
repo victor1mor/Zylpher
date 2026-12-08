@@ -370,6 +370,27 @@
         }
       }
     },
+    "/sessions/{name}/groups/{jid}/invite/revoke": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$" }, "description": "JID de um grupo da sessão." }
+      ],
+      "post": {
+        "operationId": "revokeGroupInviteLink",
+        "summary": "Revogar e substituir o link de convite do grupo",
+        "description": "Solicita ao WhatsApp que invalide o convite atual e emita um novo pela sessão WORKING.",
+        "responses": {
+          "200": { "description": "Novo link após a revogação.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupInvite" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "A sessão não pode revogar o convite (group_invite_forbidden).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Sessão ausente (not_found) ou grupo inexistente ou sem participação da sessão (group_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não confirmou a revogação (remote_failure). Consulte o link atual antes de repetir.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/groups/{jid}/participants": {
       "parameters": [
         { "$ref": "#/components/parameters/SessionName" },

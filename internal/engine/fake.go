@@ -12,12 +12,13 @@ import (
 )
 
 type Fake struct {
-	mu           sync.Mutex
-	next         int
-	statuses     map[string]domain.SessionStatus
-	groups       []domain.Group
-	participants map[string][]domain.GroupParticipant
-	contacts     map[string][]domain.Contact
+	mu             sync.Mutex
+	next           int
+	statuses       map[string]domain.SessionStatus
+	groups         []domain.Group
+	participants   map[string][]domain.GroupParticipant
+	inviteVersions map[string]int
+	contacts       map[string][]domain.Contact
 }
 
 func NewFake() *Fake {
@@ -89,15 +90,34 @@ func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group
 	return slices.Clone(f.groups), nil
 }
 
-func (f *Fake) GetGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error) {
-	groups, err := f.ListGroups(ctx, session)
-	if err != nil {
+func (f *Fake) GetGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
+	return f.groupInviteLink(ctx, groupJID, false)
+}
+
+func (f *Fake) RevokeGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
+	return f.groupInviteLink(ctx, groupJID, true)
+}
+
+func (f *Fake) groupInviteLink(ctx context.Context, groupJID string, reset bool) (string, error) {
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if !slices.ContainsFunc(groups, func(group domain.Group) bool { return group.JID == groupJID }) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.groups, func(group domain.Group) bool { return group.JID == groupJID }) {
 		return "", domain.ErrGroupNotFound
 	}
-	return "https://chat.whatsapp.com/synthetic-test-invite", nil
+	if reset {
+		if f.inviteVersions == nil {
+			f.inviteVersions = make(map[string]int)
+		}
+		f.inviteVersions[groupJID]++
+	}
+	const baseLink = "https://chat.whatsapp.com/synthetic-test-invite"
+	if version := f.inviteVersions[groupJID]; version != 0 {
+		return fmt.Sprintf("%s-%d", baseLink, version), nil
+	}
+	return baseLink, nil
 }
 
 func (f *Fake) SetGroupParticipants(groupJID string, participants []domain.GroupParticipant) {
