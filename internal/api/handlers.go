@@ -338,7 +338,7 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListGroupParticipants(w http.ResponseWriter, r *http.Request) {
-	session, jid, ok := s.groupReadTarget(w, r)
+	session, jid, ok := s.groupTarget(w, r)
 	if !ok {
 		return
 	}
@@ -350,7 +350,40 @@ func (s *Server) handleListGroupParticipants(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, participants)
 }
 
-func (s *Server) groupReadTarget(w http.ResponseWriter, r *http.Request) (domain.Session, string, bool) {
+func (s *Server) handleSetGroupAdmin(w http.ResponseWriter, r *http.Request) {
+	var request domain.GroupAdminRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	participant, err := engine.ParseIndividualChat(r.PathValue("participant"))
+	if err != nil || request.IsAdmin == nil {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	session, jid, ok := s.groupTarget(w, r)
+	if !ok {
+		return
+	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+
+	err = s.engine.SetGroupAdmin(r.Context(), session, jid, participant.String(), *request.IsAdmin)
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group admin change could not be confirmed")
+		return
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) groupTarget(w http.ResponseWriter, r *http.Request) (domain.Session, string, bool) {
 	jid, err := engine.ParseGroupJID(r.PathValue("jid"))
 	if err != nil {
 		writeDomainError(w, err)

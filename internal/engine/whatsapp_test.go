@@ -300,6 +300,34 @@ func TestJoinedGroupsKeepsOnlyJIDAndNameSortedByName(t *testing.T) {
 	}
 }
 
+func TestGroupAdminResult(t *testing.T) {
+	lid := types.NewJID("123", types.HiddenUserServer)
+	phone := types.NewJID("456", types.DefaultUserServer)
+	for _, tt := range []struct {
+		name   string
+		result []types.GroupParticipant
+		remote error
+		want   error
+	}{
+		{"alternate JID confirmed", []types.GroupParticipant{{JID: phone, LID: lid}}, nil, nil},
+		{"missing acknowledgement", nil, nil, domain.ErrRemoteFailure},
+		{"wrong participant", []types.GroupParticipant{{JID: phone}}, nil, domain.ErrRemoteFailure},
+		{"participant rejected", []types.GroupParticipant{{JID: lid, Error: 403}}, nil, domain.ErrGroupAdminForbidden},
+		{"participant missing", []types.GroupParticipant{{JID: lid, Error: 404}}, nil, domain.ErrGroupParticipantNotFound},
+		{"unexpected result", []types.GroupParticipant{{JID: lid, Error: 500}}, nil, domain.ErrRemoteFailure},
+		{"permission denied", nil, &whatsmeow.IQError{Code: 403}, domain.ErrGroupAdminForbidden},
+		{"group missing", nil, whatsmeow.ErrIQNotFound, domain.ErrGroupNotFound},
+		{"session offline", nil, whatsmeow.ErrNotConnected, domain.ErrSessionNotWorking},
+		{"unknown failure", nil, errors.New("private detail"), domain.ErrRemoteFailure},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := groupAdminResult(lid, tt.result, tt.remote); !errors.Is(err, tt.want) {
+				t.Fatalf("groupAdminResult = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestGroupQueryError(t *testing.T) {
 	for _, tt := range []struct {
 		err  error

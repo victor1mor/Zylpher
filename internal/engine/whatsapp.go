@@ -483,6 +483,60 @@ func (w *WhatsApp) ListGroupParticipants(ctx context.Context, _ domain.Session, 
 	return participants, nil
 }
 
+func (w *WhatsApp) SetGroupAdmin(ctx context.Context, _ domain.Session, groupJID, participantJID string, isAdmin bool) error {
+	group, err := ParseGroupJID(groupJID)
+	if err != nil {
+		return err
+	}
+	participant, err := ParseIndividualChat(participantJID)
+	if err != nil {
+		return err
+	}
+	action := whatsmeow.ParticipantChangeDemote
+	if isAdmin {
+		action = whatsmeow.ParticipantChangePromote
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.loggingOut {
+		return domain.ErrSessionNotWorking
+	}
+	result, err := w.client.UpdateGroupParticipants(ctx, group, []types.JID{participant}, action)
+	return groupAdminResult(participant, result, err)
+}
+
+func groupAdminResult(participant types.JID, result []types.GroupParticipant, err error) error {
+	if err != nil {
+		var iq *whatsmeow.IQError
+		if errors.As(err, &iq) {
+			switch iq.Code {
+			case 401, 403:
+				return domain.ErrGroupAdminForbidden
+			case 404:
+				return domain.ErrGroupNotFound
+			}
+		}
+		return groupQueryError(err)
+	}
+	if len(result) != 1 {
+		return domain.ErrRemoteFailure
+	}
+	member := result[0]
+	if participant != member.JID && participant != member.PhoneNumber && participant != member.LID {
+		return domain.ErrRemoteFailure
+	}
+	switch member.Error {
+	case 0:
+		return nil
+	case 401, 403:
+		return domain.ErrGroupAdminForbidden
+	case 404:
+		return domain.ErrGroupParticipantNotFound
+	default:
+		return domain.ErrRemoteFailure
+	}
+}
+
 func (w *WhatsApp) groupInfo(ctx context.Context, groupJID string) (*types.GroupInfo, error) {
 	jid, err := ParseGroupJID(groupJID)
 	if err != nil {

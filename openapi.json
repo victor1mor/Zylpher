@@ -371,6 +371,29 @@
         }
       }
     },
+    "/sessions/{name}/groups/{jid}/participants/{participant}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$" }, "description": "JID de um grupo da sessão." },
+        { "name": "participant", "in": "path", "required": true, "schema": { "type": "string" }, "description": "JID individual @s.whatsapp.net ou @lid obtido na listagem de participantes." }
+      ],
+      "patch": {
+        "operationId": "setGroupAdmin",
+        "summary": "Promover ou rebaixar um administrador do grupo",
+        "description": "Altera a função do participante pela sessão WORKING, conforme as permissões aplicadas pelo WhatsApp.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupAdminRequest" } } } },
+        "responses": {
+          "204": { "description": "O WhatsApp confirmou a alteração." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "A sessão não tem permissão ou o WhatsApp protege o papel do participante (group_admin_forbidden).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Sessão ausente (not_found), grupo indisponível (group_not_found) ou participante ausente (group_participant_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não confirmou o resultado individual (remote_failure). Consulte a listagem antes de repetir.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/messages/text": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
@@ -610,6 +633,13 @@
           "jid": { "type": "string", "description": "JID primário do participante informado pelo WhatsApp." },
           "is_admin": { "type": "boolean" },
           "is_super_admin": { "type": "boolean" }
+        }
+      },
+      "GroupAdminRequest": {
+        "type": "object",
+        "required": ["is_admin"],
+        "properties": {
+          "is_admin": { "type": "boolean", "description": "true promove e false rebaixa a membro." }
         }
       },
       "CreatedGroup": {

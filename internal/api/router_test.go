@@ -432,6 +432,64 @@ func TestListGroupParticipants(t *testing.T) {
 	}
 }
 
+func TestSetGroupAdmin(t *testing.T) {
+	const group = "120363012345678901@g.us"
+	const participant = "12345@lid"
+	fake := engine.NewFake()
+	fake.SetGroups([]domain.Group{{JID: group}})
+	fake.SetGroupParticipants(group, []domain.GroupParticipant{{JID: participant}})
+	eng := groupAdminTestEngine{Fake: fake}
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), session.NewManager(), eng, nil)
+	for _, name := range []string{"admin", "member", "stopped"} {
+		doJSON[domain.Session](t, router, http.MethodPost, "/sessions", fmt.Sprintf(`{"name":%q}`, name), http.StatusCreated)
+	}
+	for _, name := range []string{"admin", "member"} {
+		doJSON[domain.Session](t, router, http.MethodPost, "/sessions/"+name+"/start", "", http.StatusOK)
+	}
+	listPath := "/sessions/admin/groups/" + group + "/participants"
+	for _, isAdmin := range []bool{true, false} {
+		body := fmt.Sprintf(`{"is_admin":%t}`, isAdmin)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, httptest.NewRequest(http.MethodPatch, listPath+"/"+participant, strings.NewReader(body)))
+		if res.Code != http.StatusNoContent || res.Body.Len() != 0 {
+			t.Fatalf("PATCH is_admin=%t: status = %d, body = %s", isAdmin, res.Code, res.Body.String())
+		}
+		members := doJSON[[]domain.GroupParticipant](t, router, http.MethodGet, listPath, "", http.StatusOK)
+		if len(members) != 1 || members[0] != (domain.GroupParticipant{JID: participant, IsAdmin: isAdmin}) {
+			t.Fatalf("participant after is_admin=%t: %#v", isAdmin, members)
+		}
+	}
+	for _, tt := range []struct {
+		path, body, code string
+		status           int
+	}{
+		{listPath + "/" + participant, `{}`, "invalid_input", http.StatusBadRequest},
+		{listPath + "/" + participant, `{"is_admin":"false"}`, "invalid_json", http.StatusBadRequest},
+		{listPath + "/" + group, `{"is_admin":true}`, "invalid_input", http.StatusBadRequest},
+		{listPath + "/987@lid", `{"is_admin":true}`, "group_participant_not_found", http.StatusNotFound},
+		{"/sessions/stopped/groups/" + group + "/participants/" + participant, `{"is_admin":true}`, "session_not_working", http.StatusConflict},
+		{"/sessions/member/groups/" + group + "/participants/" + participant, `{"is_admin":true}`, "group_admin_forbidden", http.StatusForbidden},
+	} {
+		response := doJSON[domain.ErrorResponse](t, router, http.MethodPatch, tt.path, tt.body, tt.status)
+		if response.Error != tt.code {
+			t.Fatalf("%s error = %#v, want %s", tt.path, response, tt.code)
+		}
+	}
+	members := doJSON[[]domain.GroupParticipant](t, router, http.MethodGet, listPath, "", http.StatusOK)
+	if len(members) != 1 || members[0].IsAdmin {
+		t.Fatalf("denied promotion changed participant: %#v", members)
+	}
+}
+
+type groupAdminTestEngine struct{ *engine.Fake }
+
+func (e groupAdminTestEngine) SetGroupAdmin(ctx context.Context, session domain.Session, groupJID, participant string, isAdmin bool) error {
+	if session.Name == "member" {
+		return domain.ErrGroupAdminForbidden
+	}
+	return e.Fake.SetGroupAdmin(ctx, session, groupJID, participant, isAdmin)
+}
+
 func TestListGroupsMapsEngineErrors(t *testing.T) {
 	for _, tt := range []struct {
 		err        error

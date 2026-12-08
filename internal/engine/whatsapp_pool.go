@@ -221,6 +221,14 @@ func (p *WhatsAppPool) ListGroupParticipants(ctx context.Context, session domain
 	return client.ListGroupParticipants(ctx, session, groupJID)
 }
 
+func (p *WhatsAppPool) SetGroupAdmin(ctx context.Context, session domain.Session, groupJID, participantJID string, isAdmin bool) error {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.ErrSessionNotWorking
+	}
+	return client.SetGroupAdmin(ctx, session, groupJID, participantJID, isAdmin)
+}
+
 func (p *WhatsAppPool) CreateGroup(ctx context.Context, session domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	client := p.existing(session.Name)
 	if client == nil {

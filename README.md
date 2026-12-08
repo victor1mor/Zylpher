@@ -273,6 +273,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
 | `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. |
+| `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
@@ -387,6 +388,15 @@ e um JID de grupo `@g.us` da listagem ou do webhook da mesma sessão. A resposta
 entrada traz `jid`, `is_admin` e `is_super_admin`. As duas flags são booleanas
 e aparecem mesmo quando valem `false`. O JID individual é o informado pelo
 WhatsApp. No cliente Go, use `ListGroupParticipants`.
+
+`PATCH /sessions/{name}/groups/{jid}/participants/{participant}` requer uma
+sessão `WORKING` e o JID individual retornado pela listagem. Envie
+`{"is_admin":true}` para promover ou `{"is_admin":false}` para rebaixar a
+membro. A resposta `204` confirma a alteração. O WhatsApp aplica as
+permissões do grupo. A recusa por permissão retorna `403 group_admin_forbidden`.
+Se a chamada retornar `502 remote_failure`, confira a listagem antes de
+repetir. No cliente Go, use `SetGroupAdmin`.
+[Prova de promoção e rebaixamento com duas contas](docs/benchmarks/2026-12-08-group-admin-wsl2.json).
 
 `POST /sessions/{name}/groups` requer uma sessão `WORKING`. Envie `name`
 com até 25 caracteres e `participant` com o JID individual do participante

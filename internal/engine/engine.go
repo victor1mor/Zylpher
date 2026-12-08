@@ -19,6 +19,7 @@ type Engine interface {
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
 	ListGroupParticipants(ctx context.Context, session domain.Session, groupJID string) ([]domain.GroupParticipant, error)
+	SetGroupAdmin(ctx context.Context, session domain.Session, groupJID, participantJID string, isAdmin bool) error
 	CreateGroup(ctx context.Context, session domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error)
 	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)
 	ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error)

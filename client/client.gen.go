@@ -63,6 +63,10 @@ type GroupParticipant struct {
 	Jid          string `json:"jid"`
 }
 
+type GroupAdminRequest struct {
+	IsAdmin bool `json:"is_admin"`
+}
+
 type EditTextRequest struct {
 	Chat string `json:"chat"`
 	ID   string `json:"id"`
@@ -176,6 +180,11 @@ func (c *Client) CreateGroup(ctx context.Context, name string, body CreateGroupR
 // ListGroupParticipants Listar participantes de um grupo.
 func (c *Client) ListGroupParticipants(ctx context.Context, name string, jid string) ([]GroupParticipant, error) {
 	return readJSON[[]GroupParticipant](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/participants", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// SetGroupAdmin Promover ou rebaixar um administrador do grupo.
+func (c *Client) SetGroupAdmin(ctx context.Context, name string, jid string, participant string, body GroupAdminRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/groups/%s/participants/%s", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(participant)), 204, body))
 }
 
 // LogoutSession Desvincular o aparelho da sessão.

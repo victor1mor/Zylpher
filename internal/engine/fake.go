@@ -112,6 +112,29 @@ func (f *Fake) ListGroupParticipants(ctx context.Context, _ domain.Session, grou
 	return nil, domain.ErrGroupNotFound
 }
 
+func (f *Fake) SetGroupAdmin(ctx context.Context, _ domain.Session, groupJID, participantJID string, isAdmin bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.groups, func(group domain.Group) bool { return group.JID == groupJID }) {
+		return domain.ErrGroupNotFound
+	}
+	members := f.participants[groupJID]
+	for i := range members {
+		if members[i].JID != participantJID {
+			continue
+		}
+		if members[i].IsSuperAdmin && !isAdmin {
+			return domain.ErrGroupAdminForbidden
+		}
+		members[i].IsAdmin = isAdmin
+		return nil
+	}
+	return domain.ErrGroupParticipantNotFound
+}
+
 func (f *Fake) CreateGroup(ctx context.Context, _ domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.CreatedGroup{}, err

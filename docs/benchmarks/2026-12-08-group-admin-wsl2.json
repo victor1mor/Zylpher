@@ -1,0 +1,177 @@
+{
+  "registro_utc": "2026-12-08T16:11:01+00:00",
+  "grupo_identificado_por_marcador_anterior": true,
+  "duas_contas_de_teste_confirmadas": true,
+  "origem_das_alteracoes_reais": "WAHA GOWS pareado na conta criadora",
+  "observacao_independente": "GET de participantes do Zylpher na segunda conta",
+  "patch_zylpher_validado_ao_vivo_nesta_rodada": false,
+  "estado_inicial": {
+    "is_admin": false,
+    "is_super_admin": false,
+    "confirmado_pelas_duas_contas": true,
+    "criador_preservado": true
+  },
+  "conexoes_antes": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "operacoes": [
+    {
+      "acao": "promote",
+      "http_waha": 200,
+      "tempo_http_ms": 748.93,
+      "tipo_corpo": "list",
+      "itens_resposta": 1,
+      "campos_resposta": [
+        "AddRequest",
+        "DisplayName",
+        "Error",
+        "IsAdmin",
+        "IsSuperAdmin",
+        "JID",
+        "LID",
+        "Label",
+        "LabelTimestamp",
+        "PhoneNumber"
+      ],
+      "retorno_Error": [
+        0
+      ],
+      "estado_observado": {
+        "is_admin": true,
+        "is_super_admin": false,
+        "confirmado_pelas_duas_contas": true,
+        "criador_preservado": true
+      }
+    },
+    {
+      "acao": "demote",
+      "http_waha": 200,
+      "tempo_http_ms": 639.42,
+      "tipo_corpo": "list",
+      "itens_resposta": 1,
+      "campos_resposta": [
+        "AddRequest",
+        "DisplayName",
+        "Error",
+        "IsAdmin",
+        "IsSuperAdmin",
+        "JID",
+        "LID",
+        "Label",
+        "LabelTimestamp",
+        "PhoneNumber"
+      ],
+      "retorno_Error": [
+        0
+      ],
+      "estado_observado": {
+        "is_admin": false,
+        "is_super_admin": false,
+        "confirmado_pelas_duas_contas": true,
+        "criador_preservado": true
+      }
+    }
+  ],
+  "conexoes_depois": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "testes_locais_zylpher": {
+    "rota": "PATCH /sessions/{name}/groups/{jid}/participants/{participant}",
+    "promocao_rebaixamento_http": 204,
+    "conta_sem_permissao_http": 403,
+    "alcance_do_403": "Teste local com adaptador controlado e teste do mapeamento de erro do WhatsApp.",
+    "comandos_com_exit_zero": [
+      "go test ./...",
+      "go test -race ./internal/engine ./internal/session ./internal/api",
+      "go vet ./..."
+    ]
+  },
+  "limite_da_rodada_comparativa": "O WAHA GOWS escreveu no grupo original. A prova posterior abaixo usou o PATCH do Zylpher em um segundo grupo com as mesmas duas contas.",
+  "prova_nativa_zylpher": {
+    "data_utc": "2026-12-08T16:53:35+00:00",
+    "rota": "PATCH /sessions/{name}/groups/{jid}/participants/{participant}",
+    "binario": "Zylpher nativo compilado localmente",
+    "grupo_original_da_prova": false,
+    "observacao_independente": "WAHA da primeira conta",
+    "conexoes_antes_do_pareamento": {
+      "evolution-baileys": "open",
+      "waha-gows": "WORKING",
+      "waha-isolado": "FAILED",
+      "zylpher": "WORKING",
+      "zylpher-isolado": "WORKING",
+      "zylpher-journal": "WORKING",
+      "zylpher-participantes": "WORKING",
+      "zylpher-rastreamento": "STOPPED"
+    },
+    "conexoes_antes": {
+      "evolution-baileys": "open",
+      "waha-gows": "WORKING",
+      "waha-isolado": "FAILED",
+      "zylpher": "WORKING",
+      "zylpher-isolado": "WORKING",
+      "zylpher-journal": "WORKING",
+      "zylpher-participantes": "WORKING",
+      "zylpher-rastreamento": "STOPPED"
+    },
+    "estado_inicial": {
+      "is_admin": false,
+      "is_super_admin": false,
+      "criador_preservado": true,
+      "conferido_nas_duas_contas": true
+    },
+    "operacoes": [
+      {
+        "is_admin_solicitado": true,
+        "http": 204,
+        "ms": 472.75,
+        "estado_confirmado": {
+          "is_admin": true,
+          "is_super_admin": false,
+          "criador_preservado": true,
+          "conferido_nas_duas_contas": true
+        }
+      },
+      {
+        "is_admin_solicitado": false,
+        "http": 204,
+        "ms": 485.28,
+        "estado_confirmado": {
+          "is_admin": false,
+          "is_super_admin": false,
+          "criador_preservado": true,
+          "conferido_nas_duas_contas": true
+        }
+      }
+    ],
+    "controle_sem_bearer": {
+      "is_admin_solicitado": true,
+      "http": 401,
+      "ms": 1.05,
+      "erro": "unauthorized"
+    },
+    "conexoes_depois": {
+      "evolution-baileys": "open",
+      "waha-gows": "WORKING",
+      "waha-isolado": "FAILED",
+      "zylpher": "WORKING",
+      "zylpher-isolado": "WORKING",
+      "zylpher-journal": "WORKING",
+      "zylpher-participantes": "WORKING",
+      "zylpher-rastreamento": "STOPPED"
+    }
+  }
+}

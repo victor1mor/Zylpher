@@ -12,6 +12,10 @@ type GroupParticipant struct {
 	IsSuperAdmin bool   `json:"is_super_admin"`
 }
 
+type GroupAdminRequest struct {
+	IsAdmin *bool `json:"is_admin"`
+}
+
 type CreateGroupRequest struct {
 	Name        string `json:"name"`
 	Participant string `json:"participant"`

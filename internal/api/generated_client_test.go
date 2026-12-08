@@ -174,6 +174,12 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	}
 	_, err = wrongKey.ListGroupParticipants(ctx, name, createdGroup.Jid)
 	requireClientError(t, err, http.StatusUnauthorized, "unauthorized")
+	if err := sdk.SetGroupAdmin(ctx, name, createdGroup.Jid, groupRequest.Participant, client.GroupAdminRequest{IsAdmin: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sdk.SetGroupAdmin(ctx, name, createdGroup.Jid, groupRequest.Participant, client.GroupAdminRequest{IsAdmin: false}); err != nil {
+		t.Fatal(err)
+	}
 	_, err = sdk.CreateGroup(ctx, name, client.CreateGroupRequest{Name: strings.Repeat("á", 26), Participant: "12345@lid"})
 	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
 	_, err = sdk.CreateGroup(ctx, name, client.CreateGroupRequest{Name: "monitoramento", Participant: group})
