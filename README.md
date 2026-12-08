@@ -734,10 +734,11 @@ recebimento. A imagem de teste enviada ao grupo pela segunda conta
 foi baixada com SHA-256 íntegro e removida do armazenamento local.
 [Prova de webhooks e anexos](docs/benchmarks/2026-12-07-webhook-zylpher-wsl2.json)
 
-No envio com webhook, o p95 até o registro no receptor foi de **514 ms
-no Zylpher** e **512 ms na Evolution API**, em 12 amostras por motor,
-com receptores diferentes. Os dois motores entregaram o evento após a
-falha controlada.
+No envio com webhook, o p95 até a observação do registro foi de **514 ms
+no Zylpher**, **512 ms na Evolution API** e **256 ms no WAHA GOWS**.
+Foram 12 amostras por motor, com configurações de recepção diferentes.
+O WAHA usou a segunda conta de teste. Os três motores entregaram o evento
+após a falha controlada.
 [Latência e recuperação dos webhooks](docs/desempenho.md#latência-e-recuperação-dos-webhooks)
 
 ## Validar

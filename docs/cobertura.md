@@ -23,7 +23,8 @@ O receptor isolado armazenou [`session.status`, `message.sent` e `message.receiv
 Na imagem enviada pela segunda conta, a prova confirmou o grupo e o
 autor separadamente. Para eventos de envio, a prova
 [mediu latência e confirmou retentativa no Zylpher e na Evolution API](benchmarks/2026-12-07-webhook-delivery-recovery-wsl2.json).
-O WAHA GOWS ainda precisa de uma sessão com webhook já configurado.
+O [WAHA GOWS isolado](benchmarks/2026-12-08-webhook-waha-wsl2.json)
+também teve a latência medida e repetiu a entrega após HTTP 503.
 
 Para cada cenário, registrar motor e versão, dados preparados, sucesso ou
 falha e detalhes que alterem a interpretação. Quando faltar uma operação

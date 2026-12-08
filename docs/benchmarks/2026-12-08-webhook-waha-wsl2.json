@@ -1,0 +1,137 @@
+{
+  "cenario": "Entrega de message.any para mensagens próprias e retentativa após HTTP 503, em WAHA isolado",
+  "versao": "2026.11.1",
+  "motor": "GOWS CORE",
+  "imagem": "devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "API autenticada no loopback do host e receptor na ponte Docker da instância isolada",
+    "waha_edicao": "CORE"
+  },
+  "retentativa_configurada": {
+    "politica": "constant",
+    "intervalo_segundos": 2,
+    "tentativas_configuradas": 4
+  },
+  "persistencia_receptor": "SQLite com synchronous=FULL. Apenas identificador derivado, código HTTP e timestamp de tentativas do teste.",
+  "registro_utc": "2026-12-08T11:34:30+00:00",
+  "conexoes_antes": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open",
+    "zylpher-isolado": "WORKING",
+    "waha-isolado": "WORKING"
+  },
+  "destino": "conversa da segunda conta de teste consigo mesma",
+  "evento": "message.any com fromMe=true",
+  "assinatura_verificada": "HMAC-SHA512",
+  "metodo": "Do início do POST de envio até a primeira leitura em SQLite do registro validado pelo receptor; consulta a cada 2 ms.",
+  "amostras": [
+    {
+      "inicio_http_ate_primeiro_registro_ms": 147.69,
+      "inicio_http_ate_observacao_ms": 182.51,
+      "resposta_api_ms": 142.38
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 145.91,
+      "inicio_http_ate_observacao_ms": 202.07,
+      "resposta_api_ms": 141.56
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 147.56,
+      "inicio_http_ate_observacao_ms": 166.85,
+      "resposta_api_ms": 144.0
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 150.41,
+      "inicio_http_ate_observacao_ms": 170.31,
+      "resposta_api_ms": 145.21
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 150.72,
+      "inicio_http_ate_observacao_ms": 169.91,
+      "resposta_api_ms": 144.79
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 149.23,
+      "inicio_http_ate_observacao_ms": 168.66,
+      "resposta_api_ms": 143.55
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 147.54,
+      "inicio_http_ate_observacao_ms": 181.5,
+      "resposta_api_ms": 143.34
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 175.65,
+      "inicio_http_ate_observacao_ms": 255.59,
+      "resposta_api_ms": 170.11
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 149.67,
+      "inicio_http_ate_observacao_ms": 254.67,
+      "resposta_api_ms": 143.95
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 149.35,
+      "inicio_http_ate_observacao_ms": 183.6,
+      "resposta_api_ms": 143.33
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 151.14,
+      "inicio_http_ate_observacao_ms": 170.65,
+      "resposta_api_ms": 143.41
+    },
+    {
+      "inicio_http_ate_primeiro_registro_ms": 148.97,
+      "inicio_http_ate_observacao_ms": 159.33,
+      "resposta_api_ms": 144.18
+    }
+  ],
+  "baseline": {
+    "amostras": 12,
+    "aquecimento": 2,
+    "pausa_entre_envios_ms": 650,
+    "inicio_http_ate_primeiro_registro_ms": {
+      "p50": 149.23,
+      "p95": 175.65
+    },
+    "inicio_http_ate_observacao_ms": {
+      "p50": 170.65,
+      "p95": 255.59
+    },
+    "resposta_api_ms": {
+      "p50": 143.55,
+      "p95": 170.11
+    }
+  },
+  "recuperacao": {
+    "envio_http": 201,
+    "resposta_api_ms": 142.65,
+    "respostas_do_receptor": [
+      503,
+      204
+    ],
+    "mesma_mensagem_nas_duas_tentativas": true,
+    "registros_aceitos": 1,
+    "primeira_falha_ate_registro_ms": 2012.6,
+    "conexoes_durante": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING"
+    }
+  },
+  "conexoes_apos": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open",
+    "zylpher-isolado": "WORKING",
+    "waha-isolado": "WORKING"
+  }
+}

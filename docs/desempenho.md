@@ -303,15 +303,29 @@ Na prova da Evolution API, o receptor devolveu HTTP 503 na primeira
 tentativa e HTTP 204 na segunda para o mesmo ID, **5,30 s** depois.
 A sessão continuou ativa e a configuração original de webhook foi
 restaurada. Os cenários de falha foram diferentes nos dois motores.
-O WAHA GOWS estava sem webhook, e sua configuração exige reiniciar a
-sessão pareada. Ele ficou fora desta rodada.
-[Configuração de sessões do WAHA](https://waha.devlike.pro/docs/how-to/sessions/) ·
 [Implementação de webhooks da Evolution API 2.3.8](https://github.com/evolution-foundation/evolution-api/blob/2.3.8/src/api/integrations/event/webhook/webhook.controller.ts)
 
 A rodada preliminar foi descartada após interferência da instrumentação
 de escrita na fila do OverlayFS. A fila recuperou a integridade, o evento
 pendente já constava no receptor e a coleta repetida usou apenas leitura.
 [Amostras, métricas e recuperação](benchmarks/2026-12-07-webhook-delivery-recovery-wsl2.json)
+
+Em 8 de dezembro, o WAHA GOWS `2026.11.1` foi medido em uma instância
+isolada, com o webhook configurado antes do pareamento da segunda conta
+de teste. Em 12 envios para a própria conta, o p50 e o p95 até a
+observação do registro no SQLite foram **170,65 ms** e **255,59 ms**.
+O receptor marcou a inserção em 149,23 ms no p50 e 175,65 ms no p95.
+A marca de inserção antecede a confirmação da transação. A leitura
+começou após a resposta da API, que teve p50 de 143,55 ms e p95 de
+170,11 ms. A série usou dois aquecimentos e pausas de 650 ms.
+
+O receptor conferiu HMAC-SHA512 e devolveu HTTP 503 ao primeiro envio
+do evento de teste. O WAHA apresentou o mesmo identificador **2,01 s**
+depois e recebeu HTTP 204. A retentativa estava configurada com intervalo
+constante de 2 s. Os três motores originais e as duas instâncias isoladas
+continuaram conectados. Os receptores, as contas e os pontos de leitura
+variaram entre as séries.
+[Amostras e retentativa do WAHA](benchmarks/2026-12-08-webhook-waha-wsl2.json)
 
 ## Linha de base no Windows
 
