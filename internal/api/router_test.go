@@ -623,7 +623,7 @@ func TestListGroupsMapsEngineErrors(t *testing.T) {
 			)
 			doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
 			doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
-			for _, path := range []string{"/sessions/default/groups", "/sessions/default/groups/123@g.us/participants"} {
+			for _, path := range []string{"/sessions/default/groups", "/sessions/default/groups/123@g.us", "/sessions/default/groups/123@g.us/participants"} {
 				response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, path, "", tt.wantStatus)
 				if response.Error != tt.wantCode || strings.Contains(response.Message, "timeout") {
 					t.Fatalf("%s error = %#v, want code %q without internal detail", path, response, tt.wantCode)
@@ -640,6 +640,10 @@ type groupErrorEngine struct {
 
 func (e groupErrorEngine) ListGroups(context.Context, domain.Session) ([]domain.Group, error) {
 	return nil, e.err
+}
+
+func (e groupErrorEngine) GetGroup(context.Context, domain.Session, string) (domain.GroupDetails, error) {
+	return domain.GroupDetails{}, e.err
 }
 
 func (e groupErrorEngine) ListGroupParticipants(context.Context, domain.Session, string) ([]domain.GroupParticipant, error) {

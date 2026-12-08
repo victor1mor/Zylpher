@@ -213,6 +213,14 @@ func (p *WhatsAppPool) ListGroups(ctx context.Context, session domain.Session) (
 	return client.ListGroups(ctx, session)
 }
 
+func (p *WhatsAppPool) GetGroup(ctx context.Context, session domain.Session, groupJID string) (domain.GroupDetails, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.GroupDetails{}, domain.ErrSessionNotWorking
+	}
+	return client.GetGroup(ctx, session, groupJID)
+}
+
 func (p *WhatsAppPool) GetGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error) {
 	client := p.existing(session.Name)
 	if client == nil {

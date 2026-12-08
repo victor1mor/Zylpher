@@ -90,6 +90,19 @@ func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group
 	return slices.Clone(f.groups), nil
 }
 
+func (f *Fake) GetGroup(ctx context.Context, session domain.Session, groupJID string) (domain.GroupDetails, error) {
+	groups, err := f.ListGroups(ctx, session)
+	if err != nil {
+		return domain.GroupDetails{}, err
+	}
+	for _, group := range groups {
+		if group.JID == groupJID {
+			return domain.GroupDetails{Group: group}, nil
+		}
+	}
+	return domain.GroupDetails{}, domain.ErrGroupNotFound
+}
+
 func (f *Fake) GetGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
 	return f.groupInviteLink(ctx, groupJID, false)
 }

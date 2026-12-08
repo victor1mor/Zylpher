@@ -54,6 +54,7 @@ func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.
 	mux.HandleFunc("POST /sessions/{name}/chats/archive", server.handleSetChatArchived)
 	mux.HandleFunc("GET /sessions/{name}/groups", server.handleListGroups)
 	mux.HandleFunc("POST /sessions/{name}/groups", server.handleCreateGroup)
+	mux.HandleFunc("GET /sessions/{name}/groups/{jid}", server.handleGetGroup)
 	mux.HandleFunc("GET /sessions/{name}/groups/{jid}/participants", server.handleListGroupParticipants)
 	mux.HandleFunc("GET /sessions/{name}/groups/{jid}/invite", server.handleGetGroupInviteLink)
 	mux.HandleFunc("POST /sessions/{name}/groups/{jid}/invite/revoke", server.handleRevokeGroupInviteLink)

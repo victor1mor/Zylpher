@@ -341,6 +341,10 @@ func (failingEngine) ListGroups(context.Context, domain.Session) ([]domain.Group
 	return nil, nil
 }
 
+func (failingEngine) GetGroup(context.Context, domain.Session, string) (domain.GroupDetails, error) {
+	return domain.GroupDetails{}, domain.ErrGroupNotFound
+}
+
 func (failingEngine) GetGroupInviteLink(context.Context, domain.Session, string) (string, error) {
 	return "", domain.ErrGroupNotFound
 }

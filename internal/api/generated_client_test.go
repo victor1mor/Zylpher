@@ -156,6 +156,18 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if groups, err := sdk.ListGroups(ctx, name); err != nil || len(groups) != 1 || groups[0].Jid != group || groups[0].Name != "monitoramento" {
 		t.Fatalf("groups = %+v, err = %v", groups, err)
 	}
+	if details, err := sdk.GetGroup(ctx, name, group); err != nil || details.Jid != group || details.Name != "monitoramento" ||
+		details.Description != nil || details.ParticipantCount != nil || details.OnlyAdminsCanSend {
+		t.Fatalf("group details = %+v, err = %v", details, err)
+	}
+	_, err = sdk.GetGroup(ctx, name, "123-456@g.us")
+	requireClientError(t, err, http.StatusNotFound, "group_not_found")
+	_, err = sdk.GetGroup(ctx, "missing", group)
+	requireClientError(t, err, http.StatusNotFound, "not_found")
+	_, err = sdk.GetGroup(ctx, name, "12345@lid")
+	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
+	_, err = wrongKey.GetGroup(ctx, name, group)
+	requireClientError(t, err, http.StatusUnauthorized, "unauthorized")
 	groupRequest := client.CreateGroupRequest{Name: " Monitoramento novo ", Participant: "12345@lid"}
 	createdGroup, err := sdk.CreateGroup(ctx, name, groupRequest)
 	if err != nil || !strings.HasSuffix(createdGroup.Jid, "@g.us") || createdGroup.Name != "Monitoramento novo" ||
@@ -167,6 +179,9 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 		return group.Jid == createdGroup.Jid && group.Name == createdGroup.Name
 	}) {
 		t.Fatalf("groups after creation = %+v, err = %v", listedGroups, err)
+	}
+	if details, err := sdk.GetGroup(ctx, name, createdGroup.Jid); err != nil || details.Name != createdGroup.Name {
+		t.Fatalf("created group details = %+v, err = %v", details, err)
 	}
 	participants, err := sdk.ListGroupParticipants(ctx, name, createdGroup.Jid)
 	if err != nil || len(participants) != 1 || participants[0].Jid != groupRequest.Participant || participants[0].IsAdmin || participants[0].IsSuperAdmin {

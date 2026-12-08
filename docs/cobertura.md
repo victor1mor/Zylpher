@@ -13,29 +13,12 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Sessões | `listSessions`, `getSession`, `createSession`, `startSession`, `getSessionQR`, `stopSession`, `logoutSession`, `deleteSession` | Publicadas. Listagem medida nos três motores com [instâncias vazias](benchmarks/2026-12-07-sessions-wsl2.json) e [uma sessão pareada](benchmarks/2026-12-07-sessions-paired-wsl2.json). [Consulta individual do estado](benchmarks/2026-12-07-session-status-wsl2.json) medida com os três vínculos ativos. [Criação, início, QR e exclusão](benchmarks/2026-12-07-session-qr-wsl2.json) confirmados em sessões novas, com parada no Zylpher e no WAHA. Restam as medidas da leitura humana, da sessão pronta e da desvinculação em contas descartáveis. |
 | Diretório e conversas | `listContacts`, `checkNumber`, `listChats` | Publicadas. [Cadastro do próprio número de teste](benchmarks/2026-12-07-number-check-wsl2.json) medido nos três motores. [Leitura de 409 contatos e três conversas em comum](benchmarks/2026-12-08-contacts-chats-wsl2.json) medida nos três, com carga controlada em uma Evolution API descartável. |
 | Estado da conversa | `markRead`, `sendChatPresence`, `setChatArchived` | Publicadas. [Recibo do Zylpher confirmado no celular, respostas de presença nos três motores e resultado de arquivamento por motor](benchmarks/2026-12-07-direct-chat-state-wsl2.json). Restam recibos com mensagens distintas por motor, observação do indicador no celular e observação independente do arquivamento pela Evolution API. |
-| Grupos | `listGroups`, `createGroup`, `getGroup`, `listGroupParticipants`, `setGroupAdmin` | Listagem, criação e consulta de participantes publicadas. [Listagem](benchmarks/2026-12-07-groups-wsl2.json) e [consulta individual](benchmarks/2026-12-07-group-detail-wsl2.json) medidas nos três motores. A consulta individual usou o binário local do Zylpher e confirmou o mesmo grupo e dois participantes nas três APIs. A [prova de criação](benchmarks/2026-12-08-group-create-wsl2.json) confirmou um grupo por motor com as mesmas duas contas. Na [prova da listagem de participantes](benchmarks/2026-12-08-group-participants-wsl2.json), os dois JIDs e os indicadores de administrador e superadministrador conferiram com o WAHA GOWS. Na [prova de papéis](benchmarks/2026-12-08-group-admin-wsl2.json), o `PATCH` do Zylpher promoveu e rebaixou um participante em um grupo real com duas contas. Ambas as contas confirmaram a alteração, e a mutação sem Bearer retornou `401`. |
+| Grupos | `listGroups`, `createGroup`, `getGroup`, `listGroupParticipants`, `setGroupAdmin`, `addGroupParticipant`, `removeGroupParticipant`, `getGroupInviteLink`, `revokeGroupInviteLink` | Publicadas. [Provas do item 4](#provas-do-item-4-grupos). |
 | Mensagens | `sendText`, `sendMedia`, `editText`, `revokeMessage` | Publicadas. Uma mensagem de [texto](benchmarks/2026-12-07-group-text-wsl2.json) e uma [imagem](benchmarks/2026-12-07-group-image-wsl2.json) de cada motor confirmadas no celular de teste. [Três edições e revogações](benchmarks/2026-12-07-direct-messages-wsl2.json) confirmadas no celular em conversa individual. Medir a entrega e a chegada do webhook e exercitar os demais tipos de mídia. |
 | Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. Para comparar os motores, exercitar o mesmo fluxo de armazenamento, download e remoção local, quando disponível. |
 | Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
 
-As rotas `addGroupParticipant` e `removeGroupParticipant` aceitam um JID
-por chamada. Os testes locais confirmaram `invite_required` sem inclusão.
-No grupo real, a remoção retornou `204` e a adição retornou `200 added`.
-As duas contas confirmaram a contagem de membros passar de 2 para 1 e voltar
-a 2. [Prova de adição e remoção](benchmarks/2026-12-08-group-membership-wsl2.json)
-
 O receptor isolado armazenou [`session.status`, `message.sent` e `message.received` assinados](benchmarks/2026-12-07-webhook-zylpher-wsl2.json).
-A rota `getGroupInviteLink` respondeu `200` duas vezes no grupo da segunda
-conta, pelo adaptador nativo do Zylpher. As consultas devolveram o mesmo
-link, comparado em memória. A instância de teste voltou com o mesmo
-pareamento após o reinício autorizado.
-[Prova da consulta do convite](benchmarks/2026-12-08-group-invite-wsl2.json)
-
-A rota `revokeGroupInviteLink` retornou `200` no grupo da segunda conta.
-O adaptador nativo confirmou que o WhatsApp passou a rejeitar o convite
-anterior e que o novo aponta para o mesmo grupo. O registro preserva
-somente os resultados. [Prova de revogação](benchmarks/2026-12-08-group-invite-revoke-wsl2.json)
-
 Na imagem enviada pela segunda conta, a prova confirmou o grupo e o
 autor separadamente. Para eventos de envio, a prova
 [mediu latência e confirmou retentativa no Zylpher e na Evolution API](benchmarks/2026-12-07-webhook-delivery-recovery-wsl2.json).
@@ -46,6 +29,27 @@ Para cada cenário, registrar motor e versão, dados preparados, sucesso ou
 falha e detalhes que alterem a interpretação. Quando faltar uma operação
 equivalente, registrar o resultado funcional de cada motor e deixar a
 comparação de velocidade pendente para esse cenário.
+
+## Provas do item 4 (grupos)
+
+| Fluxo | Resultado confirmado | Registro |
+| --- | --- | --- |
+| Texto e imagem | Uma mensagem de texto e uma imagem de cada motor chegaram ao grupo e foram confirmadas no celular de teste. | [Texto](benchmarks/2026-12-07-group-text-wsl2.json) · [Imagem](benchmarks/2026-12-07-group-image-wsl2.json) |
+| Webhook de recebimento | O `message.received` assinado do Zylpher identificou o grupo em `group_jid` e o autor em campo próprio. | [Webhook](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) |
+| Listagem e detalhes | Os três motores listaram o grupo de teste. A consulta individual confirmou o mesmo grupo e dois participantes nas três APIs. | [Listagem](benchmarks/2026-12-07-groups-wsl2.json) · [Detalhes](benchmarks/2026-12-07-group-detail-wsl2.json) |
+| Criação | Cada motor criou um grupo com as mesmas duas contas de teste. | [Criação](benchmarks/2026-12-08-group-create-wsl2.json) |
+| Listagem de participantes | Os dois JIDs e os indicadores de administrador e superadministrador do Zylpher conferiram com o WAHA GOWS. | [Participantes](benchmarks/2026-12-08-group-participants-wsl2.json) |
+| Promoção e rebaixamento | O `PATCH` nativo do Zylpher retornou `204` nas duas chamadas. As duas contas confirmaram a sequência `false → true → false`. | [Papéis](benchmarks/2026-12-08-group-admin-wsl2.json) |
+| Adição e remoção | A remoção retornou `204` e a adição retornou `200 added`, um JID por chamada. As duas contas confirmaram `2 → 1 → 2` membros. O retorno `invite_required` foi confirmado nos testes locais. | [Adição e remoção](benchmarks/2026-12-08-group-membership-wsl2.json) |
+| Convites | Duas consultas nativas retornaram `200` e o mesmo convite. A revogação retornou `200`. O WhatsApp rejeitou o convite anterior e resolveu o novo para o mesmo grupo. Os registros guardam os resultados das comparações. | [Consulta](benchmarks/2026-12-08-group-invite-wsl2.json) · [Revogação](benchmarks/2026-12-08-group-invite-revoke-wsl2.json) |
+
+Em 8 de dezembro de 2026, às 17h24 no horário de Fortaleza, o adaptador
+nativo do Zylpher respondeu `200` ao `GET /sessions/{name}/groups/{jid}`.
+O JID e o nome conferiram com a listagem, a contagem foi de dois participantes
+e `only_admins_can_send` conferiu com o WAHA GOWS. A rota retornou `401` sem
+Bearer, `400` para JID individual e `404` para sessão ausente. Todas as
+chamadas da rodada foram de leitura, com os mesmos estados de conexão antes
+e depois.
 
 ## Paridade funcional e gratuidade
 

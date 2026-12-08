@@ -349,6 +349,26 @@
         }
       }
     },
+    "/sessions/{name}/groups/{jid}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$" }, "description": "JID de grupo da listagem ou do webhook message.received da mesma sessão." }
+      ],
+      "get": {
+        "operationId": "getGroup",
+        "summary": "Consultar detalhes de um grupo",
+        "description": "Consulta o WhatsApp pela sessão WORKING que participa do grupo.",
+        "responses": {
+          "200": { "description": "Detalhes do grupo.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupDetails" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "description": "Sessão ausente (not_found) ou grupo inexistente ou sem participação da sessão (group_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não concluiu a consulta (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/groups/{jid}/invite": {
       "parameters": [
         { "$ref": "#/components/parameters/SessionName" },
@@ -689,6 +709,17 @@
         "properties": {
           "jid": { "type": "string", "examples": ["120363012345678901@g.us"] },
           "name": { "type": "string" }
+        }
+      },
+      "GroupDetails": {
+        "type": "object",
+        "required": ["jid", "name", "only_admins_can_send"],
+        "properties": {
+          "jid": { "type": "string", "examples": ["120363012345678901@g.us"] },
+          "name": { "type": "string" },
+          "description": { "type": "string", "description": "Descrição do grupo, quando houver." },
+          "participant_count": { "type": "integer", "minimum": 1, "description": "Total de participantes informado pelo WhatsApp, quando disponível." },
+          "only_admins_can_send": { "type": "boolean", "description": "Indica se apenas administradores podem enviar mensagens ao grupo." }
         }
       },
       "CreateGroupRequest": {

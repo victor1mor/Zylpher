@@ -57,6 +57,14 @@ type CreatedGroup struct {
 	ParticipantAdded *bool  `json:"participant_added,omitempty"`
 }
 
+type GroupDetails struct {
+	Description       *string `json:"description,omitempty"`
+	Jid               string  `json:"jid"`
+	Name              string  `json:"name"`
+	OnlyAdminsCanSend bool    `json:"only_admins_can_send"`
+	ParticipantCount  *int64  `json:"participant_count,omitempty"`
+}
+
 type GroupInvite struct {
 	Link string `json:"link"`
 }
@@ -187,6 +195,11 @@ func (c *Client) ListGroups(ctx context.Context, name string) ([]Group, error) {
 // CreateGroup Criar um grupo com um participante inicial.
 func (c *Client) CreateGroup(ctx context.Context, name string, body CreateGroupRequest) (CreatedGroup, error) {
 	return writeJSON[CreatedGroup](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups", url.PathEscape(name)), 201, body)
+}
+
+// GetGroup Consultar detalhes de um grupo.
+func (c *Client) GetGroup(ctx context.Context, name string, jid string) (GroupDetails, error) {
+	return readJSON[GroupDetails](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
 // GetGroupInviteLink Consultar o link atual de convite do grupo.

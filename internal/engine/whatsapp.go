@@ -469,6 +469,19 @@ func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.G
 	return joinedGroups(infos), nil
 }
 
+func (w *WhatsApp) GetGroup(ctx context.Context, _ domain.Session, groupJID string) (domain.GroupDetails, error) {
+	info, err := w.groupInfo(ctx, groupJID)
+	if err != nil {
+		return domain.GroupDetails{}, err
+	}
+	return domain.GroupDetails{
+		Group:             domain.Group{JID: info.JID.String(), Name: info.Name},
+		Description:       info.Topic,
+		ParticipantCount:  max(0, info.ParticipantCount),
+		OnlyAdminsCanSend: info.IsAnnounce,
+	}, nil
+}
+
 func (w *WhatsApp) GetGroupInviteLink(ctx context.Context, _ domain.Session, groupJID string) (string, error) {
 	return w.groupInviteLink(ctx, groupJID, false)
 }

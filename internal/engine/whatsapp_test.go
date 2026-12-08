@@ -349,6 +349,8 @@ func TestGroupQueryError(t *testing.T) {
 		{whatsmeow.ErrIQTimedOut, domain.ErrRemoteFailure},
 		{context.DeadlineExceeded, domain.ErrRemoteFailure},
 		{context.Canceled, context.Canceled},
+		{fmt.Errorf("group query: %w", whatsmeow.ErrNotInGroup), domain.ErrGroupNotFound},
+		{fmt.Errorf("group query: %w", whatsmeow.ErrGroupNotFound), domain.ErrGroupNotFound},
 	} {
 		if got := groupQueryError(tt.err); !errors.Is(got, tt.want) {
 			t.Errorf("groupQueryError(%v) = %v, want %v", tt.err, got, tt.want)

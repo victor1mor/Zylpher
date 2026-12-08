@@ -272,6 +272,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
+| `GET` | `/sessions/{name}/groups/{jid}` | Consulta detalhes de um grupo de que a sessão participa. |
 | `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. |
 | `GET` | `/sessions/{name}/groups/{jid}/invite` | Consulta o link atual de convite do grupo. |
 | `POST` | `/sessions/{name}/groups/{jid}/invite/revoke` | Revoga o convite atual e devolve um link novo. |
@@ -386,6 +387,14 @@ curl -fsS http://127.0.0.1:7360/sessions/default/messages/text \
 
 Se o grupo não existe ou a conta não participa dele, o envio responde `404`
 com o código `group_not_found`.
+
+`GET /sessions/{name}/groups/{jid}` requer uma sessão `WORKING`. Use o JID
+`@g.us` da listagem ou o `payload.group_jid` de um webhook da mesma sessão.
+A resposta traz `jid`, `name` e `only_admins_can_send`. A `description`
+aparece quando o grupo tem descrição. O `participant_count` aparece quando
+o WhatsApp informa o total. Sessão inexistente retorna `404 not_found`.
+Grupo inexistente ou sem participação da sessão retorna `404 group_not_found`.
+No cliente Go, use `GetGroup`. [Provas do item 4](docs/cobertura.md#provas-do-item-4-grupos).
 
 `GET /sessions/{name}/groups/{jid}/participants` requer uma sessão `WORKING`
 e um JID de grupo `@g.us` da listagem ou do webhook da mesma sessão. A resposta `200` contém uma lista em que cada

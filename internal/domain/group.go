@@ -6,6 +6,13 @@ type Group struct {
 	Name string `json:"name"`
 }
 
+type GroupDetails struct {
+	Group
+	Description       string `json:"description,omitempty"`
+	ParticipantCount  int    `json:"participant_count,omitempty"`
+	OnlyAdminsCanSend bool   `json:"only_admins_can_send"`
+}
+
 type GroupParticipant struct {
 	JID          string `json:"jid"`
 	IsAdmin      bool   `json:"is_admin"`
