@@ -369,6 +369,22 @@
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "description": "O WhatsApp não concluiu a consulta (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
+      },
+      "post": {
+        "operationId": "addGroupParticipant",
+        "summary": "Adicionar um participante ao grupo",
+        "description": "Solicita a adição de um JID pela sessão WORKING. Se o WhatsApp exigir convite, registra a entrada como pendente.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupParticipantRequest" } } } },
+        "responses": {
+          "200": { "description": "Resultado individual da adição.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupParticipantAddResult" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "A sessão não tem permissão (group_admin_forbidden).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Sessão, grupo ou participante indisponível.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não confirmou a alteração (remote_failure). Confira a listagem antes de repetir.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
       }
     },
     "/sessions/{name}/groups/{jid}/participants/{participant}": {
@@ -391,6 +407,21 @@
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "description": "O WhatsApp não confirmou o resultado individual (remote_failure). Consulte a listagem antes de repetir.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      },
+      "delete": {
+        "operationId": "removeGroupParticipant",
+        "summary": "Remover um participante do grupo",
+        "description": "Solicita a remoção de um JID pela sessão WORKING.",
+        "responses": {
+          "204": { "description": "O WhatsApp confirmou a remoção." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "A sessão não tem permissão ou o WhatsApp protege o participante (group_admin_forbidden).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Sessão, grupo ou participante indisponível.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não confirmou a alteração (remote_failure). Confira a listagem antes de repetir.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },
@@ -640,6 +671,20 @@
         "required": ["is_admin"],
         "properties": {
           "is_admin": { "type": "boolean", "description": "true promove e false rebaixa a membro." }
+        }
+      },
+      "GroupParticipantRequest": {
+        "type": "object",
+        "required": ["jid"],
+        "properties": {
+          "jid": { "type": "string", "description": "Um JID individual @s.whatsapp.net ou @lid." }
+        }
+      },
+      "GroupParticipantAddResult": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["added", "invite_required"], "description": "added confirma a inclusão. invite_required indica que ainda é necessário um convite." }
         }
       },
       "CreatedGroup": {

@@ -20,6 +20,8 @@ type Engine interface {
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
 	ListGroupParticipants(ctx context.Context, session domain.Session, groupJID string) ([]domain.GroupParticipant, error)
 	SetGroupAdmin(ctx context.Context, session domain.Session, groupJID, participantJID string, isAdmin bool) error
+	AddGroupParticipant(ctx context.Context, session domain.Session, groupJID, participantJID string) (domain.GroupParticipantAddResult, error)
+	RemoveGroupParticipant(ctx context.Context, session domain.Session, groupJID, participantJID string) error
 	CreateGroup(ctx context.Context, session domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error)
 	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)
 	ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error)

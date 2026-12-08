@@ -16,6 +16,19 @@ type GroupAdminRequest struct {
 	IsAdmin *bool `json:"is_admin"`
 }
 
+type GroupParticipantRequest struct {
+	JID string `json:"jid"`
+}
+
+type GroupParticipantAddResult struct {
+	Status string `json:"status"`
+}
+
+const (
+	GroupParticipantAdded          = "added"
+	GroupParticipantInviteRequired = "invite_required"
+)
+
 type CreateGroupRequest struct {
 	Name        string `json:"name"`
 	Participant string `json:"participant"`

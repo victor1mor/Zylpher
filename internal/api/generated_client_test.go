@@ -180,6 +180,13 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err := sdk.SetGroupAdmin(ctx, name, createdGroup.Jid, groupRequest.Participant, client.GroupAdminRequest{IsAdmin: false}); err != nil {
 		t.Fatal(err)
 	}
+	const membershipJID = "67890@lid"
+	if got, err := sdk.AddGroupParticipant(ctx, name, createdGroup.Jid, client.GroupParticipantRequest{Jid: membershipJID}); err != nil || got.Status != "added" {
+		t.Fatalf("add group participant = %+v, err = %v", got, err)
+	}
+	if err := sdk.RemoveGroupParticipant(ctx, name, createdGroup.Jid, membershipJID); err != nil {
+		t.Fatal(err)
+	}
 	_, err = sdk.CreateGroup(ctx, name, client.CreateGroupRequest{Name: strings.Repeat("á", 26), Participant: "12345@lid"})
 	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
 	_, err = sdk.CreateGroup(ctx, name, client.CreateGroupRequest{Name: "monitoramento", Participant: group})

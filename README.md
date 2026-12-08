@@ -273,7 +273,9 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
 | `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. |
+| `POST` | `/sessions/{name}/groups/{jid}/participants` | Adiciona um participante pelo JID individual. |
 | `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. |
+| `DELETE` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Remove um participante pelo JID individual. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
@@ -397,6 +399,21 @@ permissões do grupo. A recusa por permissão retorna `403 group_admin_forbidden
 Se a chamada retornar `502 remote_failure`, confira a listagem antes de
 repetir. No cliente Go, use `SetGroupAdmin`.
 [Prova de promoção e rebaixamento com duas contas](docs/benchmarks/2026-12-08-group-admin-wsl2.json).
+
+Para adicionar um participante, use `POST /sessions/{name}/groups/{jid}/participants`
+com `{"jid":"12345@lid"}` ou um JID individual `@s.whatsapp.net`. A resposta
+`200` traz `{"status":"added"}` quando o WhatsApp confirma a inclusão, ou
+`{"status":"invite_required"}` quando a entrada depende de convite.
+Nesse caso, o participante ainda está fora do grupo e a API deixa o convite
+para um fluxo separado.
+
+Para remover um participante, use
+`DELETE /sessions/{name}/groups/{jid}/participants/{participant}` com o JID
+individual da listagem. A resposta `204` confirma a remoção. As duas rotas
+exigem uma sessão `WORKING` e aceitam um único JID por chamada. Em caso de
+`502 remote_failure`, confira a listagem antes de repetir. No cliente Go,
+use `AddGroupParticipant` e `RemoveGroupParticipant`.
+[Prova de remoção e adição com duas contas](docs/benchmarks/2026-12-08-group-membership-wsl2.json).
 
 `POST /sessions/{name}/groups` requer uma sessão `WORKING`. Envie `name`
 com até 25 caracteres e `participant` com o JID individual do participante

@@ -432,6 +432,55 @@ func TestListGroupParticipants(t *testing.T) {
 	}
 }
 
+func TestGroupMembership(t *testing.T) {
+	const group = "120363012345678901@g.us"
+	const participant = "12345@lid"
+	const inviteRequired = "67890@lid"
+	fake := engine.NewFake()
+	fake.SetGroups([]domain.Group{{JID: group}})
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), session.NewManager(), groupInviteTestEngine{fake}, nil)
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
+	path := "/sessions/default/groups/" + group + "/participants"
+	result := doJSON[domain.GroupParticipantAddResult](t, router, http.MethodPost, path, `{"jid":"`+participant+`"}`, http.StatusOK)
+	if result.Status != domain.GroupParticipantAdded {
+		t.Fatalf("add result = %#v", result)
+	}
+	result = doJSON[domain.GroupParticipantAddResult](t, router, http.MethodPost, path, `{"jid":"`+inviteRequired+`"}`, http.StatusOK)
+	if result.Status != domain.GroupParticipantInviteRequired {
+		t.Fatalf("invite result = %#v", result)
+	}
+	members := doJSON[[]domain.GroupParticipant](t, router, http.MethodGet, path, "", http.StatusOK)
+	if len(members) != 1 || members[0].JID != participant {
+		t.Fatalf("participants after add = %#v", members)
+	}
+	wrong := doJSON[domain.ErrorResponse](t, router, http.MethodPost, path, `{"jid":["12345@lid","67890@lid"]}`, http.StatusBadRequest)
+	if wrong.Error != "invalid_json" {
+		t.Fatalf("multiple JIDs = %#v", wrong)
+	}
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequest(http.MethodDelete, path+"/12345%40lid", nil))
+	if res.Code != http.StatusNoContent || res.Body.Len() != 0 {
+		t.Fatalf("remove status = %d, body = %s", res.Code, res.Body.String())
+	}
+	if members := doJSON[[]domain.GroupParticipant](t, router, http.MethodGet, path, "", http.StatusOK); len(members) != 0 {
+		t.Fatalf("participants after remove = %#v", members)
+	}
+	missing := doJSON[domain.ErrorResponse](t, router, http.MethodDelete, path+"/"+participant, "", http.StatusNotFound)
+	if missing.Error != "group_participant_not_found" {
+		t.Fatalf("remove absent member = %#v", missing)
+	}
+}
+
+type groupInviteTestEngine struct{ *engine.Fake }
+
+func (e groupInviteTestEngine) AddGroupParticipant(ctx context.Context, session domain.Session, groupJID, participantJID string) (domain.GroupParticipantAddResult, error) {
+	if participantJID == "67890@lid" {
+		return domain.GroupParticipantAddResult{Status: domain.GroupParticipantInviteRequired}, nil
+	}
+	return e.Fake.AddGroupParticipant(ctx, session, groupJID, participantJID)
+}
+
 func TestSetGroupAdmin(t *testing.T) {
 	const group = "120363012345678901@g.us"
 	const participant = "12345@lid"

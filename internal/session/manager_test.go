@@ -349,6 +349,14 @@ func (failingEngine) SetGroupAdmin(context.Context, domain.Session, string, stri
 	return domain.ErrRemoteFailure
 }
 
+func (failingEngine) AddGroupParticipant(context.Context, domain.Session, string, string) (domain.GroupParticipantAddResult, error) {
+	return domain.GroupParticipantAddResult{}, domain.ErrRemoteFailure
+}
+
+func (failingEngine) RemoveGroupParticipant(context.Context, domain.Session, string, string) error {
+	return domain.ErrRemoteFailure
+}
+
 func (failingEngine) CreateGroup(context.Context, domain.Session, domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	return domain.CreatedGroup{}, domain.ErrRemoteFailure
 }

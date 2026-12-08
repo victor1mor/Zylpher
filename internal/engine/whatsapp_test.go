@@ -300,7 +300,7 @@ func TestJoinedGroupsKeepsOnlyJIDAndNameSortedByName(t *testing.T) {
 	}
 }
 
-func TestGroupAdminResult(t *testing.T) {
+func TestGroupParticipantChangeResult(t *testing.T) {
 	lid := types.NewJID("123", types.HiddenUserServer)
 	phone := types.NewJID("456", types.DefaultUserServer)
 	for _, tt := range []struct {
@@ -321,10 +321,21 @@ func TestGroupAdminResult(t *testing.T) {
 		{"unknown failure", nil, errors.New("private detail"), domain.ErrRemoteFailure},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := groupAdminResult(lid, tt.result, tt.remote); !errors.Is(err, tt.want) {
-				t.Fatalf("groupAdminResult = %v, want %v", err, tt.want)
+			if invite, err := groupParticipantChangeResult(lid, whatsmeow.ParticipantChangePromote, tt.result, tt.remote); invite || !errors.Is(err, tt.want) {
+				t.Fatalf("invite required = %t, error = %v, want %v", invite, err, tt.want)
 			}
 		})
+	}
+	pending := []types.GroupParticipant{{JID: lid, Error: 403, AddRequest: &types.GroupParticipantAddRequest{Code: "fixture-invite"}}}
+	if invite, err := groupParticipantChangeResult(lid, whatsmeow.ParticipantChangeAdd, pending, nil); !invite || err != nil {
+		t.Fatalf("add pending: invite required = %t, error = %v", invite, err)
+	}
+	if invite, err := groupParticipantChangeResult(lid, whatsmeow.ParticipantChangeRemove, pending, nil); invite || !errors.Is(err, domain.ErrGroupAdminForbidden) {
+		t.Fatalf("remove rejected: invite required = %t, error = %v", invite, err)
+	}
+	duplicate := []types.GroupParticipant{{JID: lid, Error: 409}}
+	if invite, err := groupParticipantChangeResult(lid, whatsmeow.ParticipantChangeAdd, duplicate, nil); invite || !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("add duplicate: invite required = %t, error = %v", invite, err)
 	}
 }
 

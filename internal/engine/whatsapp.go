@@ -484,57 +484,88 @@ func (w *WhatsApp) ListGroupParticipants(ctx context.Context, _ domain.Session, 
 }
 
 func (w *WhatsApp) SetGroupAdmin(ctx context.Context, _ domain.Session, groupJID, participantJID string, isAdmin bool) error {
-	group, err := ParseGroupJID(groupJID)
-	if err != nil {
-		return err
-	}
-	participant, err := ParseIndividualChat(participantJID)
-	if err != nil {
-		return err
-	}
 	action := whatsmeow.ParticipantChangeDemote
 	if isAdmin {
 		action = whatsmeow.ParticipantChangePromote
 	}
+	_, err := w.changeGroupParticipant(ctx, groupJID, participantJID, action)
+	return err
+}
+
+func (w *WhatsApp) AddGroupParticipant(ctx context.Context, _ domain.Session, groupJID, participantJID string) (domain.GroupParticipantAddResult, error) {
+	inviteRequired, err := w.changeGroupParticipant(ctx, groupJID, participantJID, whatsmeow.ParticipantChangeAdd)
+	if err != nil {
+		return domain.GroupParticipantAddResult{}, err
+	}
+	if inviteRequired {
+		return domain.GroupParticipantAddResult{Status: domain.GroupParticipantInviteRequired}, nil
+	}
+	return domain.GroupParticipantAddResult{Status: domain.GroupParticipantAdded}, nil
+}
+
+func (w *WhatsApp) RemoveGroupParticipant(ctx context.Context, _ domain.Session, groupJID, participantJID string) error {
+	_, err := w.changeGroupParticipant(ctx, groupJID, participantJID, whatsmeow.ParticipantChangeRemove)
+	return err
+}
+
+func (w *WhatsApp) changeGroupParticipant(ctx context.Context, groupJID, participantJID string, action whatsmeow.ParticipantChange) (bool, error) {
+	group, err := ParseGroupJID(groupJID)
+	if err != nil {
+		return false, err
+	}
+	participant, err := ParseIndividualChat(participantJID)
+	if err != nil {
+		return false, err
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.loggingOut {
-		return domain.ErrSessionNotWorking
+		return false, domain.ErrSessionNotWorking
 	}
 	result, err := w.client.UpdateGroupParticipants(ctx, group, []types.JID{participant}, action)
-	return groupAdminResult(participant, result, err)
+	return groupParticipantChangeResult(participant, action, result, err)
 }
 
-func groupAdminResult(participant types.JID, result []types.GroupParticipant, err error) error {
+func groupParticipantChangeResult(participant types.JID, action whatsmeow.ParticipantChange, result []types.GroupParticipant, err error) (inviteRequired bool, changeErr error) {
 	if err != nil {
 		var iq *whatsmeow.IQError
 		if errors.As(err, &iq) {
 			switch iq.Code {
 			case 401, 403:
-				return domain.ErrGroupAdminForbidden
+				return false, domain.ErrGroupAdminForbidden
 			case 404:
-				return domain.ErrGroupNotFound
+				return false, domain.ErrGroupNotFound
+			case 409:
+				if action == whatsmeow.ParticipantChangeAdd {
+					return false, domain.ErrConflict
+				}
 			}
 		}
-		return groupQueryError(err)
+		return false, groupQueryError(err)
 	}
 	if len(result) != 1 {
-		return domain.ErrRemoteFailure
+		return false, domain.ErrRemoteFailure
 	}
 	member := result[0]
 	if participant != member.JID && participant != member.PhoneNumber && participant != member.LID {
-		return domain.ErrRemoteFailure
+		return false, domain.ErrRemoteFailure
+	}
+	if action == whatsmeow.ParticipantChangeAdd && member.Error != 0 && member.AddRequest != nil {
+		return true, nil
 	}
 	switch member.Error {
 	case 0:
-		return nil
+		return false, nil
 	case 401, 403:
-		return domain.ErrGroupAdminForbidden
+		return false, domain.ErrGroupAdminForbidden
 	case 404:
-		return domain.ErrGroupParticipantNotFound
-	default:
-		return domain.ErrRemoteFailure
+		return false, domain.ErrGroupParticipantNotFound
+	case 409:
+		if action == whatsmeow.ParticipantChangeAdd {
+			return false, domain.ErrConflict
+		}
 	}
+	return false, domain.ErrRemoteFailure
 }
 
 func (w *WhatsApp) groupInfo(ctx context.Context, groupJID string) (*types.GroupInfo, error) {

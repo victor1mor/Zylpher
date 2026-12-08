@@ -135,6 +135,45 @@ func (f *Fake) SetGroupAdmin(ctx context.Context, _ domain.Session, groupJID, pa
 	return domain.ErrGroupParticipantNotFound
 }
 
+func (f *Fake) AddGroupParticipant(ctx context.Context, _ domain.Session, groupJID, participantJID string) (domain.GroupParticipantAddResult, error) {
+	if err := f.setGroupMembership(ctx, groupJID, participantJID, true); err != nil {
+		return domain.GroupParticipantAddResult{}, err
+	}
+	return domain.GroupParticipantAddResult{Status: domain.GroupParticipantAdded}, nil
+}
+
+func (f *Fake) RemoveGroupParticipant(ctx context.Context, _ domain.Session, groupJID, participantJID string) error {
+	return f.setGroupMembership(ctx, groupJID, participantJID, false)
+}
+
+func (f *Fake) setGroupMembership(ctx context.Context, groupJID, participantJID string, add bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.groups, func(group domain.Group) bool { return group.JID == groupJID }) {
+		return domain.ErrGroupNotFound
+	}
+	members := f.participants[groupJID]
+	i := slices.IndexFunc(members, func(member domain.GroupParticipant) bool { return member.JID == participantJID })
+	if add {
+		if i >= 0 {
+			return domain.ErrConflict
+		}
+		if f.participants == nil {
+			f.participants = make(map[string][]domain.GroupParticipant)
+		}
+		f.participants[groupJID] = append(members, domain.GroupParticipant{JID: participantJID})
+		return nil
+	}
+	if i < 0 {
+		return domain.ErrGroupParticipantNotFound
+	}
+	f.participants[groupJID] = slices.Delete(members, i, i+1)
+	return nil
+}
+
 func (f *Fake) CreateGroup(ctx context.Context, _ domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.CreatedGroup{}, err

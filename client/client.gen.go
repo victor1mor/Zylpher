@@ -63,6 +63,14 @@ type GroupParticipant struct {
 	Jid          string `json:"jid"`
 }
 
+type GroupParticipantRequest struct {
+	Jid string `json:"jid"`
+}
+
+type GroupParticipantAddResult struct {
+	Status string `json:"status"`
+}
+
 type GroupAdminRequest struct {
 	IsAdmin bool `json:"is_admin"`
 }
@@ -182,9 +190,19 @@ func (c *Client) ListGroupParticipants(ctx context.Context, name string, jid str
 	return readJSON[[]GroupParticipant](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/participants", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
+// AddGroupParticipant Adicionar um participante ao grupo.
+func (c *Client) AddGroupParticipant(ctx context.Context, name string, jid string, body GroupParticipantRequest) (GroupParticipantAddResult, error) {
+	return writeJSON[GroupParticipantAddResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups/%s/participants", url.PathEscape(name), url.PathEscape(jid)), 200, body)
+}
+
 // SetGroupAdmin Promover ou rebaixar um administrador do grupo.
 func (c *Client) SetGroupAdmin(ctx context.Context, name string, jid string, participant string, body GroupAdminRequest) error {
 	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/groups/%s/participants/%s", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(participant)), 204, body))
+}
+
+// RemoveGroupParticipant Remover um participante do grupo.
+func (c *Client) RemoveGroupParticipant(ctx context.Context, name string, jid string, participant string) error {
+	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/groups/%s/participants/%s", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(participant)), 204, requestOptions{}))
 }
 
 // LogoutSession Desvincular o aparelho da sessão.

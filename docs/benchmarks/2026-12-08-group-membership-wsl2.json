@@ -1,0 +1,83 @@
+{
+  "data_utc": "2026-12-08T19:07:06+00:00",
+  "grupo": "mesmo grupo da prova nativa de administradores",
+  "origem": "binário Zylpher local na segunda conta",
+  "observacao": "Zylpher da conta criadora e WAHA da primeira conta",
+  "conexoes_antes_do_pareamento": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "estado_inicial": {
+    "membro_presente": true,
+    "total": 2,
+    "criadora_preservada": true,
+    "conferido_nas_duas_contas": true,
+    "consulta_conta_alvo": "participantes_conferidos"
+  },
+  "controle_sem_bearer": {
+    "metodo": "DELETE",
+    "http": 401,
+    "ms": 0.66,
+    "error": "unauthorized"
+  },
+  "operacoes": [
+    {
+      "metodo": "DELETE",
+      "http": 204,
+      "ms": 744.82,
+      "estado_confirmado": {
+        "membro_presente": false,
+        "total": 1,
+        "criadora_preservada": true,
+        "conferido_nas_duas_contas": true,
+        "consulta_conta_alvo": "participantes_conferidos"
+      }
+    },
+    {
+      "metodo": "POST",
+      "http": 200,
+      "ms": 1070.32,
+      "status": "added",
+      "estado_confirmado": {
+        "membro_presente": true,
+        "total": 2,
+        "criadora_preservada": true,
+        "conferido_nas_duas_contas": true,
+        "consulta_conta_alvo": "participantes_conferidos"
+      }
+    }
+  ],
+  "nova_instancia_apos_prova": "WORKING",
+  "conexoes_depois": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-admin-segunda": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "testes_locais": [
+    "go test ./...",
+    "go test -race ./internal/engine ./internal/session ./internal/api",
+    "go vet ./..."
+  ],
+  "alcance_invite_required": "Coberto pelos testes locais. O WhatsApp aceitou a adição direta na prova ao vivo.",
+  "rodada_preliminar": {
+    "data_utc": "2026-12-08T19:05:45+00:00",
+    "http_remocao": 204,
+    "http_readicao": 200,
+    "status_readicao": "added",
+    "total_final": 2,
+    "motivo_da_repeticao": "O roteiro de observação só aceitava duas entradas do WAHA, inclusive após a remoção. A rodada de confirmação conferiu a contagem nas duas contas."
+  }
+}

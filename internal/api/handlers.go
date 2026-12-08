@@ -350,6 +350,59 @@ func (s *Server) handleListGroupParticipants(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, participants)
 }
 
+func (s *Server) handleGroupMembership(w http.ResponseWriter, r *http.Request) {
+	add := r.Method == http.MethodPost
+	participantJID := r.PathValue("participant")
+	if add {
+		var request domain.GroupParticipantRequest
+		if !decodeJSON(w, r, &request) {
+			return
+		}
+		participantJID = request.JID
+	}
+	participant, err := engine.ParseIndividualChat(participantJID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	session, group, ok := s.groupTarget(w, r)
+	if !ok {
+		return
+	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+
+	if add {
+		result, err := s.engine.AddGroupParticipant(r.Context(), session, group, participant.String())
+		if err != nil {
+			writeGroupMembershipError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+	if err := s.engine.RemoveGroupParticipant(r.Context(), session, group, participant.String()); err != nil {
+		writeGroupMembershipError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeGroupMembershipError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrRemoteFailure):
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group membership change could not be confirmed")
+	case errors.Is(err, domain.ErrGroupAdminForbidden):
+		writeError(w, http.StatusForbidden, "group_admin_forbidden", "session cannot change group participants")
+	default:
+		writeDomainError(w, err)
+	}
+}
+
 func (s *Server) handleSetGroupAdmin(w http.ResponseWriter, r *http.Request) {
 	var request domain.GroupAdminRequest
 	if !decodeJSON(w, r, &request) {

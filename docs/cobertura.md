@@ -18,6 +18,12 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. Para comparar os motores, exercitar o mesmo fluxo de armazenamento, download e remoção local, quando disponível. |
 | Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
 
+As rotas `addGroupParticipant` e `removeGroupParticipant` aceitam um JID
+por chamada. Os testes locais confirmaram `invite_required` sem inclusão.
+No grupo real, a remoção retornou `204` e a adição retornou `200 added`.
+As duas contas confirmaram a contagem de membros passar de 2 para 1 e voltar
+a 2. [Prova de adição e remoção](benchmarks/2026-12-08-group-membership-wsl2.json)
+
 O receptor isolado armazenou [`session.status`, `message.sent` e `message.received` assinados](benchmarks/2026-12-07-webhook-zylpher-wsl2.json).
 Na imagem enviada pela segunda conta, a prova confirmou o grupo e o
 autor separadamente. Para eventos de envio, a prova
