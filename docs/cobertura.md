@@ -51,6 +51,26 @@ Bearer, `400` para JID individual e `404` para sessão ausente. Todas as
 chamadas da rodada foram de leitura, com os mesmos estados de conexão antes
 e depois.
 
+## Gravação opcional de textos recebidos
+
+Em 8 de dezembro de 2026, `TestReceivedTextHistory` injetou eventos
+sintéticos no adaptador WhatsApp com webhooks desativados e bancos SQLite
+temporários. Com a configuração padrão, a tabela de histórico ficou
+ausente. Com `ZYLPHER_HISTORY_ENABLED=true`, um texto privado e um de
+grupo ficaram disponíveis após reabrir o banco, com JID do dispositivo,
+conversa, remetente, ID, horário e conteúdo conferidos. Repetir o evento
+do grupo manteve uma única linha. A outra sessão manteve seus próprios
+registros, inclusive após a remoção do dispositivo de teste da primeira.
+
+O teste também confirmou que desligar o recurso preservou os registros
+anteriores e impediu novas gravações. Mensagens próprias, antigas, edições
+e legendas de mídia ficaram fora do histórico. A validação usou somente
+bancos temporários, sem atuar nas sessões conectadas.
+[Teste no adaptador](../internal/engine/whatsapp_history_test.go).
+
+No Windows, passaram `go test -count=1 ./...`, `go test -race ./...` e
+a compilação de `./cmd/zylpher`.
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência

@@ -57,7 +57,7 @@ func main() {
 	}
 	store := storage.NewFileSessionStore(filepath.Join(cfg.DataDir, "sessions.json"))
 	attachments := media.NewStore(filepath.Join(cfg.DataDir, "media"), cfg.MediaMaxBytes)
-	messages := engine.NewWhatsAppPool(cfg.DataDir)
+	messages := engine.NewWhatsAppPoolWithTextHistory(cfg.DataDir, cfg.RecordReceivedText)
 	defer func() {
 		if err := messages.Close(); err != nil {
 			log.Error("failed to close WhatsApp sessions", "error", err)

@@ -21,6 +21,8 @@ type WhatsAppPool struct {
 	events   domain.EventHandler
 	statuses StatusHandler
 	media    *media.Store
+
+	recordTextHistory bool
 }
 
 // SetMediaStore enables attachments on every session, current and future.
@@ -43,7 +45,11 @@ func (p *WhatsAppPool) SetStatusHandler(handler StatusHandler) {
 }
 
 func NewWhatsAppPool(dataDir string) *WhatsAppPool {
-	return &WhatsAppPool{dataDir: dataDir, clients: make(map[string]*WhatsApp)}
+	return NewWhatsAppPoolWithTextHistory(dataDir, false)
+}
+
+func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool) *WhatsAppPool {
+	return &WhatsAppPool{dataDir: dataDir, clients: make(map[string]*WhatsApp), recordTextHistory: enabled}
 }
 
 func (p *WhatsAppPool) SetEventHandler(handler domain.EventHandler) {
@@ -298,7 +304,7 @@ func (p *WhatsAppPool) client(ctx context.Context, name string) (*WhatsApp, erro
 	if client := p.clients[name]; client != nil {
 		return client, nil
 	}
-	client, err := NewWhatsApp(ctx, p.database(name))
+	client, err := newWhatsApp(ctx, p.database(name), p.recordTextHistory)
 	if err != nil {
 		return nil, err
 	}

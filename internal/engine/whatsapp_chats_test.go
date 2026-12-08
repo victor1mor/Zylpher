@@ -28,18 +28,6 @@ func TestObservedChats(t *testing.T) {
 		client.session = name
 		return client
 	}
-	pair := func(client *WhatsApp, jid types.JID) {
-		t.Helper()
-		device := client.client.Store
-		device.ID = &jid
-		device.Account = &waAdv.ADVSignedDeviceIdentity{
-			Details: []byte{1}, AccountSignature: make([]byte, 64),
-			AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64),
-		}
-		if err := device.Save(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
 	assertChats := func(client *WhatsApp, owner types.JID, want []domain.Chat) {
 		t.Helper()
 		got, err := client.listChats(ctx, owner)
@@ -55,8 +43,8 @@ func TestObservedChats(t *testing.T) {
 	otherPerson := types.NewJID("2003", types.DefaultUserServer)
 	when := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	first, second := open("first"), open("second")
-	pair(first, owner)
-	pair(second, otherOwner)
+	saveTestDevice(t, first, owner)
+	saveTestDevice(t, second, otherOwner)
 
 	// There is no webhook; received messages must still populate the catalog.
 	msg := func(chat types.JID, at time.Time) *events.Message {
@@ -90,4 +78,17 @@ func TestObservedChats(t *testing.T) {
 	}
 	assertChats(reopened, owner, nil)
 	assertChats(second, otherOwner, []domain.Chat{{JID: otherPerson.String(), LastMessageAt: when}})
+}
+
+func saveTestDevice(t *testing.T, client *WhatsApp, jid types.JID) {
+	t.Helper()
+	device := client.client.Store
+	device.ID = &jid
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details: []byte{1}, AccountSignature: make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64),
+	}
+	if err := device.Save(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }

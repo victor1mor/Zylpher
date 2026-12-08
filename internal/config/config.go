@@ -25,6 +25,8 @@ type Config struct {
 	MediaMaxBytes int64
 	// MediaTTL is 0 when ZYLPHER_MEDIA_TTL is invalid; main refuses to start.
 	MediaTTL time.Duration
+
+	RecordReceivedText bool
 }
 
 func Load() Config {
@@ -37,6 +39,8 @@ func Load() Config {
 		WebhookURL:    os.Getenv("ZYLPHER_WEBHOOK_URL"),
 		MediaMaxBytes: mediaMaxBytes(os.Getenv("ZYLPHER_MEDIA_MAX_BYTES")),
 		MediaTTL:      mediaTTL(os.Getenv("ZYLPHER_MEDIA_TTL")),
+
+		RecordReceivedText: os.Getenv("ZYLPHER_HISTORY_ENABLED") == "true",
 	}
 }
 

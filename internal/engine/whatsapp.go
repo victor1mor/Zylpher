@@ -48,6 +48,8 @@ type WhatsApp struct {
 
 	statusCtx    context.Context
 	cancelStatus context.CancelFunc
+
+	recordTextHistory bool
 }
 
 const connectionTimeout = 30 * time.Second
@@ -55,6 +57,10 @@ const connectionTimeout = 30 * time.Second
 var configureWhatsApp sync.Once
 
 func NewWhatsApp(ctx context.Context, database string) (*WhatsApp, error) {
+	return newWhatsApp(ctx, database, false)
+}
+
+func newWhatsApp(ctx context.Context, database string, recordTextHistory bool) (*WhatsApp, error) {
 	configureWhatsApp.Do(func() { waStore.SetOSInfo("Zylpher", [3]uint32{0, 1, 0}) })
 	if strings.TrimSpace(database) == "" {
 		return nil, domain.ErrInvalidInput
@@ -88,8 +94,17 @@ func NewWhatsApp(ctx context.Context, database string) (*WhatsApp, error) {
 		_ = container.Close()
 		return nil, fmt.Errorf("create observed chat table: %w", err)
 	}
+	if recordTextHistory {
+		if err := createTextHistoryTable(ctx, db); err != nil {
+			_ = container.Close()
+			return nil, fmt.Errorf("create text history table: %w", err)
+		}
+	}
 	statusCtx, cancelStatus := context.WithCancel(context.Background())
-	whatsapp := &WhatsApp{client: whatsmeow.NewClient(device, nil), container: container, chatDB: db, statusCtx: statusCtx, cancelStatus: cancelStatus}
+	whatsapp := &WhatsApp{
+		client: whatsmeow.NewClient(device, nil), container: container, chatDB: db,
+		statusCtx: statusCtx, cancelStatus: cancelStatus, recordTextHistory: recordTextHistory,
+	}
 	whatsapp.client.SetMediaHTTPClient(&http.Client{Transport: mediaDownloadTransport{http.DefaultTransport}})
 	whatsapp.client.AddEventHandler(whatsapp.handleEvent)
 	return whatsapp, nil
@@ -854,15 +869,24 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 		if observed {
 			w.recordChat(context.Background(), recipient, message.Info.Chat, message.Info.Timestamp)
 		}
-		if handler == nil {
+		recordText := w.recordTextHistory && observed && !message.Info.IsFromMe &&
+			message.Info.ID != "" && !message.Info.Sender.IsEmpty()
+		if handler == nil && !recordText {
 			return
 		}
 		if incoming, ok := mediaPart(message.Message); ok {
-			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
-			defer cancel()
-			handler(domain.MessageReceivedEvent(receivedMedia(ctx, store, w.client.Download, session, recipient, message, incoming)))
+			if handler != nil {
+				ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
+				defer cancel()
+				handler(domain.MessageReceivedEvent(receivedMedia(ctx, store, w.client.Download, session, recipient, message, incoming)))
+			}
 		} else if received, ok := receivedMessage(session, recipient, message); ok {
-			handler(domain.MessageReceivedEvent(received))
+			if handler != nil {
+				handler(domain.MessageReceivedEvent(received))
+			}
+			if recordText {
+				w.recordReceivedText(recipient, message.Info, received.Text)
+			}
 		}
 	}()
 }

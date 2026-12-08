@@ -242,6 +242,7 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 | `ZYLPHER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. |
 | `ZYLPHER_WEBHOOK_URL` | vazio | URL opcional para os webhooks. |
 | `ZYLPHER_WEBHOOK_SECRET` | condicional | Obrigatoria quando o webhook estiver ativo. |
+| `ZYLPHER_HISTORY_ENABLED` | `false` | Use `true` para gravar novos textos recebidos pelo adaptador WhatsApp no SQLite da sessão. |
 | `ZYLPHER_MEDIA_MAX_BYTES` | `16777216` | Maior anexo aceito, nos dois sentidos (1 a 104857600). |
 | `ZYLPHER_MEDIA_TTL` | `24h` | Idade a partir da qual a limpeza remove anexos recebidos (minimo `1m`). |
 
@@ -320,6 +321,16 @@ O SQLite guarda apenas esses metadados por dispositivo vinculado,
 inclusive com webhooks desativados. Reiniciar preserva a lista.
 Desvincular ou excluir a sessão remove o catálogo. No cliente Go, use
 `ListChats`.
+
+Com `ZYLPHER_HISTORY_ENABLED=true`, novas mensagens de texto recebidas em
+conversas individuais e grupos são gravadas no SQLite da sessão, inclusive
+com webhooks desativados. Cada registro guarda o ID da mensagem, o JID da
+conversa, o remetente, o horário da mensagem e o texto. A gravação deduplica
+repetições e fica desligada por padrão. Desligar a opção interrompe a gravação.
+Os registros existentes persistem até desvincular ou excluir a sessão.
+Consulta por API, retenção automática e importação de mensagens antigas
+ficam para os próximos ciclos.
+[Validação do histórico](docs/cobertura.md#gravação-opcional-de-textos-recebidos).
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
 Envie o JID individual em `chat` e o booleano obrigatório `archived`
