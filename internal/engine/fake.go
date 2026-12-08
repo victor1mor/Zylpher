@@ -12,11 +12,12 @@ import (
 )
 
 type Fake struct {
-	mu       sync.Mutex
-	next     int
-	statuses map[string]domain.SessionStatus
-	groups   []domain.Group
-	contacts map[string][]domain.Contact
+	mu           sync.Mutex
+	next         int
+	statuses     map[string]domain.SessionStatus
+	groups       []domain.Group
+	participants map[string][]domain.GroupParticipant
+	contacts     map[string][]domain.Contact
 }
 
 func NewFake() *Fake {
@@ -88,6 +89,29 @@ func (f *Fake) ListGroups(ctx context.Context, _ domain.Session) ([]domain.Group
 	return slices.Clone(f.groups), nil
 }
 
+func (f *Fake) SetGroupParticipants(groupJID string, participants []domain.GroupParticipant) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.participants == nil {
+		f.participants = make(map[string][]domain.GroupParticipant)
+	}
+	f.participants[groupJID] = slices.Clone(participants)
+}
+
+func (f *Fake) ListGroupParticipants(ctx context.Context, _ domain.Session, groupJID string) ([]domain.GroupParticipant, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, group := range f.groups {
+		if group.JID == groupJID {
+			return append([]domain.GroupParticipant{}, f.participants[groupJID]...), nil
+		}
+	}
+	return nil, domain.ErrGroupNotFound
+}
+
 func (f *Fake) CreateGroup(ctx context.Context, _ domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.CreatedGroup{}, err
@@ -97,6 +121,10 @@ func (f *Fake) CreateGroup(ctx context.Context, _ domain.Session, request domain
 	f.next++
 	group := domain.Group{JID: fmt.Sprintf("%d@g.us", f.next), Name: request.Name}
 	f.groups = append(f.groups, group)
+	if f.participants == nil {
+		f.participants = make(map[string][]domain.GroupParticipant)
+	}
+	f.participants[group.JID] = []domain.GroupParticipant{{JID: request.Participant}}
 	added := true
 	return domain.CreatedGroup{Group: group, ParticipantAdded: &added}, nil
 }

@@ -341,6 +341,10 @@ func (failingEngine) ListGroups(context.Context, domain.Session) ([]domain.Group
 	return nil, nil
 }
 
+func (failingEngine) ListGroupParticipants(context.Context, domain.Session, string) ([]domain.GroupParticipant, error) {
+	return nil, domain.ErrGroupNotFound
+}
+
 func (failingEngine) CreateGroup(context.Context, domain.Session, domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	return domain.CreatedGroup{}, domain.ErrRemoteFailure
 }

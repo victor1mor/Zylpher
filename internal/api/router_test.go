@@ -390,6 +390,48 @@ func TestListGroups(t *testing.T) {
 	}
 }
 
+func TestListGroupParticipants(t *testing.T) {
+	const group = "120363012345678901@g.us"
+	const emptyGroup = "120363012345678902@g.us"
+	fake := engine.NewFake()
+	fake.SetGroups([]domain.Group{{JID: group}, {JID: emptyGroup}})
+	fake.SetGroupParticipants(group, []domain.GroupParticipant{
+		{JID: "12345@lid", IsAdmin: true, IsSuperAdmin: true},
+		{JID: "67890@lid"},
+	})
+	router := NewRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), session.NewManager(), fake, nil)
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
+	path := "/sessions/default/groups/" + group + "/participants"
+	stopped := doJSON[domain.ErrorResponse](t, router, http.MethodGet, path, "", http.StatusConflict)
+	if stopped.Error != "session_not_working" {
+		t.Fatalf("stopped error = %#v", stopped)
+	}
+	doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
+	for _, tt := range []struct{ path, body string }{
+		{path, `[{"jid":"12345@lid","is_admin":true,"is_super_admin":true},{"jid":"67890@lid","is_admin":false,"is_super_admin":false}]`},
+		{"/sessions/default/groups/" + emptyGroup + "/participants", `[]`},
+	} {
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, tt.path, nil))
+		if res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != tt.body {
+			t.Fatalf("%s: status = %d, body = %s", tt.path, res.Code, res.Body.String())
+		}
+	}
+	for _, tt := range []struct {
+		path, code string
+		status     int
+	}{
+		{"/sessions/default/groups/12345@lid/participants", "invalid_input", http.StatusBadRequest},
+		{"/sessions/default/groups/999@g.us/participants", "group_not_found", http.StatusNotFound},
+		{"/sessions/missing/groups/" + group + "/participants", "not_found", http.StatusNotFound},
+	} {
+		response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, tt.path, "", tt.status)
+		if response.Error != tt.code {
+			t.Fatalf("%s error = %#v, want %s", tt.path, response, tt.code)
+		}
+	}
+}
+
 func TestListGroupsMapsEngineErrors(t *testing.T) {
 	for _, tt := range []struct {
 		err        error
@@ -408,9 +450,11 @@ func TestListGroupsMapsEngineErrors(t *testing.T) {
 			)
 			doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
 			doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
-			response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, "/sessions/default/groups", "", tt.wantStatus)
-			if response.Error != tt.wantCode || strings.Contains(response.Message, "timeout") {
-				t.Fatalf("error = %#v, want code %q without internal detail", response, tt.wantCode)
+			for _, path := range []string{"/sessions/default/groups", "/sessions/default/groups/123@g.us/participants"} {
+				response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, path, "", tt.wantStatus)
+				if response.Error != tt.wantCode || strings.Contains(response.Message, "timeout") {
+					t.Fatalf("%s error = %#v, want code %q without internal detail", path, response, tt.wantCode)
+				}
 			}
 		})
 	}
@@ -422,5 +466,9 @@ type groupErrorEngine struct {
 }
 
 func (e groupErrorEngine) ListGroups(context.Context, domain.Session) ([]domain.Group, error) {
+	return nil, e.err
+}
+
+func (e groupErrorEngine) ListGroupParticipants(context.Context, domain.Session, string) ([]domain.GroupParticipant, error) {
 	return nil, e.err
 }

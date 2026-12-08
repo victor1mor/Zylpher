@@ -469,6 +469,42 @@ func (w *WhatsApp) ListGroups(ctx context.Context, _ domain.Session) ([]domain.G
 	return joinedGroups(infos), nil
 }
 
+func (w *WhatsApp) ListGroupParticipants(ctx context.Context, _ domain.Session, groupJID string) ([]domain.GroupParticipant, error) {
+	info, err := w.groupInfo(ctx, groupJID)
+	if err != nil {
+		return nil, err
+	}
+	participants := make([]domain.GroupParticipant, 0, len(info.Participants))
+	for _, participant := range info.Participants {
+		participants = append(participants, domain.GroupParticipant{
+			JID: participant.JID.String(), IsAdmin: participant.IsAdmin, IsSuperAdmin: participant.IsSuperAdmin,
+		})
+	}
+	return participants, nil
+}
+
+func (w *WhatsApp) groupInfo(ctx context.Context, groupJID string) (*types.GroupInfo, error) {
+	jid, err := ParseGroupJID(groupJID)
+	if err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	loggingOut := w.loggingOut
+	client := w.client
+	w.mu.Unlock()
+	if loggingOut {
+		return nil, domain.ErrSessionNotWorking
+	}
+	info, err := client.GetGroupInfo(ctx, jid)
+	if err != nil {
+		return nil, groupQueryError(err)
+	}
+	if info == nil || info.JID != jid {
+		return nil, domain.ErrRemoteFailure
+	}
+	return info, nil
+}
+
 func (w *WhatsApp) CreateGroup(ctx context.Context, _ domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error) {
 	participant, err := ParseIndividualChat(request.Participant)
 	if err != nil {
@@ -529,13 +565,24 @@ func joinedGroups(infos []*types.GroupInfo) []domain.Group {
 
 func groupQueryError(err error) error {
 	switch {
+	case errors.Is(err, whatsmeow.ErrNotInGroup), errors.Is(err, whatsmeow.ErrGroupNotFound):
+		return domain.ErrGroupNotFound
 	case errors.Is(err, whatsmeow.ErrNotConnected), errors.Is(err, whatsmeow.ErrNotLoggedIn):
 		return domain.ErrSessionNotWorking
 	case errors.Is(err, context.Canceled):
 		return err
 	default:
-		return fmt.Errorf("%w: list WhatsApp groups: %w", domain.ErrRemoteFailure, err)
+		return fmt.Errorf("%w: WhatsApp group query: %w", domain.ErrRemoteFailure, err)
 	}
+}
+
+// ParseGroupJID accepts only explicit group JIDs.
+func ParseGroupJID(input string) (types.JID, error) {
+	jid, _, err := ParseDestination(input)
+	if err != nil || jid.Server != types.GroupServer {
+		return types.EmptyJID, domain.ErrInvalidInput
+	}
+	return jid, nil
 }
 
 // ParseIndividualChat accepts only explicit individual JIDs.

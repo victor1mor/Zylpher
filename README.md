@@ -272,6 +272,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
+| `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
@@ -380,6 +381,12 @@ curl -fsS http://127.0.0.1:7360/sessions/default/messages/text \
 
 Se o grupo não existe ou a conta não participa dele, o envio responde `404`
 com o código `group_not_found`.
+
+`GET /sessions/{name}/groups/{jid}/participants` requer uma sessão `WORKING`
+e um JID de grupo `@g.us` da listagem ou do webhook da mesma sessão. A resposta `200` contém uma lista em que cada
+entrada traz `jid`, `is_admin` e `is_super_admin`. As duas flags são booleanas
+e aparecem mesmo quando valem `false`. O JID individual é o informado pelo
+WhatsApp. No cliente Go, use `ListGroupParticipants`.
 
 `POST /sessions/{name}/groups` requer uma sessão `WORKING`. Envie `name`
 com até 25 caracteres e `participant` com o JID individual do participante

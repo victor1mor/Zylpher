@@ -349,6 +349,28 @@
         }
       }
     },
+    "/sessions/{name}/groups/{jid}/participants": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$" }, "description": "JID de um grupo da sessão." }
+      ],
+      "get": {
+        "operationId": "listGroupParticipants",
+        "summary": "Listar participantes de um grupo",
+        "description": "Consulta no WhatsApp os participantes do grupo pela sessão WORKING que participa dele. Retorna o JID de cada participante e os dois indicadores de administrador.",
+        "responses": {
+          "200": { "description": "Lista de participantes na ordem retornada pelo WhatsApp.", "content": {
+            "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/GroupParticipant" } } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "description": "Sessão ausente (not_found) ou grupo inexistente ou sem participação da sessão (group_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "O WhatsApp não concluiu a consulta (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/messages/text": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
@@ -579,6 +601,15 @@
         "properties": {
           "name": { "type": "string", "minLength": 1, "maxLength": 25, "pattern": "\\S", "description": "Nome do grupo. Espaços no início e no fim são removidos." },
           "participant": { "type": "string", "description": "JID individual @s.whatsapp.net ou @lid do participante inicial, diferente da conta da sessão." }
+        }
+      },
+      "GroupParticipant": {
+        "type": "object",
+        "required": ["jid", "is_admin", "is_super_admin"],
+        "properties": {
+          "jid": { "type": "string", "description": "JID primário do participante informado pelo WhatsApp." },
+          "is_admin": { "type": "boolean" },
+          "is_super_admin": { "type": "boolean" }
         }
       },
       "CreatedGroup": {

@@ -57,6 +57,12 @@ type CreatedGroup struct {
 	ParticipantAdded *bool  `json:"participant_added,omitempty"`
 }
 
+type GroupParticipant struct {
+	IsAdmin      bool   `json:"is_admin"`
+	IsSuperAdmin bool   `json:"is_super_admin"`
+	Jid          string `json:"jid"`
+}
+
 type EditTextRequest struct {
 	Chat string `json:"chat"`
 	ID   string `json:"id"`
@@ -165,6 +171,11 @@ func (c *Client) ListGroups(ctx context.Context, name string) ([]Group, error) {
 // CreateGroup Criar um grupo com um participante inicial.
 func (c *Client) CreateGroup(ctx context.Context, name string, body CreateGroupRequest) (CreatedGroup, error) {
 	return writeJSON[CreatedGroup](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups", url.PathEscape(name)), 201, body)
+}
+
+// ListGroupParticipants Listar participantes de um grupo.
+func (c *Client) ListGroupParticipants(ctx context.Context, name string, jid string) ([]GroupParticipant, error) {
+	return readJSON[[]GroupParticipant](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/participants", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
 // LogoutSession Desvincular o aparelho da sessão.

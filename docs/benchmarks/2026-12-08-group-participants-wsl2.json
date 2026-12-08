@@ -1,0 +1,70 @@
+{
+  "data_utc": "2026-12-08T15:53:09+00:00",
+  "rota": "GET /sessions/{name}/groups/{jid}/participants",
+  "ambiente": "WSL2, binário local isolado",
+  "grupo_identificado_por_marcador_anterior": true,
+  "contas_de_teste_conferidas": 2,
+  "http": 200,
+  "tempo_http_ms": 242.45,
+  "amostras": 1,
+  "jids_distintos_conferidos_com_waha_gows": 2,
+  "indicadores_conferidos_com_waha_gows": [
+    {
+      "is_admin": false,
+      "is_super_admin": false
+    },
+    {
+      "is_admin": true,
+      "is_super_admin": true
+    }
+  ],
+  "controles": {
+    "sem_bearer": {
+      "http": 401,
+      "error": "unauthorized"
+    },
+    "jid_individual": {
+      "http": 400,
+      "error": "invalid_input"
+    },
+    "sessao_inexistente": {
+      "http": 404,
+      "error": "not_found"
+    }
+  },
+  "estados_antes_do_pareamento": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "STARTING",
+    "zylpher-rastreamento": "WORKING"
+  },
+  "estados_antes_da_consulta": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "estados_depois_da_consulta": {
+    "evolution-baileys": "open",
+    "waha-gows": "WORKING",
+    "waha-isolado": "FAILED",
+    "zylpher": "WORKING",
+    "zylpher-isolado": "WORKING",
+    "zylpher-journal": "WORKING",
+    "zylpher-participantes": "WORKING",
+    "zylpher-rastreamento": "STOPPED"
+  },
+  "rastreamento_apos_pareamento": {
+    "registros_de_credencial_sqlite": 0,
+    "causa_confirmada": false,
+    "comando_de_parada_ou_logout_executado": false
+  }
+}

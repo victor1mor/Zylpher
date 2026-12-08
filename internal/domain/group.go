@@ -1,10 +1,15 @@
 package domain
 
-// Group is a WhatsApp group the session participates in.
-// Participants and phone numbers are deliberately left out.
+// Group identifies a WhatsApp group the session participates in.
 type Group struct {
 	JID  string `json:"jid"`
 	Name string `json:"name"`
+}
+
+type GroupParticipant struct {
+	JID          string `json:"jid"`
+	IsAdmin      bool   `json:"is_admin"`
+	IsSuperAdmin bool   `json:"is_super_admin"`
 }
 
 type CreateGroupRequest struct {

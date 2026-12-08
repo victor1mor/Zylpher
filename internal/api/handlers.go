@@ -294,12 +294,8 @@ func (s *Server) handleListGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups, err := s.engine.ListGroups(r.Context(), session)
-	if errors.Is(err, domain.ErrRemoteFailure) {
-		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group query failed")
-		return
-	}
 	if err != nil {
-		writeDomainError(w, err)
+		writeGroupQueryError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, groups)
@@ -339,6 +335,45 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, group)
+}
+
+func (s *Server) handleListGroupParticipants(w http.ResponseWriter, r *http.Request) {
+	session, jid, ok := s.groupReadTarget(w, r)
+	if !ok {
+		return
+	}
+	participants, err := s.engine.ListGroupParticipants(r.Context(), session, jid)
+	if err != nil {
+		writeGroupQueryError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, participants)
+}
+
+func (s *Server) groupReadTarget(w http.ResponseWriter, r *http.Request) (domain.Session, string, bool) {
+	jid, err := engine.ParseGroupJID(r.PathValue("jid"))
+	if err != nil {
+		writeDomainError(w, err)
+		return domain.Session{}, "", false
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return domain.Session{}, "", false
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return domain.Session{}, "", false
+	}
+	return session, jid.String(), true
+}
+
+func writeGroupQueryError(w http.ResponseWriter, err error) {
+	if errors.Is(err, domain.ErrRemoteFailure) {
+		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group query failed")
+		return
+	}
+	writeDomainError(w, err)
 }
 
 func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {
