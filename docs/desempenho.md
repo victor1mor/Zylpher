@@ -158,6 +158,27 @@ Evolution API. Os tempos incluem as respostas completas de cada API,
 com quantidades diferentes de metadados.
 [Dados por rodada e versões](benchmarks/2026-12-07-group-detail-wsl2.json)
 
+## Prova de criação de grupos
+
+Em 8 de dezembro, cada motor criou um grupo descartável. A mesma conta
+criou os três grupos, com a mesma segunda conta como participante
+inicial. As APIs retornaram HTTP 201 e um JID de grupo. O WAHA isolado
+confirmou o grupo na listagem da segunda conta e as duas identidades no
+detalhe. Os cinco pareamentos continuaram ativos.
+
+| Motor | Resposta HTTP (ms) | Até observar na segunda conta (ms) |
+| --- | ---: | ---: |
+| Zylpher `e506263` | 874,27 | 2.196,21 |
+| WAHA GOWS `2026.11.1` | 1.362,72 | 1.505,50 |
+| Evolution API Baileys `2.3.8` | 1.000,66 | 1.108,56 |
+
+O segundo tempo começa junto com o pedido de criação. Após a resposta
+da API, a prova consulta a listagem da segunda conta em uma sessão
+independente, com intervalo de um segundo quando precisa consultar de
+novo. É o tempo até a primeira observação pela listagem. A prova
+registra uma criação por motor.
+[Dados da prova de criação](benchmarks/2026-12-08-group-create-wsl2.json)
+
 ## Prova de envio de texto ao grupo
 
 Uma mensagem de teste por motor foi enviada ao mesmo grupo, com os três

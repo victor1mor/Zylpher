@@ -709,6 +709,11 @@ GOWS**, **167,007 ms no Zylpher local** e **550,774 ms na Evolution API
 Baileys**, com 30 requisições por motor.
 [Dados da consulta individual](docs/benchmarks/2026-12-07-group-detail-wsl2.json)
 
+Na prova de criação de grupos, as três APIs retornaram HTTP 201. A
+segunda conta viu os três grupos em uma sessão independente, e cada
+grupo tinha as mesmas duas contas de teste.
+[Prova de criação de grupos](docs/benchmarks/2026-12-08-group-create-wsl2.json)
+
 Na consulta do próprio número da conta de teste, o p95 foi de **12,719 ms
 na Evolution API**, **94,443 ms no Zylpher** e **99,414 ms no WAHA GOWS**.
 [Dados da consulta de cadastro](docs/benchmarks/2026-12-07-number-check-wsl2.json)
