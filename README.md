@@ -718,6 +718,13 @@ Na consulta do próprio número da conta de teste, o p95 foi de **12,719 ms
 na Evolution API**, **94,443 ms no Zylpher** e **99,414 ms no WAHA GOWS**.
 [Dados da consulta de cadastro](docs/benchmarks/2026-12-07-number-check-wsl2.json)
 
+Na leitura dos mesmos 409 identificadores de contato, o p95 foi de
+**4,400 ms no Zylpher**, **20,777 ms no WAHA GOWS** e **27,691 ms na
+Evolution API**. Para três conversas em comum, os valores foram
+**1,218 ms**, **20,644 ms** e **15,346 ms**, respectivamente. A Evolution
+API usou uma base descartável com a carga preparada em memória.
+[Dados de contatos e conversas](docs/benchmarks/2026-12-08-contacts-chats-wsl2.json)
+
 No teste de envio de texto, as três APIs aceitaram uma mensagem cada, e as
 três apareceram no histórico do mesmo grupo e no celular de teste.
 [Prova de envio de texto](docs/desempenho.md#prova-de-envio-de-texto-ao-grupo)

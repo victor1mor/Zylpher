@@ -44,14 +44,13 @@ cada motor, que retornam quantidades diferentes de metadados.
 Na checagem de carga das outras listagens, Zylpher, WAHA e Evolution API
 retornaram 407, 407 e 1 contatos e 0, 2 e 3 conversas, respectivamente.
 As contagens registram o que cada integração havia sincronizado ou
-observado naquele momento. A comparação de latência dessas operações
-depende de um catálogo equivalente.
+observado naquele momento.
 
 Depois dos envios de teste, as três APIs retornaram HTTP 200 e incluíram
 o contato, a conversa individual e o grupo usados nas provas. As listas
 tinham 409, 409 e 3 contatos e 3, 3 e 5 conversas no Zylpher, WAHA e
-Evolution API, respectivamente. A diferença de carga mantém a medição
-comparativa dessas listas pendente.
+Evolution API, respectivamente. As contagens motivaram a
+[rodada com catálogos equivalentes](#contatos-e-conversas-com-carga-equivalente).
 
 ## Consulta do estado de uma sessão ativa
 
@@ -113,6 +112,39 @@ ao mesmo número conhecido. A prova inclui os corpos completos das APIs.
 [Dados por rodada](benchmarks/2026-12-07-number-check-wsl2.json) ·
 [Consulta de contatos no WAHA](https://waha.devlike.pro/docs/how-to/contacts/) ·
 [Consulta de números na Evolution API](https://skmtc.dev/evolution-foundation/apis/evolution-api-3/docs/chat/whatsappNumbers/%3Ainstance/post)
+
+## Contatos e conversas com carga equivalente
+
+Em 8 de dezembro, cada motor respondeu a 120 requisições por operação,
+em três rodadas de 40 com cinco chamadas de aquecimento por motor em
+cada rodada. O script conferiu os identificadores e a quantidade de
+registros em toda resposta antes de aceitar a amostra. O tempo vai do
+pedido HTTP até a leitura completa do corpo.
+
+Zylpher e WAHA já continham os mesmos 409 identificadores de contato.
+A Evolution API ativa tinha sete registros. A consulta da Evolution
+usou um catálogo descartável em memória com os mesmos identificadores,
+nomes sintéticos e uma mensagem de teste por conversa. O teste mede a
+leitura após a preparação dos catálogos.
+
+Nas conversas, as APIs devolveram as mesmas duas conversas individuais
+e um grupo. O Zylpher retornou quatro linhas porque a segunda conta
+aparece com o JID de telefone e o LID. O WAHA usou a rota de visão geral
+filtrada pelos três identificadores, e a Evolution retornou três linhas
+da sua base de teste. Cada rota devolveu os seus metadados completos.
+
+| Operação | Motor | p50 (ms) | p95 (ms) | p99 (ms) | Corpo mediano (bytes) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Contatos | Zylpher | 2,8490 | 4,3998 | 5,5316 | 24.582 |
+| Contatos | WAHA GOWS | 11,2974 | 20,7768 | 44,1807 | 25.862 |
+| Contatos | Evolution API | 21,1607 | 27,6908 | 36,9141 | 118.494 |
+| Conversas | Zylpher | 0,7447 | 1,2179 | 1,4764 | 297 |
+| Conversas | WAHA GOWS | 16,4245 | 20,6438 | 32,4493 | 16.949 |
+| Conversas | Evolution API | 9,7833 | 15,3457 | 21,6231 | 2.025 |
+
+Os cinco pareamentos permaneceram ativos. A base temporária da
+Evolution API foi descartada depois da coleta.
+[Dados por rodada, versões e rotas](benchmarks/2026-12-08-contacts-chats-wsl2.json)
 
 ## Comparação com um grupo real
 
