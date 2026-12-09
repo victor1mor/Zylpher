@@ -127,6 +127,12 @@ type MessageResult struct {
 	To        string    `json:"to"`
 }
 
+type SendReactionRequest struct {
+	Chat  string `json:"chat"`
+	Emoji string `json:"emoji"`
+	ID    string `json:"id"`
+}
+
 type MarkReadRequest struct {
 	Chat string `json:"chat"`
 	ID   string `json:"id"`
@@ -300,6 +306,11 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 		query.Set("voice", fmt.Sprint(params.Voice))
 	}
 	return readJSON[MessageResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/media", url.PathEscape(name)), 200, requestOptions{query: query, contentType: contentType, body: body}))
+}
+
+// SendReaction Reagir a uma mensagem recebida em conversa individual.
+func (c *Client) SendReaction(ctx context.Context, name string, body SendReactionRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/reaction", url.PathEscape(name)), 204, body))
 }
 
 // MarkRead Enviar recibo de leitura de uma mensagem individual.

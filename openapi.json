@@ -597,6 +597,35 @@
         }
       }
     },
+    "/sessions/{name}/messages/reaction": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendReaction",
+        "summary": "Reagir a uma mensagem recebida em conversa individual",
+        "description": "Exige uma sessão WORKING. Use o JID da conversa e o ID da mensagem recebida pela própria sessão.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["id", "chat", "emoji"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "description": "ID da mensagem recebida." },
+              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12345@lid"] },
+              "emoji": { "type": "string", "minLength": 1, "description": "Um emoji com até 64 bytes em UTF-8.", "examples": ["👍"] }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "WhatsApp aceitou o envio da reação, sem corpo na resposta." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha no envio da reação ao WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
     "/sessions/{name}/messages/media": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {

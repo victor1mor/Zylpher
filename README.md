@@ -285,6 +285,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
+| `POST` | `/sessions/{name}/messages/reaction` | Reage a uma mensagem recebida em conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
 | `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
@@ -408,6 +409,13 @@ de uma mensagem própria em uma conversa individual. Use a sessão
 `chat`. A rota retorna `204` quando o motor envia a revogação,
 `400` para entrada inválida e `409` para sessão parada. O efeito
 segue as regras do WhatsApp. No cliente Go, use `RevokeMessage`.
+
+`POST /sessions/{name}/messages/reaction` requer uma sessão `WORKING`.
+Para reagir a uma mensagem recebida em conversa individual, use a sessão do
+evento `message.received` e envie `payload.from` em `chat`, `payload.id` em
+`id` e um emoji em `emoji`, como `👍`. A rota retorna `204` sem corpo quando
+o WhatsApp aceita o envio, `400` para entrada inválida e `409` para sessão
+parada. No cliente Go, use `SendReaction`.
 
 `POST /sessions/{name}/presence` requer uma sessão `WORKING`. Envie
 o JID individual em `chat` e use `state: "composing"` para exibir

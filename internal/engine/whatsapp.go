@@ -316,6 +316,12 @@ func (w *WhatsApp) RevokeMessage(ctx context.Context, _ domain.Session, chat, id
 	})
 }
 
+func (w *WhatsApp) SendReaction(ctx context.Context, _ domain.Session, chat, id, emoji string) error {
+	return w.sendMessageUpdate(ctx, chat, func(client *whatsmeow.Client, jid types.JID) *waE2E.Message {
+		return client.BuildReaction(jid, jid, id, emoji)
+	})
+}
+
 func (w *WhatsApp) sendMessageUpdate(ctx context.Context, chat string, build func(*whatsmeow.Client, types.JID) *waE2E.Message) error {
 	jid, err := ParseIndividualChat(chat)
 	if err != nil {

@@ -408,3 +408,7 @@ func (failingEngine) EditText(context.Context, domain.Session, string, string, s
 func (failingEngine) RevokeMessage(context.Context, domain.Session, string, string) error {
 	return nil
 }
+
+func (failingEngine) SendReaction(context.Context, domain.Session, string, string, string) error {
+	return nil
+}

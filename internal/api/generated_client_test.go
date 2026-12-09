@@ -236,6 +236,9 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err := sdk.RevokeMessage(ctx, name, client.RevokeMessageRequest{Chat: "12345@lid", ID: "MESSAGE1"}); err != nil {
 		t.Fatalf("revoke message: %v", err)
 	}
+	if err := sdk.SendReaction(ctx, name, client.SendReactionRequest{Chat: "12345@lid", ID: "MESSAGE1", Emoji: "👍"}); err != nil {
+		t.Fatalf("send reaction: %v", err)
+	}
 	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: group, Text: "alerta"}); err != nil || sent.To != group {
 		t.Fatalf("group text = %+v, err = %v", sent, err)
 	}

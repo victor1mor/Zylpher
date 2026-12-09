@@ -15,6 +15,7 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Estado da conversa | `markRead`, `sendChatPresence`, `setChatArchived` | Publicadas. [Recibo do Zylpher confirmado no celular, respostas de presença nos três motores e resultado de arquivamento por motor](benchmarks/2026-12-07-direct-chat-state-wsl2.json). Restam recibos com mensagens distintas por motor, observação do indicador no celular e observação independente do arquivamento pela Evolution API. |
 | Grupos | `listGroups`, `createGroup`, `getGroup`, `listGroupParticipants`, `setGroupAdmin`, `addGroupParticipant`, `removeGroupParticipant`, `getGroupInviteLink`, `revokeGroupInviteLink` | Publicadas. [Provas do item 4](#provas-do-item-4-grupos). |
 | Mensagens | `sendText`, `sendMedia`, `editText`, `revokeMessage` | Publicadas. Uma mensagem de [texto](benchmarks/2026-12-07-group-text-wsl2.json) e uma [imagem](benchmarks/2026-12-07-group-image-wsl2.json) de cada motor confirmadas no celular de teste. [Três edições e revogações](benchmarks/2026-12-07-direct-messages-wsl2.json) confirmadas no celular em conversa individual. Medir a entrega e a chegada do webhook e exercitar os demais tipos de mídia. |
+| Reações | `sendReaction` | Implementada localmente. Um `👍` em texto recebido em conversa individual foi confirmado no WhatsApp. [Prova do item 6](#reação-a-uma-mensagem-recebida). |
 | Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. Para comparar os motores, exercitar o mesmo fluxo de armazenamento, download e remoção local, quando disponível. |
 | Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
 
@@ -158,6 +159,24 @@ anteriores ao início do pareamento, em 68 conversas. A API respondeu
 `200` à consulta por período e devolveu um registro histórico com o
 mesmo ID, remetente e horário do SQLite. O registro da prova contém
 somente dados agregados. A sessão isolada permaneceu conectada.
+
+## Reação a uma mensagem recebida
+
+Em 9 de dezembro de 2026, os testes do OpenAPI com o adaptador simulado
+confirmaram `204` para `👍` e para um emoji composto, `400` para grupo,
+ID inválido, reação vazia, texto e dois emojis separados, `401` sem Bearer
+e `409` para sessão parada. O teste do cliente Go chamou `SendReaction`.
+No Windows passaram `go test -count=1 ./...`, `go test -race ./...` e a
+compilação isolada de `./cmd/zylpher`.
+
+Após renovar o QR, a instância isolada alcançou `WORKING` com a segunda
+conta de teste. A primeira conta enviou um texto sintético na conversa
+privada. A consulta ao histórico retornou `200` e confirmou a mensagem
+recebida no SQLite da própria instância. Com o JID e o ID da mensagem,
+`POST /sessions/{name}/messages/reaction` enviou `👍` e retornou `204`.
+No celular da primeira conta, o operador confirmou o `👍` no balão do
+texto original. A instância isolada e a sessão de histórico existente
+continuaram `WORKING`.
 
 ## Paridade funcional e gratuidade
 
