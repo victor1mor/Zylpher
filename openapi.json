@@ -196,7 +196,9 @@
         "summary": "Consultar textos recebidos em uma conversa",
         "description": "Lê o SQLite da sessão WORKING com o histórico ativado. Retorna até 50 textos, dos mais recentes aos mais antigos. Use next_cursor para continuar na mesma sessão e conversa. Mensagens novas que precedem o cursor aparecem ao reiniciar a consulta.",
         "parameters": [
-          { "name": "cursor", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }, "description": "Cursor recebido na página anterior. Omita na primeira página." }
+          { "name": "cursor", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }, "description": "Cursor recebido na página anterior. Omita na primeira página e repita os mesmos limites do período nas páginas seguintes." },
+          { "name": "from", "in": "query", "schema": { "type": "string", "examples": ["2026-12-09T00:00:00-03:00"] }, "description": "Início inclusivo em RFC 3339 com fuso explícito e até três dígitos fracionários." },
+          { "name": "to", "in": "query", "schema": { "type": "string", "examples": ["2026-12-10T00:00:00-03:00"] }, "description": "Fim exclusivo em RFC 3339 com fuso explícito e até três dígitos fracionários. Deve ser posterior a from quando ambos forem enviados." }
         ],
         "responses": {
           "200": { "description": "Página de textos recebidos.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": {

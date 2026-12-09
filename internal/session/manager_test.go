@@ -381,7 +381,7 @@ func (failingEngine) ListChats(context.Context, domain.Session) ([]domain.Chat, 
 	return nil, nil
 }
 
-func (failingEngine) ListTextHistory(context.Context, domain.Session, string, *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+func (failingEngine) ListTextHistory(context.Context, domain.Session, string, domain.TextHistoryPeriod, *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	return nil, nil, domain.ErrHistoryDisabled
 }
 

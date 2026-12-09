@@ -171,12 +171,12 @@ func (p *WhatsAppPool) ListChats(ctx context.Context, session domain.Session) ([
 	return client.ListChats(ctx, session)
 }
 
-func (p *WhatsAppPool) ListTextHistory(ctx context.Context, session domain.Session, chat string, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+func (p *WhatsAppPool) ListTextHistory(ctx context.Context, session domain.Session, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	client := p.existing(session.Name)
 	if client == nil {
 		return nil, nil, domain.ErrSessionNotWorking
 	}
-	return client.ListTextHistory(ctx, chat, after)
+	return client.ListTextHistory(ctx, chat, period, after)
 }
 
 func (p *WhatsAppPool) CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error) {

@@ -343,9 +343,23 @@ novamente a primeira página. O Zylpher responde com `Cache-Control: no-store`.
 JID ou cursor inválido retorna `400`. Sessão inexistente retorna `404`.
 Sessão fora de `WORKING` ou histórico desativado retorna `409` com
 `session_not_working` ou `history_disabled`. No cliente Go, use
-`ListTextHistory`. Filtros por período, retenção automática e importação de
-mensagens antigas ficam para os próximos ciclos.
+`ListTextHistory`.
 [Validação da consulta paginada](docs/cobertura.md#consulta-paginada-de-textos-recebidos).
+
+Para filtrar pelo horário da mensagem, passe `from` (início inclusivo)
+ou `to` (fim exclusivo) na mesma rota. Os dois são opcionais. Use RFC 3339
+com fuso explícito e até três dígitos fracionários, por exemplo
+`?from=2026-12-09T00:00:00-03:00&to=2026-12-10T00:00:00-03:00`.
+Limite vazio ou inválido, repetição do mesmo parâmetro ou `from >= to`
+retorna `400 invalid_input`.
+
+Nas páginas seguintes, repita o período junto de `cursor`. Horários em
+fusos diferentes que representam os mesmos instantes são aceitos. Mudar
+ou omitir um limite usado na página anterior retorna `400`. Os cursores
+emitidos antes do filtro continuam válidos em consultas sem período.
+Retenção automática e importação de mensagens antigas ficam para os
+próximos ciclos.
+[Validação do filtro por período](docs/cobertura.md#filtro-por-período-no-histórico).
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
 Envie o JID individual em `chat` e o booleano obrigatório `archived`

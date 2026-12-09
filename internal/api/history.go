@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
@@ -13,9 +15,12 @@ import (
 
 const maxHistoryCursorLength = 4096
 
+var historyBoundPattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
+
 type textHistoryCursor struct {
 	Session string `json:"session"`
 	Chat    string `json:"chat"`
+	domain.TextHistoryPeriod
 	domain.TextHistoryPosition
 }
 
@@ -37,6 +42,17 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
+	from, err := parseHistoryBound(query["from"])
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	to, err := parseHistoryBound(query["to"])
+	if err != nil || (from != nil && to != nil && *from >= *to) {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	period := domain.TextHistoryPeriod{FromMS: from, ToMS: to}
 	session, err := s.sessions.Get(ctx, r.PathValue("name"))
 	if err != nil {
 		writeDomainError(w, err)
@@ -44,7 +60,7 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	var after *domain.TextHistoryPosition
 	if query.Has("cursor") {
-		cursor, err := parseTextHistoryCursor(query.Get("cursor"), session.Name, chat)
+		cursor, err := parseTextHistoryCursor(query.Get("cursor"), session.Name, chat, period)
 		if err != nil {
 			writeDomainError(w, err)
 			return
@@ -55,14 +71,14 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrSessionNotWorking)
 		return
 	}
-	items, next, err := s.engine.ListTextHistory(ctx, session, chat, after)
+	items, next, err := s.engine.ListTextHistory(ctx, session, chat, period, after)
 	if err != nil {
 		writeDomainError(w, err)
 		return
 	}
 	response := textHistoryResponse{Items: items}
 	if next != nil {
-		cursor := textHistoryCursor{Session: session.Name, Chat: chat, TextHistoryPosition: *next}
+		cursor := textHistoryCursor{Session: session.Name, Chat: chat, TextHistoryPeriod: period, TextHistoryPosition: *next}
 		raw, err := json.Marshal(cursor)
 		if err != nil {
 			writeDomainError(w, err)
@@ -73,7 +89,22 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
-func parseTextHistoryCursor(value, session, chat string) (*domain.TextHistoryPosition, error) {
+func parseHistoryBound(values []string) (*int64, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	if len(values) != 1 || !historyBoundPattern.MatchString(values[0]) {
+		return nil, domain.ErrInvalidInput
+	}
+	at, err := time.Parse(time.RFC3339, strings.ToUpper(values[0]))
+	if err != nil {
+		return nil, domain.ErrInvalidInput
+	}
+	millis := at.UnixMilli()
+	return &millis, nil
+}
+
+func parseTextHistoryCursor(value, session, chat string, period domain.TextHistoryPeriod) (*domain.TextHistoryPosition, error) {
 	if len(value) > maxHistoryCursorLength {
 		return nil, domain.ErrInvalidInput
 	}
@@ -81,8 +112,13 @@ func parseTextHistoryCursor(value, session, chat string) (*domain.TextHistoryPos
 	raw, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil || json.Unmarshal(raw, &cursor) != nil ||
 		cursor.Session != session || cursor.Chat != chat ||
+		!sameHistoryBound(cursor.FromMS, period.FromMS) || !sameHistoryBound(cursor.ToMS, period.ToMS) ||
 		cursor.Timestamp.IsZero() || cursor.From == "" || cursor.ID == "" {
 		return nil, domain.ErrInvalidInput
 	}
 	return &cursor.TextHistoryPosition, nil
+}
+
+func sameHistoryBound(a, b *int64) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
 }

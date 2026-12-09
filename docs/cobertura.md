@@ -89,6 +89,24 @@ ou conversa. Também cobriu autenticação, JID inválido, sessão ausente,
 sessão fora de `WORKING` e histórico desativado.
 [Teste da rota](../internal/api/history_test.go).
 
+## Filtro por período no histórico
+
+Em 9 de dezembro de 2026, o teste em SQLite temporário confirmou que
+o intervalo inclui mensagens no instante de `from` e exclui mensagens
+no instante de `to`. As 52 mensagens dentro da faixa foram entregues em
+páginas de 50 e duas, com desempate por remetente e ID. Consultas com um
+só limite também devolveram os registros esperados. O filtro reutiliza a
+tabela e o índice atuais do histórico.
+[Teste no SQLite](../internal/engine/whatsapp_history_test.go).
+
+O teste HTTP usou o cliente Go gerado e um adaptador simulado. Confirmou
+os limites enviados ao adaptador, a continuação da paginação com fusos
+equivalentes e o uso de um cursor do formato anterior em uma consulta
+sem período. Retornou `400` para datas inválidas, limites vazios,
+repetidos, iguais ou invertidos, alteração ou omissão do período
+do cursor e inclusão de um período em cursor emitido sem filtro.
+[Teste da rota](../internal/api/history_test.go).
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência

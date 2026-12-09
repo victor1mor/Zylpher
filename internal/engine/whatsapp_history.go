@@ -29,7 +29,7 @@ func createTextHistoryTable(ctx context.Context, db *sql.DB) error {
 	return err
 }
 
-func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	device := w.client.Store.ID
@@ -39,16 +39,24 @@ func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, after *doma
 	if !w.recordTextHistory {
 		return nil, nil, domain.ErrHistoryDisabled
 	}
-	return w.listTextHistory(ctx, *device, chat, after)
+	return w.listTextHistory(ctx, *device, chat, period, after)
 }
 
-func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat string, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	query := `
 		SELECT timestamp_ms, sender_jid, message_id, body
 		FROM zylpher_received_texts
 		WHERE device_jid = ? AND chat_jid = ?
 	`
 	args := []any{device.String(), chat}
+	if period.FromMS != nil {
+		query += " AND timestamp_ms >= ?"
+		args = append(args, *period.FromMS)
+	}
+	if period.ToMS != nil {
+		query += " AND timestamp_ms < ?"
+		args = append(args, *period.ToMS)
+	}
 	if after != nil {
 		query += " AND (timestamp_ms, sender_jid, message_id) < (?, ?, ?)"
 		args = append(args, after.Timestamp.UnixMilli(), after.From, after.ID)

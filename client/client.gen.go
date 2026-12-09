@@ -38,6 +38,8 @@ type SetChatArchivedRequest struct {
 
 type ListTextHistoryParams struct {
 	Cursor string
+	From   string
+	To     string
 }
 
 type ReceivedText struct {
@@ -203,6 +205,12 @@ func (c *Client) ListTextHistory(ctx context.Context, name string, jid string, p
 	query := url.Values{}
 	if params.Cursor != "" {
 		query.Set("cursor", params.Cursor)
+	}
+	if params.From != "" {
+		query.Set("from", params.From)
+	}
+	if params.To != "" {
+		query.Set("to", params.To)
 	}
 	return readJSON[TextHistoryPage](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats/%s/messages", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{query: query}))
 }

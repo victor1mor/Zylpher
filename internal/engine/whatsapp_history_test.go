@@ -185,7 +185,8 @@ func TestListTextHistoryPages(t *testing.T) {
 		t.Fatalf("history index migration: %v", err)
 	}
 
-	page, cursor, err := whatsapp.listTextHistory(ctx, owner, group.String(), nil)
+	unfiltered := domain.TextHistoryPeriod{}
+	page, cursor, err := whatsapp.listTextHistory(ctx, owner, group.String(), unfiltered, nil)
 	boundary := domain.TextHistoryPosition{Timestamp: at, From: secondSender.String(), ID: "same-id"}
 	if err != nil || len(page) != 50 || cursor == nil || *cursor != boundary {
 		t.Fatalf("first page length = %d, cursor = %+v, err = %v", len(page), cursor, err)
@@ -200,13 +201,13 @@ func TestListTextHistoryPages(t *testing.T) {
 		t.Fatalf("last items on first page = %+v", page[48:])
 	}
 	record(whatsapp, group, firstSender, at.Add(time.Second), "new", "new after first page")
-	page, cursor, err = whatsapp.listTextHistory(ctx, owner, group.String(), cursor)
+	page, cursor, err = whatsapp.listTextHistory(ctx, owner, group.String(), unfiltered, cursor)
 	if err != nil || cursor != nil || len(page) != 3 ||
 		page[0].ID != "lower-id" || page[1].ID != "same-id" || page[1].From != firstSender.String() ||
 		page[2].ID != "oldest" {
 		t.Fatalf("second page = %+v, cursor = %+v, err = %v", page, cursor, err)
 	}
-	fresh, _, err := whatsapp.listTextHistory(ctx, owner, group.String(), nil)
+	fresh, _, err := whatsapp.listTextHistory(ctx, owner, group.String(), unfiltered, nil)
 	if err != nil || len(fresh) != 50 || fresh[0].ID != "new" {
 		t.Fatalf("new first page = %+v, err = %v", fresh, err)
 	}
@@ -219,7 +220,7 @@ func TestListTextHistoryPages(t *testing.T) {
 		{other, group, "other session"},
 		{whatsapp, types.NewJID("4001", types.GroupServer), ""},
 	} {
-		items, next, err := check.whatsapp.listTextHistory(ctx, owner, check.chat.String(), nil)
+		items, next, err := check.whatsapp.listTextHistory(ctx, owner, check.chat.String(), unfiltered, nil)
 		if err != nil || items == nil || next != nil {
 			t.Fatalf("isolated history = %+v, cursor = %+v, err = %v", items, next, err)
 		}
@@ -231,4 +232,39 @@ func TestListTextHistoryPages(t *testing.T) {
 			t.Fatalf("history = %+v, want %q", items, check.want)
 		}
 	}
+
+	t.Run("period", func(t *testing.T) {
+		from := at.UnixMilli()
+		to := at.Add(time.Second).UnixMilli()
+		period := domain.TextHistoryPeriod{FromMS: &from, ToMS: &to}
+		first, after, err := whatsapp.listTextHistory(ctx, owner, group.String(), period, nil)
+		if err != nil || len(first) != 50 || after == nil || *after != boundary ||
+			first[0].ID != "message-47" || first[49].ID != "same-id" {
+			t.Fatalf("filtered first page length = %d, cursor = %+v, err = %v", len(first), after, err)
+		}
+		for _, item := range first {
+			if millis := item.Timestamp.UnixMilli(); millis < from || millis >= to {
+				t.Fatalf("item outside requested period: %+v", item)
+			}
+		}
+		last, after, err := whatsapp.listTextHistory(ctx, owner, group.String(), period, after)
+		if err != nil || after != nil || len(last) != 2 ||
+			last[0].ID != "lower-id" || last[1].ID != "same-id" || last[1].From != firstSender.String() ||
+			last[0].Timestamp.UnixMilli() != from || last[1].Timestamp.UnixMilli() != from {
+			t.Fatalf("filtered last page = %+v, cursor = %+v, err = %v", last, after, err)
+		}
+
+		for _, check := range []struct {
+			period domain.TextHistoryPeriod
+			id     string
+		}{
+			{domain.TextHistoryPeriod{FromMS: &to}, "new"},
+			{domain.TextHistoryPeriod{ToMS: &from}, "oldest"},
+		} {
+			items, next, err := whatsapp.listTextHistory(ctx, owner, group.String(), check.period, nil)
+			if err != nil || next != nil || len(items) != 1 || items[0].ID != check.id {
+				t.Fatalf("history with one bound = %+v, cursor = %+v, err = %v; want %q", items, next, err, check.id)
+			}
+		}
+	})
 }

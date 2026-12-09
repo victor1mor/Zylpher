@@ -28,7 +28,7 @@ type Engine interface {
 	CreateGroup(ctx context.Context, session domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error)
 	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)
 	ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error)
-	ListTextHistory(ctx context.Context, session domain.Session, chat string, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error)
+	ListTextHistory(ctx context.Context, session domain.Session, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error)
 	CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error)
 	MarkRead(ctx context.Context, session domain.Session, chat, id string) error
 	SendChatPresence(ctx context.Context, session domain.Session, chat, state string) error

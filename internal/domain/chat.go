@@ -13,6 +13,11 @@ type TextHistoryPosition struct {
 	ID        string    `json:"id"`
 }
 
+type TextHistoryPeriod struct {
+	FromMS *int64 `json:"from_ms,omitempty"`
+	ToMS   *int64 `json:"to_ms,omitempty"`
+}
+
 type ReceivedText struct {
 	TextHistoryPosition
 	Text string `json:"text"`
