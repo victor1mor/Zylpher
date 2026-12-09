@@ -289,6 +289,10 @@ func (f *Fake) SendReaction(ctx context.Context, _ domain.Session, _, _, _ strin
 	return ctx.Err()
 }
 
+func (f *Fake) SendFormatted(ctx context.Context, session domain.Session, request domain.FormattedMessageRequest) (domain.MessageResult, error) {
+	return f.SendText(ctx, session, domain.TextMessageRequest{To: request.To, Text: "formatted"})
+}
+
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {
 	if len(request.Data) == 0 || !request.Kind.Valid() {
 		return domain.MessageResult{}, domain.ErrInvalidInput

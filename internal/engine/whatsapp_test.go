@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"testing"
@@ -150,7 +151,7 @@ func TestReceivedMessage(t *testing.T) {
 
 func TestReceivedMessageIgnoresEventsWithoutText(t *testing.T) {
 	got, ok := receivedMessage("default", types.JID{}, &events.Message{})
-	if ok || got != (domain.ReceivedMessage{}) {
+	if ok || !reflect.DeepEqual(got, domain.ReceivedMessage{}) {
 		t.Fatalf("received message = %#v, ok = %t", got, ok)
 	}
 }

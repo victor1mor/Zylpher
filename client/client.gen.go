@@ -105,10 +105,32 @@ type GroupAdminRequest struct {
 	IsAdmin bool `json:"is_admin"`
 }
 
+type SendContactRequest struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+	To    string `json:"to"`
+}
+
+type MessageResult struct {
+	ID        string    `json:"id"`
+	Session   string    `json:"session"`
+	Status    string    `json:"status"`
+	Timestamp time.Time `json:"timestamp"`
+	To        string    `json:"to"`
+}
+
 type EditTextRequest struct {
 	Chat string `json:"chat"`
 	ID   string `json:"id"`
 	Text string `json:"text"`
+}
+
+type SendLocationRequest struct {
+	Address   *string `json:"address,omitempty"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Name      *string `json:"name,omitempty"`
+	To        string  `json:"to"`
 }
 
 type SendMediaParams struct {
@@ -119,12 +141,18 @@ type SendMediaParams struct {
 	Voice    bool
 }
 
-type MessageResult struct {
-	ID        string    `json:"id"`
-	Session   string    `json:"session"`
-	Status    string    `json:"status"`
-	Timestamp time.Time `json:"timestamp"`
-	To        string    `json:"to"`
+type SendPollRequest struct {
+	MaxSelections *int64   `json:"max_selections,omitempty"`
+	Options       []string `json:"options"`
+	Question      string   `json:"question"`
+	To            string   `json:"to"`
+}
+
+type SendPollVoteRequest struct {
+	Creator *string  `json:"creator,omitempty"`
+	Options []string `json:"options"`
+	PollID  string   `json:"poll_id"`
+	To      string   `json:"to"`
 }
 
 type SendReactionRequest struct {
@@ -286,9 +314,19 @@ func (c *Client) DeleteMedia(ctx context.Context, name string, id string) error 
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/media/%s", url.PathEscape(name), url.PathEscape(id)), 204, requestOptions{}))
 }
 
+// SendContact Enviar um cartão de contato.
+func (c *Client) SendContact(ctx context.Context, name string, body SendContactRequest) (MessageResult, error) {
+	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/contact", url.PathEscape(name)), 200, body)
+}
+
 // EditText Editar uma mensagem de texto enviada em conversa individual.
 func (c *Client) EditText(ctx context.Context, name string, body EditTextRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/edit", url.PathEscape(name)), 204, body))
+}
+
+// SendLocation Enviar uma localização fixa.
+func (c *Client) SendLocation(ctx context.Context, name string, body SendLocationRequest) (MessageResult, error) {
+	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/location", url.PathEscape(name)), 200, body)
 }
 
 // SendMedia Enviar um arquivo em uma sessão WORKING.
@@ -306,6 +344,16 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 		query.Set("voice", fmt.Sprint(params.Voice))
 	}
 	return readJSON[MessageResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/media", url.PathEscape(name)), 200, requestOptions{query: query, contentType: contentType, body: body}))
+}
+
+// SendPoll Criar uma enquete de texto.
+func (c *Client) SendPoll(ctx context.Context, name string, body SendPollRequest) (MessageResult, error) {
+	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/poll", url.PathEscape(name)), 200, body)
+}
+
+// SendPollVote Registrar um voto em uma enquete.
+func (c *Client) SendPollVote(ctx context.Context, name string, body SendPollVoteRequest) (MessageResult, error) {
+	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/poll/vote", url.PathEscape(name)), 200, body)
 }
 
 // SendReaction Reagir a uma mensagem recebida em conversa individual.

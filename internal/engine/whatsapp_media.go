@@ -52,8 +52,7 @@ type incomingMedia struct {
 	declared uint64
 }
 
-// mediaPart finds the attachment in a message. Stickers, contacts, locations and the rest
-// are not attachments for v1.1 and are ignored, as before.
+// mediaPart finds a downloadable attachment in a message.
 func mediaPart(message *waE2E.Message) (incomingMedia, bool) {
 	switch {
 	case message.GetImageMessage() != nil:
@@ -86,6 +85,12 @@ func mediaPart(message *waE2E.Message) (incomingMedia, bool) {
 			info:     domain.ReceivedMedia{Kind: domain.MediaDocument, MimeType: document.GetMimetype(), FileName: document.GetFileName()},
 			caption:  document.GetCaption(),
 			declared: document.GetFileLength(),
+		}, true
+	case message.GetStickerMessage() != nil && !message.GetStickerMessage().GetIsLottie():
+		sticker := message.GetStickerMessage()
+		return incomingMedia{
+			part: sticker, info: domain.ReceivedMedia{Kind: domain.MediaSticker, MimeType: "image/webp"},
+			declared: sticker.GetFileLength(),
 		}, true
 	}
 	return incomingMedia{}, false
@@ -150,7 +155,7 @@ func mediaID(messageID string) string {
 
 func uploadType(kind domain.MediaKind) whatsmeow.MediaType {
 	switch kind {
-	case domain.MediaImage:
+	case domain.MediaImage, domain.MediaSticker:
 		return whatsmeow.MediaImage
 	case domain.MediaAudio:
 		return whatsmeow.MediaAudio
@@ -185,6 +190,13 @@ func mediaMessage(request domain.MediaMessageRequest, upload whatsmeow.UploadRes
 			MediaKey: upload.MediaKey, FileEncSHA256: upload.FileEncSHA256, FileSHA256: upload.FileSHA256,
 			FileLength: proto.Uint64(upload.FileLength), Mimetype: proto.String(request.MimeType),
 			Caption: caption,
+		}}
+	case domain.MediaSticker:
+		return &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
+			URL: proto.String(upload.URL), DirectPath: proto.String(upload.DirectPath),
+			MediaKey: upload.MediaKey, FileEncSHA256: upload.FileEncSHA256, FileSHA256: upload.FileSHA256,
+			FileLength: proto.Uint64(upload.FileLength), Mimetype: proto.String("image/webp"),
+			Height: proto.Uint32(512), Width: proto.Uint32(512), IsAnimated: proto.Bool(false),
 		}}
 	default:
 		return &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{

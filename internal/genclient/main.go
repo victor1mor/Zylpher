@@ -250,6 +250,8 @@ func (g *generator) goType(value schema, name string) string {
 		return "string"
 	case "integer":
 		return "int64"
+	case "number":
+		return "float64"
 	case "boolean":
 		return "bool"
 	case "array":

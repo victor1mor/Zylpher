@@ -276,10 +276,16 @@ func (w *WhatsApp) QRCode(ctx context.Context, _ domain.Session) (string, bool, 
 }
 
 func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error) {
+	return w.sendPayload(ctx, session, request.To, func(types.JID) (*waE2E.Message, error) {
+		return textMessage(request.Text), nil
+	})
+}
+
+func (w *WhatsApp) sendPayload(ctx context.Context, session domain.Session, destination string, build func(types.JID) (*waE2E.Message, error)) (domain.MessageResult, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.MessageResult{}, err
 	}
-	recipient, to, err := ParseDestination(request.To)
+	recipient, to, err := ParseDestination(destination)
 	if err != nil {
 		return domain.MessageResult{}, err
 	}
@@ -290,7 +296,11 @@ func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request
 		return domain.MessageResult{}, domain.ErrSessionNotWorking
 	}
 
-	response, err := w.client.SendMessage(ctx, recipient, textMessage(request.Text))
+	payload, err := build(recipient)
+	if err != nil {
+		return domain.MessageResult{}, err
+	}
+	response, err := w.client.SendMessage(ctx, recipient, payload)
 	if err != nil {
 		return domain.MessageResult{}, sendError(err)
 	}
@@ -908,6 +918,12 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 			}
 			if recordText {
 				w.recordReceivedText(recipient, message.Info, received.Text)
+			}
+		} else if handler != nil && observed && !message.Info.IsFromMe {
+			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
+			defer cancel()
+			if received, ok := w.receivedFormatted(ctx, session, recipient, message); ok {
+				handler(domain.MessageReceivedEvent(received))
 			}
 		}
 	}()

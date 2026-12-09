@@ -24,9 +24,10 @@ const (
 
 // allowedMedia lists the MIME types WhatsApp renders for each kind. Documents accept any type.
 var allowedMedia = map[domain.MediaKind][]string{
-	domain.MediaImage: {"image/jpeg", "image/png", "image/webp"},
-	domain.MediaAudio: {"audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr"},
-	domain.MediaVideo: {"video/mp4", "video/3gpp"},
+	domain.MediaImage:   {"image/jpeg", "image/png", "image/webp"},
+	domain.MediaAudio:   {"audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr"},
+	domain.MediaVideo:   {"video/mp4", "video/3gpp"},
+	domain.MediaSticker: {"image/webp"},
 }
 
 func (s *Server) maxMediaBytes() int64 {
@@ -75,7 +76,8 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 	caption := query.Get("caption")
 	fileName := query.Get("file_name")
 	if err != nil || !typeOK || utf8.RuneCountInString(caption) > maxCaptionRunes || !validFileName(fileName) ||
-		(caption != "" && (kind == domain.MediaAudio)) {
+		(caption != "" && (kind == domain.MediaAudio || kind == domain.MediaSticker)) ||
+		(kind == domain.MediaSticker && fileName != "") {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
@@ -90,7 +92,11 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.maxMediaBytes()))
+	maxBytes := s.maxMediaBytes()
+	if kind == domain.MediaSticker {
+		maxBytes = min(maxBytes, engine.MaxStickerBytes)
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
@@ -99,7 +105,7 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeError(w, http.StatusBadRequest, "invalid_body", "could not read the media body")
 		return
-	case len(data) == 0:
+	case len(data) == 0 || (kind == domain.MediaSticker && !engine.ValidStaticSticker(data)):
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}

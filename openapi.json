@@ -626,12 +626,132 @@
         }
       }
     },
+    "/sessions/{name}/messages/location": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendLocation",
+        "summary": "Enviar uma localização fixa",
+        "description": "Envia um ponto no mapa à conversa individual ou ao grupo, usando uma sessão WORKING.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["to","latitude","longitude"],
+            "properties": {
+              "to": { "$ref": "#/components/schemas/Destination" },
+              "latitude": {"type":"number","minimum":-90,"maximum":90},
+              "longitude": {"type":"number","minimum":-180,"maximum":180},
+              "name": {"type":"string","maxLength":255},
+              "address": {"type":"string","maxLength":512}
+            }
+          } }
+        } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/contact": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendContact",
+        "summary": "Enviar um cartão de contato",
+        "description": "Gera um vCard com nome e telefone internacional e envia à conversa individual ou ao grupo.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["to","name","phone"],
+            "properties": {
+              "to": { "$ref": "#/components/schemas/Destination" },
+              "name": {"type":"string","minLength":1,"maxLength":255},
+              "phone": {"type":"string","pattern":"^\\+?[1-9][0-9]{7,14}$"}
+            }
+          } }
+        } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/poll": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendPoll",
+        "summary": "Criar uma enquete de texto",
+        "description": "Envia a pergunta e de duas a doze opções em conversa individual ou grupo. Por padrão cada participante pode selecionar uma opção.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["to","question","options"],
+            "properties": {
+              "to": { "$ref": "#/components/schemas/Destination" },
+              "question": {"type":"string","minLength":1,"maxLength":255},
+              "options": {"type":"array","maxItems":12,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":100},"minItems":2},
+              "max_selections": {"type":"integer","minimum":1,"maximum":12,"default":1}
+            }
+          } }
+        } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/poll/vote": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendPollVote",
+        "summary": "Registrar um voto em uma enquete",
+        "description": "Use o ID da enquete e os nomes exatos das opções. Um array vazio retira o voto. Para votar em uma enquete recebida, use o JID do remetente em creator. A sessão precisa ter recebido a chave da enquete.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["to","poll_id","options"],
+            "properties": {
+              "to": { "$ref": "#/components/schemas/Destination" },
+              "poll_id": {"type":"string","minLength":1},
+              "creator": {"type":"string","description":"JID individual do criador. Omita para uma enquete criada pela própria conta."},
+              "options": {"type":"array","maxItems":12,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":100}}
+            }
+          } }
+        } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
     "/sessions/{name}/messages/media": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "sendMedia",
         "summary": "Enviar um arquivo em uma sessão WORKING",
-        "description": "Envie os bytes no corpo. Use JPEG, PNG ou WebP para image, OGG, MPEG, MP4, AAC ou AMR para audio, MP4 ou 3GPP para video, e qualquer Content-Type válido para document.",
+        "description": "Envie os bytes no corpo. Use JPEG, PNG ou WebP para image, OGG, MPEG, MP4, AAC ou AMR para audio, MP4 ou 3GPP para video, qualquer Content-Type válido para document, ou WebP estático de 512 × 512 e até 100 KiB para sticker.",
         "parameters": [
           { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Destination" } },
           { "name": "kind", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/MediaKind" } },
@@ -738,7 +858,7 @@
       "SessionName": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
       "MediaID": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
       "SHA256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-      "MediaKind": { "type": "string", "enum": ["image", "audio", "video", "document"] },
+      "MediaKind": { "type": "string", "enum": ["image", "audio", "video", "document", "sticker"] },
       "Destination": {
         "type": "string",
         "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, JID individual @s.whatsapp.net ou @lid, ou JID de grupo @g.us listado em GET /sessions/{name}/groups. Para responder na mesma sessão, use payload.group_jid de message.received no grupo ou payload.from em conversa individual. Identificadores de dispositivo são removidos.",
@@ -880,12 +1000,32 @@
           "session": { "$ref": "#/components/schemas/SessionName" },
           "from": { "type": "string" },
           "to": { "type": "string" },
-          "group_jid": { "type": "string", "description": "JID @g.us do grupo em que o texto ou a mídia foi recebido. Ausente em conversas individuais." },
+          "group_jid": { "type": "string", "description": "JID @g.us do grupo de origem. Ausente em conversas individuais." },
           "text": { "type": "string", "description": "Texto da mensagem ou legenda do anexo, que pode ser vazia." },
           "timestamp": { "type": "string", "format": "date-time" },
           "media": { "$ref": "#/components/schemas/ReceivedMedia" },
-          "media_error": { "type": "string", "enum": ["too_large", "download_failed", "no_store"] }
+          "media_error": { "type": "string", "enum": ["too_large", "download_failed", "no_store"] },
+          "location": { "$ref": "#/components/schemas/ReceivedLocation" },
+          "contacts": { "type": "array", "items": { "$ref": "#/components/schemas/ReceivedContactCard" } },
+          "poll": { "$ref": "#/components/schemas/ReceivedPoll" },
+          "poll_vote": { "$ref": "#/components/schemas/ReceivedPollVote" }
         }
+      },
+      "ReceivedLocation": {
+        "type": "object", "required": ["latitude", "longitude"],
+        "properties": { "latitude": { "type": "number" }, "longitude": { "type": "number" }, "name": { "type": "string" }, "address": { "type": "string" } }
+      },
+      "ReceivedContactCard": {
+        "type": "object", "required": ["name", "vcard"],
+        "properties": { "name": { "type": "string" }, "vcard": { "type": "string" } }
+      },
+      "ReceivedPoll": {
+        "type": "object", "required": ["question", "options", "max_selections"],
+        "properties": { "question": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } }, "max_selections": { "type": "integer", "minimum": 0 } }
+      },
+      "ReceivedPollVote": {
+        "type": "object", "required": ["poll_id", "option_hashes", "timestamp_ms"],
+        "properties": { "poll_id": { "type": "string" }, "option_hashes": { "type": "array", "description": "Seleção completa do remetente. Um array vazio indica retirada do voto. Compare o SHA-256 hexadecimal com o nome exato de cada opção.", "items": { "$ref": "#/components/schemas/SHA256" } }, "timestamp_ms": { "type": "integer", "format": "int64" } }
       },
       "ReceivedMedia": {
         "type": "object",

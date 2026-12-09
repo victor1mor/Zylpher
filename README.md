@@ -286,6 +286,10 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/reaction` | Reage a uma mensagem recebida em conversa individual pela sessão `WORKING`. |
+| `POST` | `/sessions/{name}/messages/location` | Envia um ponto fixo no mapa. |
+| `POST` | `/sessions/{name}/messages/contact` | Envia um vCard com nome e telefone internacional. |
+| `POST` | `/sessions/{name}/messages/poll` | Cria uma enquete de texto. |
+| `POST` | `/sessions/{name}/messages/poll/vote` | Registra, substitui ou retira o voto da sessão. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
 | `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
@@ -416,6 +420,23 @@ evento `message.received` e envie `payload.from` em `chat`, `payload.id` em
 `id` e um emoji em `emoji`, como `👍`. A rota retorna `204` sem corpo quando
 o WhatsApp aceita o envio, `400` para entrada inválida e `409` para sessão
 parada. No cliente Go, use `SendReaction`.
+
+Os formatos abaixo aceitam o mesmo `to` do envio de texto, incluindo grupos
+de que a sessão participa. O HTTP `200` traz o ID e o horário do envio.
+
+| Formato | Campos JSON além de `to` | Cliente Go |
+| --- | --- | --- |
+| Localização fixa | `latitude` e `longitude` obrigatórias. `name` e `address` opcionais. | `SendLocation` |
+| Cartão de contato | `name` e `phone` em formato internacional | `SendContact` |
+| Enquete | `question`, `options` com 2 a 12 textos distintos e `max_selections` opcional, com padrão 1 | `SendPoll` |
+| Voto | `poll_id`, `creator` com o JID recebido em `payload.from` e `options` com os rótulos exatos. Omita `creator` para uma enquete da própria conta e use `[]` para retirar o voto. | `SendPollVote` |
+
+Uma enquete recebida pelo dispositivo fornece a chave que permite votar. Se a
+chave estiver ausente no dispositivo, o voto retorna `404`. Para contar os
+votos recebidos pela integração, correlacione `poll_vote.poll_id` com o ID da
+enquete e compare `option_hashes` com o SHA-256 hexadecimal de cada rótulo em
+UTF-8. Use a seleção mais recente por remetente, conforme
+`poll_vote.timestamp_ms`. Uma seleção vazia retira o voto anterior.
 
 `POST /sessions/{name}/presence` requer uma sessão `WORKING`. Envie
 o JID individual em `chat` e use `state: "composing"` para exibir
@@ -634,6 +655,7 @@ curl -X POST "http://localhost:7360/sessions/default/messages/media?to=$DESTINO&
 | `audio` | `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/amr` | `voice=true` (so `audio/ogg`, Opus) |
 | `video` | `video/mp4`, `video/3gpp` | `caption` |
 | `document` | qualquer | `file_name`, `caption` |
+| `sticker` | `image/webp`, WebP estático de 512 × 512 e até 100 KiB | nenhum |
 
 Acima de `ZYLPHER_MEDIA_MAX_BYTES` a resposta e `413`. A legenda vai ate 1024
 caracteres; audio nao tem legenda.
@@ -659,10 +681,12 @@ Eventos atuais:
 | Evento | Payload |
 | --- | --- |
 | `message.sent` | Resultado do envio: ID, sessao, destino, status e timestamp. |
-| `message.received` | ID, sessao, remetente, destinatario, texto, timestamp e `group_jid` quando recebido em grupo. |
+| `message.received` | ID, sessão, remetente, destinatário, texto, timestamp e `group_jid` quando recebido em grupo. Para os novos formatos inclui `location`, `contacts`, `poll` ou `poll_vote`, conforme a mensagem. Figurinhas WebP aparecem em `media` com `kind=sticker`. |
 | `session.status` | Sessao completa depois de cada mudanca de estado persistida. |
 
-Mensagens sem texto e sem anexo suportado são ignoradas.
+O campo `text` é vazio em localização, contato, enquete e voto. O histórico
+SQLite continua a gravar textos recebidos. Use o webhook para consumir os
+campos estruturados.
 Para responder no mesmo grupo, use `payload.group_jid` em `to` na sessão
 do evento. Em conversa individual, use `payload.from`.
 O JSON do evento entra em `<ZYLPHER_DATA_DIR>/webhooks.db` antes da primeira
@@ -780,8 +804,8 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 
 - O cliente WhatsApp nao e oficial; mudancas do protocolo podem interromper o
   funcionamento ou causar restricoes na conta.
-- Texto e midia (foto, audio, video, documento) desde a `v1.1.0`. Nao
-  administra figurinhas, chamadas ou stories.
+- Texto e mídia (foto, áudio, vídeo, documento) desde a `v1.1.0`.
+  Chamadas e Status seguem no roadmap, assim como o envio de figurinhas animadas.
 - Cria grupos com um participante inicial e envia texto e mídia a grupos
   de que a conta participa. A administração de participantes e convites
   está prevista no roadmap.

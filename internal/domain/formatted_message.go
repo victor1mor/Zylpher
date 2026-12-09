@@ -1,0 +1,41 @@
+package domain
+
+type Location struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Name      string  `json:"name,omitempty"`
+	Address   string  `json:"address,omitempty"`
+}
+
+type ContactCard struct {
+	Name  string `json:"name"`
+	VCard string `json:"vcard"`
+}
+
+type Poll struct {
+	Question      string   `json:"question"`
+	Options       []string `json:"options"`
+	MaxSelections uint32   `json:"max_selections"`
+}
+
+// PollVote is the voter's complete current selection, including withdrawal.
+type PollVote struct {
+	PollID       string   `json:"poll_id"`
+	OptionHashes []string `json:"option_hashes"`
+	TimestampMS  int64    `json:"timestamp_ms"`
+}
+
+type PollVoteRequest struct {
+	PollID  string   `json:"poll_id"`
+	Creator string   `json:"creator,omitempty"`
+	Options []string `json:"options"`
+}
+
+// FormattedMessageRequest carries one of the supported formats.
+type FormattedMessageRequest struct {
+	To       string
+	Location *Location
+	Contact  *ContactCard
+	Poll     *Poll
+	Vote     *PollVoteRequest
+}

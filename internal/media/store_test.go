@@ -74,7 +74,7 @@ func TestRefusesUnsafeOrInvalid(t *testing.T) {
 		{"default", domain.ReceivedMedia{ID: "a/b", Kind: domain.MediaImage}, []byte("x"), domain.ErrInvalidInput},
 		{"..", domain.ReceivedMedia{ID: "a", Kind: domain.MediaImage}, []byte("x"), domain.ErrInvalidInput},
 		{"default", domain.ReceivedMedia{ID: "", Kind: domain.MediaImage}, []byte("x"), domain.ErrInvalidInput},
-		{"default", domain.ReceivedMedia{ID: "a", Kind: "sticker"}, []byte("x"), domain.ErrInvalidInput},
+		{"default", domain.ReceivedMedia{ID: "a", Kind: "unknown"}, []byte("x"), domain.ErrInvalidInput},
 		{"default", domain.ReceivedMedia{ID: "a", Kind: domain.MediaImage}, []byte("grande"), domain.ErrTooLarge},
 	}
 	for _, c := range cases {

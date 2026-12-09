@@ -178,6 +178,36 @@ No celular da primeira conta, o operador confirmou o `👍` no balão do
 texto original. A instância isolada e a sessão de histórico existente
 continuaram `WORKING`.
 
+## Localização, cartões de contato, figurinhas e enquetes
+
+Os testes de contrato cobriram localização no ponto zero, campos
+obrigatórios e limites de coordenadas. Também conferiram envio de cartão,
+rejeição de quebras de linha no nome, opções duplicadas, presença da
+seleção no voto e retirada do voto com array vazio. O cliente Go exercitou
+as quatro novas rotas JSON no servidor simulado.
+
+O adaptador reconheceu localização fixa, vCard recebido, enquete e
+figurinha WebP. Um teste criptografou o voto de um participante de grupo e
+outro cliente o decifrou com a chave da mesma enquete. A seleção veio como
+hash SHA-256 e a retirada voltou como array vazio. O teste de figurinha
+conferiu um WebP de 512 × 512, rejeitou a versão truncada e verificou o tipo
+WhatsApp montado para upload e recebimento.
+
+No Windows passaram `go test -count=1 ./...`, `go test -race ./...`,
+`go vet ./...` e o build da instância isolada.
+
+Na prova real, a instância isolada foi pareada com a primeira conta. A
+conversa privada foi conferida com a prova anterior do 👍. A listagem de
+participantes confirmou que o grupo escolhido tinha apenas as mesmas duas
+contas de teste. A API retornou `200` para os quatro formatos e para um voto
+na opção B em cada destino. O operador confirmou os oito envios no
+WhatsApp, quatro no privado e quatro no grupo. Pelo celular, votou na opção
+A nas duas enquetes. O receptor confirmou um webhook assinado por enquete,
+com o ID correspondente e o SHA-256 da opção A. O recebimento estruturado
+de localização, contato, figurinha e criação de enquete foi exercitado nos
+testes do adaptador. As sessões isolada, de reação e de histórico
+continuaram `WORKING`.
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência

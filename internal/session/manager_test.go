@@ -412,3 +412,7 @@ func (failingEngine) RevokeMessage(context.Context, domain.Session, string, stri
 func (failingEngine) SendReaction(context.Context, domain.Session, string, string, string) error {
 	return nil
 }
+
+func (failingEngine) SendFormatted(context.Context, domain.Session, domain.FormattedMessageRequest) (domain.MessageResult, error) {
+	return domain.MessageResult{}, nil
+}

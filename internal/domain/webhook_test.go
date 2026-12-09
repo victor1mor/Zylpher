@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -10,7 +11,7 @@ func TestMessageReceivedEvent(t *testing.T) {
 	message := ReceivedMessage{ID: "message-1", Session: "default", Text: "oi", Timestamp: timestamp}
 
 	event := MessageReceivedEvent(message)
-	if event.ID != message.ID || event.Event != "message.received" || event.Session != message.Session || event.Timestamp != timestamp.UnixMilli() || event.Payload != message {
+	if event.ID != message.ID || event.Event != "message.received" || event.Session != message.Session || event.Timestamp != timestamp.UnixMilli() || !reflect.DeepEqual(event.Payload, message) {
 		t.Fatalf("event = %#v", event)
 	}
 }

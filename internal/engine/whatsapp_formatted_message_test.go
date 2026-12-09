@@ -1,0 +1,93 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/victor1mor/Zylpher/internal/domain"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+)
+
+func TestReceivedWhatsAppFormats(t *testing.T) {
+	var adapter WhatsApp
+	device := types.NewJID("12345", types.HiddenUserServer)
+	info := types.MessageInfo{ID: "test", Timestamp: time.Unix(1730000000, 0), MessageSource: types.MessageSource{
+		Chat: types.NewJID("120363012345678901", types.GroupServer), Sender: types.NewJID("12346", types.HiddenUserServer),
+	}}
+	event := &events.Message{Info: info, Message: &waE2E.Message{LocationMessage: &waE2E.LocationMessage{
+		DegreesLatitude: proto.Float64(0), DegreesLongitude: proto.Float64(-38.5), Name: proto.String("Teste"),
+	}}}
+	got, ok := adapter.receivedFormatted(t.Context(), "default", device, event)
+	if !ok || got.Location == nil || got.Location.Longitude != -38.5 || got.GroupJID != info.Chat.String() || got.Text != "" {
+		t.Fatalf("received location = %+v, ok = %t", got, ok)
+	}
+	event.Message = &waE2E.Message{ContactMessage: &waE2E.ContactMessage{DisplayName: proto.String("Teste"), Vcard: proto.String("BEGIN:VCARD\r\nEND:VCARD")}}
+	got, ok = adapter.receivedFormatted(t.Context(), "default", device, event)
+	if !ok || len(got.Contacts) != 1 || got.Contacts[0].Name != "Teste" {
+		t.Fatalf("received contact = %+v, ok = %t", got, ok)
+	}
+	event.Message = &waE2E.Message{PollCreationMessageV3: (&whatsmeow.Client{}).BuildPollCreation("Qual?", []string{"A", "B"}, 1).GetPollCreationMessage()}
+	got, ok = adapter.receivedFormatted(t.Context(), "default", device, event)
+	if !ok || got.Poll == nil || got.Poll.Question != "Qual?" || !slices.Equal(got.Poll.Options, []string{"A", "B"}) || got.Poll.MaxSelections != 1 {
+		t.Fatalf("received poll = %+v, ok = %t", got, ok)
+	}
+}
+
+type pollSecretStore struct {
+	store.NoopStore
+	creator types.JID
+	secret  []byte
+}
+
+func (s pollSecretStore) GetMessageSecret(_ context.Context, _, _ types.JID, _ types.MessageID) ([]byte, types.JID, error) {
+	return s.secret, s.creator, nil
+}
+
+func TestGroupPollVoteRoundTrip(t *testing.T) {
+	creator := types.NewJID("12345", types.HiddenUserServer)
+	voter := types.NewJID("12346", types.HiddenUserServer)
+	group := types.NewJID("120363012345678901", types.GroupServer)
+	secrets := &pollSecretStore{creator: creator, secret: bytes.Repeat([]byte{42}, 32)}
+	receiver := WhatsApp{client: whatsmeow.NewClient(&store.Device{LID: creator, ID: &creator, MsgSecrets: secrets}, nil)}
+	sender := WhatsApp{client: whatsmeow.NewClient(&store.Device{LID: voter, ID: &voter, MsgSecrets: secrets}, nil)}
+	for _, options := range [][]string{{"A"}, {}} {
+		vote, err := sender.buildPollVote(t.Context(), group, domain.PollVoteRequest{PollID: "POLL1", Creator: creator.String(), Options: options})
+		if err != nil {
+			t.Fatal(err)
+		}
+		event := &events.Message{Message: vote, Info: types.MessageInfo{ID: "VOTE1", Timestamp: time.Now(), MessageSource: types.MessageSource{
+			Chat: group, Sender: voter, IsGroup: true,
+		}}}
+		got, ok := receiver.receivedFormatted(t.Context(), "default", creator, event)
+		if !ok || got.PollVote == nil || got.PollVote.PollID != "POLL1" || got.From != voter.String() || got.PollVote.OptionHashes == nil ||
+			len(got.PollVote.OptionHashes) != len(options) {
+			t.Fatalf("received poll vote = %+v, ok = %t", got, ok)
+		}
+		if len(options) > 0 && got.PollVote.OptionHashes[0] != hex.EncodeToString(whatsmeow.HashPollOptions(options)[0]) {
+			t.Fatalf("unexpected selection hash: %v", got.PollVote.OptionHashes)
+		}
+	}
+}
+
+func TestStaticSticker(t *testing.T) {
+	// Solid-color 512×512 lossless WebP.
+	data, err := base64.StdEncoding.DecodeString("UklGRi4AAABXRUJQVlA4TCIAAAAv/8F/AAdQumr0q/8BgUCyv/cMRfQ/4z//+c9//vOf//wf")
+	if err != nil || !ValidStaticSticker(data) || ValidStaticSticker(data[:len(data)-1]) {
+		t.Fatalf("WebP validation, decode error = %v", err)
+	}
+	message := mediaMessage(domain.MediaMessageRequest{Kind: domain.MediaSticker}, whatsmeow.UploadResponse{FileLength: uint64(len(data))})
+	part, ok := mediaPart(message)
+	if !ok || part.info.Kind != domain.MediaSticker || part.declared != uint64(len(data)) || uploadType(part.info.Kind) != whatsmeow.MediaImage {
+		t.Fatalf("sticker attachment = %+v, ok = %t", part, ok)
+	}
+}

@@ -28,7 +28,11 @@ type ReceivedMessage struct {
 	Media *ReceivedMedia `json:"media,omitempty"`
 	// MediaError says why an attachment was not stored ("too_large", "download_failed",
 	// "no_store"). The message is still delivered so the consumer can answer.
-	MediaError string `json:"media_error,omitempty"`
+	MediaError string        `json:"media_error,omitempty"`
+	Location   *Location     `json:"location,omitempty"`
+	Contacts   []ContactCard `json:"contacts,omitempty"`
+	Poll       *Poll         `json:"poll,omitempty"`
+	PollVote   *PollVote     `json:"poll_vote,omitempty"`
 }
 
 // MediaKind is the attachment family. Each one maps to one WhatsApp message type.
@@ -39,11 +43,12 @@ const (
 	MediaAudio    MediaKind = "audio"
 	MediaVideo    MediaKind = "video"
 	MediaDocument MediaKind = "document"
+	MediaSticker  MediaKind = "sticker"
 )
 
 func (k MediaKind) Valid() bool {
 	switch k {
-	case MediaImage, MediaAudio, MediaVideo, MediaDocument:
+	case MediaImage, MediaAudio, MediaVideo, MediaDocument, MediaSticker:
 		return true
 	}
 	return false
