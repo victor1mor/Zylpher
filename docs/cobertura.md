@@ -140,6 +140,25 @@ O único webhook registrado foi o da mensagem recebida ao vivo usada como
 controle. O teste usou eventos sintéticos em todo o fluxo do adaptador.
 [Teste em SQLite temporário](../internal/engine/whatsapp_history_sync_test.go).
 
+### Prova com lotes reais
+
+Depois que o operador liberou uma vaga na segunda conta de teste, a
+instância isolada foi pareada e chegou a `WORKING`. O binário de prova
+partiu do commit `39f3ad4` e acrescentou apenas contadores de diagnóstico.
+A retenção de `168h` foi aplicada ao banco novo da prova.
+
+| Tipo de lote | Lotes processados | Entradas recebidas | Textos elegíveis | Textos gravados |
+| --- | ---: | ---: | ---: | ---: |
+| `INITIAL_BOOTSTRAP` | 1 | 807 | 169 | 169 |
+| `RECENT` | 12 | 56.539 | 6.854 | 6.686 |
+| Total observado | 13 | 57.346 | 7.023 | 6.855 |
+
+A deduplicação evitou 168 inserções. O SQLite mostrou 6.854 textos
+anteriores ao início do pareamento, em 68 conversas. A API respondeu
+`200` à consulta por período e devolveu um registro histórico com o
+mesmo ID, remetente e horário do SQLite. O registro da prova contém
+somente dados agregados. A sessão isolada permaneceu conectada.
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência
