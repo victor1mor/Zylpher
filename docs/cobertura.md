@@ -123,6 +123,23 @@ outro dispositivo foram preservados. O terceiro banco conservou o
 histórico até ser aberto com retenção ativada.
 [Teste em SQLite temporário](../internal/engine/whatsapp_history_test.go).
 
+## Sincronização inicial de textos recebidos
+
+Em 9 de dezembro de 2026, `TestInitialTextHistorySync` injetou lotes
+sintéticos `INITIAL_BOOTSTRAP` e `RECENT` no adaptador WhatsApp com SQLite
+temporário. Após reabrir o banco, a consulta confirmou um texto privado,
+um de grupo com remetente e horário conferidos, e 101 textos de uma
+terceira conversa, gravados em mais de uma transação.
+
+A repetição dos lotes preservou uma linha por mensagem e manteve o texto
+que já havia sido gravado ao vivo. A prova confirmou a exclusão de textos
+vencidos, mensagens próprias, mídias, edições, um texto em envelope
+temporário e lotes fora do recorte. A importação exigiu as duas opções de
+histórico ativadas.
+O único webhook registrado foi o da mensagem recebida ao vivo usada como
+controle. O teste usou eventos sintéticos em todo o fluxo do adaptador.
+[Teste em SQLite temporário](../internal/engine/whatsapp_history_sync_test.go).
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência

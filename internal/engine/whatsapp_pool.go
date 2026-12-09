@@ -26,6 +26,7 @@ type WhatsAppPool struct {
 
 	recordTextHistory bool
 	historyTTL        time.Duration
+	syncTextHistory   bool
 }
 
 // SetMediaStore enables attachments on every session, current and future.
@@ -48,12 +49,13 @@ func (p *WhatsAppPool) SetStatusHandler(handler StatusHandler) {
 }
 
 func NewWhatsAppPool(dataDir string) *WhatsAppPool {
-	return NewWhatsAppPoolWithTextHistory(dataDir, false, 0)
+	return NewWhatsAppPoolWithTextHistory(dataDir, false, 0, false)
 }
 
-func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool, ttl time.Duration) *WhatsAppPool {
+func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool, ttl time.Duration, syncInitial bool) *WhatsAppPool {
 	return &WhatsAppPool{
 		dataDir: dataDir, clients: make(map[string]*WhatsApp), recordTextHistory: enabled, historyTTL: ttl,
+		syncTextHistory: syncInitial,
 	}
 }
 
@@ -341,7 +343,7 @@ func (p *WhatsAppPool) client(ctx context.Context, name string) (*WhatsApp, erro
 	if client := p.clients[name]; client != nil {
 		return client, nil
 	}
-	client, err := newWhatsApp(ctx, p.database(name), p.recordTextHistory, p.historyTTL)
+	client, err := newWhatsApp(ctx, p.database(name), p.recordTextHistory, p.historyTTL, p.syncTextHistory)
 	if err != nil {
 		return nil, err
 	}

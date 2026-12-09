@@ -12,6 +12,12 @@ import (
 
 const textHistoryPageSize = 50
 
+const insertReceivedText = `
+	INSERT INTO zylpher_received_texts (device_jid, chat_jid, sender_jid, message_id, timestamp_ms, body)
+	VALUES (?, ?, ?, ?, ?, ?)
+	ON CONFLICT (device_jid, chat_jid, sender_jid, message_id) DO NOTHING
+`
+
 func createTextHistoryTable(ctx context.Context, db *sql.DB, retentionEnabled bool) error {
 	_, err := db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS zylpher_received_texts (
@@ -120,13 +126,13 @@ func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat s
 func (w *WhatsApp) recordReceivedText(device types.JID, info types.MessageInfo, text string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, err := w.chatDB.ExecContext(ctx, `
-		INSERT INTO zylpher_received_texts (device_jid, chat_jid, sender_jid, message_id, timestamp_ms, body)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (device_jid, chat_jid, sender_jid, message_id) DO NOTHING
-	`, device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), string(info.ID), info.Timestamp.UnixMilli(), text)
+	_, err := w.chatDB.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, info, text)...)
 	if err != nil {
 		// ponytail: best-effort capture after webhook dispatch; durable retries need a separate queue.
 		slog.Warn("failed to record received WhatsApp text")
 	}
+}
+
+func receivedTextArgs(device types.JID, info types.MessageInfo, text string) []any {
+	return []any{device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), string(info.ID), info.Timestamp.UnixMilli(), text}
 }

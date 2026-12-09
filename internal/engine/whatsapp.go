@@ -51,6 +51,8 @@ type WhatsApp struct {
 	cancelStatus context.CancelFunc
 
 	recordTextHistory bool
+	historyTTL        time.Duration
+	syncTextHistory   bool
 }
 
 const connectionTimeout = 30 * time.Second
@@ -58,10 +60,10 @@ const connectionTimeout = 30 * time.Second
 var configureWhatsApp sync.Once
 
 func NewWhatsApp(ctx context.Context, database string) (*WhatsApp, error) {
-	return newWhatsApp(ctx, database, false, 0)
+	return newWhatsApp(ctx, database, false, 0, false)
 }
 
-func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, historyTTL time.Duration) (*WhatsApp, error) {
+func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, historyTTL time.Duration, syncInitial bool) (*WhatsApp, error) {
 	configureWhatsApp.Do(func() { waStore.SetOSInfo("Zylpher", [3]uint32{0, 1, 0}) })
 	if strings.TrimSpace(database) == "" {
 		return nil, domain.ErrInvalidInput
@@ -106,6 +108,7 @@ func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, h
 	whatsapp := &WhatsApp{
 		client: whatsmeow.NewClient(device, nil), container: container, chatDB: db,
 		statusCtx: statusCtx, cancelStatus: cancelStatus, recordTextHistory: recordTextHistory,
+		historyTTL: historyTTL, syncTextHistory: recordTextHistory && syncInitial,
 	}
 	if historyRetentionEnabled {
 		if _, err := whatsapp.sweepTextHistory(ctx, time.Now().Add(-historyTTL)); err != nil {
@@ -812,14 +815,18 @@ func textMessage(text string) *waE2E.Message {
 }
 
 func receivedMessage(session string, recipient types.JID, message *events.Message) (domain.ReceivedMessage, bool) {
-	text := message.Message.GetConversation()
-	if text == "" {
-		text = message.Message.GetExtendedTextMessage().GetText()
-	}
+	text := receivedTextBody(message.Message)
 	if text == "" {
 		return domain.ReceivedMessage{}, false
 	}
 	return newReceivedMessage(session, recipient, message.Info, text), true
+}
+
+func receivedTextBody(message *waE2E.Message) string {
+	if text := message.GetConversation(); text != "" {
+		return text
+	}
+	return message.GetExtendedTextMessage().GetText()
 }
 
 func newReceivedMessage(session string, recipient types.JID, info types.MessageInfo, text string) domain.ReceivedMessage {
@@ -841,6 +848,8 @@ func (w *WhatsApp) handleEvent(event any) {
 	switch value := event.(type) {
 	case *events.Message:
 		w.handleMessage(value)
+	case *events.HistorySync:
+		w.handleHistorySync(value)
 	case *events.Connected:
 		w.emitStatus(domain.SessionWorking)
 	case *events.Disconnected:

@@ -13,6 +13,7 @@ func TestLoadDefaults(t *testing.T) {
 	t.Setenv("ZYLPHER_WEBHOOK_URL", "")
 	t.Setenv("ZYLPHER_WEBHOOK_SECRET", "")
 	t.Setenv("ZYLPHER_HISTORY_ENABLED", "")
+	t.Setenv("ZYLPHER_HISTORY_SYNC_ENABLED", "")
 	t.Setenv("ZYLPHER_HISTORY_TTL", "")
 	t.Setenv("ZYLPHER_MEDIA_MAX_BYTES", "")
 	t.Setenv("ZYLPHER_MEDIA_TTL", "")
@@ -37,8 +38,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.WebhookSecret != "" {
 		t.Fatalf("WebhookSecret = %q, want empty", cfg.WebhookSecret)
 	}
-	if cfg.RecordReceivedText || cfg.HistoryTTL != 0 {
-		t.Fatal("text history and retention should be disabled by default")
+	if cfg.RecordReceivedText || cfg.SyncReceivedText || cfg.HistoryTTL != 0 {
+		t.Fatal("text history, initial sync and retention should be disabled by default")
 	}
 	if cfg.MediaMaxBytes != DefaultMediaMaxBytes || cfg.MediaTTL != DefaultMediaTTL {
 		t.Fatalf("media = %d, %v", cfg.MediaMaxBytes, cfg.MediaTTL)
@@ -93,6 +94,7 @@ func TestLoadEnv(t *testing.T) {
 	t.Setenv("ZYLPHER_WEBHOOK_URL", "http://127.0.0.1/webhook")
 	t.Setenv("ZYLPHER_WEBHOOK_SECRET", "webhook-secret")
 	t.Setenv("ZYLPHER_HISTORY_ENABLED", "true")
+	t.Setenv("ZYLPHER_HISTORY_SYNC_ENABLED", "true")
 
 	cfg := Load()
 
@@ -116,5 +118,8 @@ func TestLoadEnv(t *testing.T) {
 	}
 	if !cfg.RecordReceivedText {
 		t.Fatal("text history should be enabled by ZYLPHER_HISTORY_ENABLED=true")
+	}
+	if !cfg.SyncReceivedText {
+		t.Fatal("initial sync should be enabled by ZYLPHER_HISTORY_SYNC_ENABLED=true")
 	}
 }

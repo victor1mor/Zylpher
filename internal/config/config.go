@@ -27,6 +27,7 @@ type Config struct {
 	MediaTTL time.Duration
 
 	RecordReceivedText bool
+	SyncReceivedText   bool
 	// HistoryTTL is zero when disabled and negative when the configured value is invalid.
 	HistoryTTL time.Duration
 }
@@ -43,6 +44,7 @@ func Load() Config {
 		MediaTTL:      mediaTTL(os.Getenv("ZYLPHER_MEDIA_TTL")),
 
 		RecordReceivedText: os.Getenv("ZYLPHER_HISTORY_ENABLED") == "true",
+		SyncReceivedText:   os.Getenv("ZYLPHER_HISTORY_SYNC_ENABLED") == "true",
 		HistoryTTL:         historyTTL(os.Getenv("ZYLPHER_HISTORY_TTL")),
 	}
 }

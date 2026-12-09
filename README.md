@@ -243,6 +243,7 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 | `ZYLPHER_WEBHOOK_URL` | vazio | URL opcional para os webhooks. |
 | `ZYLPHER_WEBHOOK_SECRET` | condicional | Obrigatoria quando o webhook estiver ativo. |
 | `ZYLPHER_HISTORY_ENABLED` | `false` | Use `true` para gravar novos textos recebidos pelo adaptador WhatsApp no SQLite da sessão. |
+| `ZYLPHER_HISTORY_SYNC_ENABLED` | `false` | Use `true` com o histórico ativado para importar textos recebidos nos lotes iniciais do WhatsApp. |
 | `ZYLPHER_HISTORY_TTL` | `0` | Prazo para os textos recebidos com o histórico ativado, como `720h`. `0` desliga a limpeza. Prazo mínimo de `1h`. |
 | `ZYLPHER_MEDIA_MAX_BYTES` | `16777216` | Maior anexo aceito, nos dois sentidos (1 a 104857600). |
 | `ZYLPHER_MEDIA_TTL` | `24h` | Idade a partir da qual a limpeza remove anexos recebidos (minimo `1m`). |
@@ -367,8 +368,17 @@ o Zylpher remove do SQLite apenas textos com horário anterior a
 ao abrir o banco e a cada hora nos bancos que o Zylpher já abriu. Para
 uma sessão cujo banco esteja fechado, a limpeza espera a próxima abertura.
 Se uma limpeza falhar, o Zylpher registra um aviso e tenta novamente na
-rodada seguinte. Importação de mensagens antigas fica para um próximo ciclo.
+rodada seguinte.
 [Validação da retenção do histórico](docs/cobertura.md#retenção-configurável-do-histórico).
+
+Com `ZYLPHER_HISTORY_ENABLED=true` e `ZYLPHER_HISTORY_SYNC_ENABLED=true`,
+o adaptador importa para o SQLite os textos recebidos em conversas
+individuais e grupos dos lotes `INITIAL_BOOTSTRAP` e `RECENT` que o WhatsApp
+entregar. O alcance depende desses lotes. Os registros são consultados pelo
+JID na rota de histórico e respeitam a deduplicação e o prazo de retenção
+da sessão. A importação grava só no histórico e ocorre sem emitir webhooks
+de mensagem recebida.
+[Validação da sincronização inicial](docs/cobertura.md#sincronização-inicial-de-textos-recebidos).
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
 Envie o JID individual em `chat` e o booleano obrigatório `archived`

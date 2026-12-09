@@ -56,7 +56,7 @@ func TestReceivedTextHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enabledPool := NewWhatsAppPoolWithTextHistory(dir, true, 0)
+	enabledPool := NewWhatsAppPoolWithTextHistory(dir, true, 0, false)
 	enabled := open(enabledPool, "history")
 	other := open(enabledPool, "other")
 	saveTestDevice(t, other, owner)
@@ -154,7 +154,7 @@ func TestListTextHistoryPages(t *testing.T) {
 			ID:            id, Timestamp: when,
 		}, body)
 	}
-	pool := NewWhatsAppPoolWithTextHistory(dir, true, 0)
+	pool := NewWhatsAppPoolWithTextHistory(dir, true, 0, false)
 	whatsapp := open(pool, "history")
 	other := open(pool, "other")
 	saveTestDevice(t, whatsapp, owner)
@@ -178,7 +178,7 @@ func TestListTextHistoryPages(t *testing.T) {
 	if err := whatsapp.Close(); err != nil {
 		t.Fatal(err)
 	}
-	whatsapp = open(NewWhatsAppPoolWithTextHistory(dir, true, 0), "history")
+	whatsapp = open(NewWhatsAppPoolWithTextHistory(dir, true, 0, false), "history")
 	var index string
 	err := whatsapp.chatDB.QueryRowContext(ctx, "SELECT name FROM sqlite_schema WHERE name = 'zylpher_received_texts_by_chat' AND type = 'index'").Scan(&index)
 	if err != nil {
@@ -302,7 +302,7 @@ func TestTextHistoryRetention(t *testing.T) {
 		}
 	}
 
-	seed := NewWhatsAppPoolWithTextHistory(dir, true, 0)
+	seed := NewWhatsAppPoolWithTextHistory(dir, true, 0, false)
 	t.Cleanup(func() { _ = seed.Close() })
 	for _, name := range []string{"first", "second", "closed"} {
 		whatsapp := open(seed, name)
@@ -331,7 +331,7 @@ func TestTextHistoryRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	withoutHistory := NewWhatsAppPoolWithTextHistory(dir, false, ttl)
+	withoutHistory := NewWhatsAppPoolWithTextHistory(dir, false, ttl, false)
 	t.Cleanup(func() { _ = withoutHistory.Close() })
 	disabled := open(withoutHistory, "first")
 	if removed, err := withoutHistory.SweepTextHistory(ctx, tick); err != nil || removed != 0 {
@@ -342,7 +342,7 @@ func TestTextHistoryRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enabled := NewWhatsAppPoolWithTextHistory(dir, true, ttl)
+	enabled := NewWhatsAppPoolWithTextHistory(dir, true, ttl, false)
 	t.Cleanup(func() { _ = enabled.Close() })
 	first, second := open(enabled, "first"), open(enabled, "second")
 	for _, whatsapp := range []*WhatsApp{first, second} {
@@ -381,7 +381,7 @@ func TestTextHistoryRetention(t *testing.T) {
 		t.Fatalf("retention changed history for another device: history = %+v, err = %v", otherHistory, err)
 	}
 
-	inspection := NewWhatsAppPoolWithTextHistory(dir, true, 0)
+	inspection := NewWhatsAppPoolWithTextHistory(dir, true, 0, false)
 	t.Cleanup(func() { _ = inspection.Close() })
 	check(open(inspection, "closed"), "after-cutoff", "at-cutoff", "expires-by-tick", "expired-at-open")
 	if err := inspection.Close(); err != nil {
