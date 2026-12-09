@@ -285,6 +285,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
+| `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
 | `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
@@ -328,9 +329,23 @@ com webhooks desativados. Cada registro guarda o ID da mensagem, o JID da
 conversa, o remetente, o horário da mensagem e o texto. A gravação deduplica
 repetições e fica desligada por padrão. Desligar a opção interrompe a gravação.
 Os registros existentes persistem até desvincular ou excluir a sessão.
-Consulta por API, retenção automática e importação de mensagens antigas
-ficam para os próximos ciclos.
 [Validação do histórico](docs/cobertura.md#gravação-opcional-de-textos-recebidos).
+
+`GET /sessions/{name}/chats/{jid}/messages` requer Bearer, uma sessão
+`WORKING` e `ZYLPHER_HISTORY_ENABLED=true`. Use o JID individual ou de grupo
+retornado por `GET /sessions/{name}/chats`. A resposta `200` tem até 50 itens
+com `id`, `from`, `timestamp` (UTC) e `text`, dos mais recentes aos mais
+antigos. Uma conversa sem textos retorna `{"items":[]}`. Quando houver
+outra página, envie `next_cursor` como `?cursor=...` na mesma sessão e
+conversa. Mensagens mais novas que a posição do cursor aparecem ao consultar
+novamente a primeira página. O Zylpher responde com `Cache-Control: no-store`.
+
+JID ou cursor inválido retorna `400`. Sessão inexistente retorna `404`.
+Sessão fora de `WORKING` ou histórico desativado retorna `409` com
+`session_not_working` ou `history_disabled`. No cliente Go, use
+`ListTextHistory`. Filtros por período, retenção automática e importação de
+mensagens antigas ficam para os próximos ciclos.
+[Validação da consulta paginada](docs/cobertura.md#consulta-paginada-de-textos-recebidos).
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
 Envie o JID individual em `chat` e o booleano obrigatório `archived`

@@ -381,6 +381,10 @@ func (failingEngine) ListChats(context.Context, domain.Session) ([]domain.Chat, 
 	return nil, nil
 }
 
+func (failingEngine) ListTextHistory(context.Context, domain.Session, string, *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+	return nil, nil, domain.ErrHistoryDisabled
+}
+
 func (failingEngine) CheckNumber(context.Context, domain.Session, string) (bool, error) {
 	return false, nil
 }

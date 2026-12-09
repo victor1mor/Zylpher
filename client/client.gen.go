@@ -36,6 +36,22 @@ type SetChatArchivedRequest struct {
 	Chat     string `json:"chat"`
 }
 
+type ListTextHistoryParams struct {
+	Cursor string
+}
+
+type ReceivedText struct {
+	From      string    `json:"from"`
+	ID        string    `json:"id"`
+	Text      string    `json:"text"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+type TextHistoryPage struct {
+	Items      []ReceivedText `json:"items"`
+	NextCursor *string        `json:"next_cursor,omitempty"`
+}
+
 type Contact struct {
 	Jid  string  `json:"jid"`
 	Name *string `json:"name,omitempty"`
@@ -180,6 +196,15 @@ func (c *Client) ListChats(ctx context.Context, name string) ([]Chat, error) {
 // SetChatArchived Arquivar ou desarquivar uma conversa individual.
 func (c *Client) SetChatArchived(ctx context.Context, name string, body SetChatArchivedRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/archive", url.PathEscape(name)), 204, body))
+}
+
+// ListTextHistory Consultar textos recebidos em uma conversa.
+func (c *Client) ListTextHistory(ctx context.Context, name string, jid string, params ListTextHistoryParams) (TextHistoryPage, error) {
+	query := url.Values{}
+	if params.Cursor != "" {
+		query.Set("cursor", params.Cursor)
+	}
+	return readJSON[TextHistoryPage](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats/%s/messages", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{query: query}))
 }
 
 // ListContacts Listar os contatos conhecidos pela sessão.

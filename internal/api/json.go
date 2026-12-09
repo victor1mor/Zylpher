@@ -58,6 +58,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, domain.ErrSessionNotWorking):
 		writeError(w, http.StatusConflict, "session_not_working", "session must be WORKING")
+	case errors.Is(err, domain.ErrHistoryDisabled):
+		writeError(w, http.StatusConflict, "history_disabled", err.Error())
 	case errors.Is(err, domain.ErrSendTimedOut):
 		writeError(w, http.StatusGatewayTimeout, "send_timeout", "message send timed out")
 	case errors.Is(err, domain.ErrTooLarge):

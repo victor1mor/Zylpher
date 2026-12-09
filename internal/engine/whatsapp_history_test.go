@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/victor1mor/Zylpher/internal/domain"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
@@ -125,4 +127,108 @@ func TestReceivedTextHistory(t *testing.T) {
 	}
 	checkRows(reopened, nil)
 	checkRows(other, otherRows)
+}
+
+func TestListTextHistoryPages(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	owner := types.NewJID("1001", types.DefaultUserServer)
+	group := types.NewJID("2002", types.GroupServer)
+	private := types.NewJID("2003", types.HiddenUserServer)
+	firstSender := types.NewJID("3001", types.HiddenUserServer)
+	secondSender := types.NewJID("3002", types.HiddenUserServer)
+	at := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	open := func(pool *WhatsAppPool, name string) *WhatsApp {
+		t.Helper()
+		whatsapp, err := pool.client(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = whatsapp.Close() })
+		return whatsapp
+	}
+	record := func(whatsapp *WhatsApp, chat, sender types.JID, when time.Time, id, body string) {
+		t.Helper()
+		whatsapp.recordReceivedText(owner, types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chat, Sender: sender},
+			ID:            id, Timestamp: when,
+		}, body)
+	}
+	pool := NewWhatsAppPoolWithTextHistory(dir, true)
+	whatsapp := open(pool, "history")
+	other := open(pool, "other")
+	saveTestDevice(t, whatsapp, owner)
+	saveTestDevice(t, other, owner)
+	for i := range 48 {
+		id := fmt.Sprintf("message-%02d", i)
+		record(whatsapp, group, firstSender, at.Add(time.Millisecond), id, id)
+	}
+	record(whatsapp, group, secondSender, at, "same-id", "page boundary")
+	record(whatsapp, group, secondSender, at, "top-id", "sort before the boundary")
+	record(whatsapp, group, secondSender, at, "lower-id", "same sender and time")
+	record(whatsapp, group, firstSender, at, "same-id", "same time and ID, another sender")
+	record(whatsapp, group, firstSender, at.Add(-time.Millisecond), "oldest", "older text")
+	record(whatsapp, private, firstSender, at, "direct", "private conversation")
+	record(other, group, firstSender, at, "other", "other session")
+
+	// Reopen a temporary database with the previous schema, which had only the table.
+	if _, err := whatsapp.chatDB.ExecContext(ctx, "DROP INDEX IF EXISTS zylpher_received_texts_by_chat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := whatsapp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	whatsapp = open(NewWhatsAppPoolWithTextHistory(dir, true), "history")
+	var index string
+	err := whatsapp.chatDB.QueryRowContext(ctx, "SELECT name FROM sqlite_schema WHERE name = 'zylpher_received_texts_by_chat' AND type = 'index'").Scan(&index)
+	if err != nil {
+		t.Fatalf("history index migration: %v", err)
+	}
+
+	page, cursor, err := whatsapp.listTextHistory(ctx, owner, group.String(), nil)
+	boundary := domain.TextHistoryPosition{Timestamp: at, From: secondSender.String(), ID: "same-id"}
+	if err != nil || len(page) != 50 || cursor == nil || *cursor != boundary {
+		t.Fatalf("first page length = %d, cursor = %+v, err = %v", len(page), cursor, err)
+	}
+	for i, item := range page[:48] {
+		want := fmt.Sprintf("message-%02d", 47-i)
+		if item.ID != want || item.Text != want || !item.Timestamp.Equal(at.Add(time.Millisecond)) {
+			t.Fatalf("item %d = %+v, want %q", i, item, want)
+		}
+	}
+	if page[48].ID != "top-id" || page[49].ID != "same-id" {
+		t.Fatalf("last items on first page = %+v", page[48:])
+	}
+	record(whatsapp, group, firstSender, at.Add(time.Second), "new", "new after first page")
+	page, cursor, err = whatsapp.listTextHistory(ctx, owner, group.String(), cursor)
+	if err != nil || cursor != nil || len(page) != 3 ||
+		page[0].ID != "lower-id" || page[1].ID != "same-id" || page[1].From != firstSender.String() ||
+		page[2].ID != "oldest" {
+		t.Fatalf("second page = %+v, cursor = %+v, err = %v", page, cursor, err)
+	}
+	fresh, _, err := whatsapp.listTextHistory(ctx, owner, group.String(), nil)
+	if err != nil || len(fresh) != 50 || fresh[0].ID != "new" {
+		t.Fatalf("new first page = %+v, err = %v", fresh, err)
+	}
+	for _, check := range []struct {
+		whatsapp *WhatsApp
+		chat     types.JID
+		want     string
+	}{
+		{whatsapp, private, "private conversation"},
+		{other, group, "other session"},
+		{whatsapp, types.NewJID("4001", types.GroupServer), ""},
+	} {
+		items, next, err := check.whatsapp.listTextHistory(ctx, owner, check.chat.String(), nil)
+		if err != nil || items == nil || next != nil {
+			t.Fatalf("isolated history = %+v, cursor = %+v, err = %v", items, next, err)
+		}
+		if check.want == "" {
+			if len(items) != 0 {
+				t.Fatalf("expected empty history, got %+v", items)
+			}
+		} else if len(items) != 1 || items[0].Text != check.want {
+			t.Fatalf("history = %+v, want %q", items, check.want)
+		}
+	}
 }

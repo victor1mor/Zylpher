@@ -71,6 +71,24 @@ bancos temporários, sem atuar nas sessões conectadas.
 No Windows, passaram `go test -count=1 ./...`, `go test -race ./...` e
 a compilação de `./cmd/zylpher`.
 
+## Consulta paginada de textos recebidos
+
+Em 9 de dezembro de 2026, o teste de SQLite temporário abriu um banco com
+o esquema anterior e confirmou a criação do índice de leitura. Com 53
+textos de grupo, a consulta devolveu 50 na primeira página e três na
+segunda, com desempate por remetente e ID. Um texto mais novo gravado
+entre as leituras ficou na primeira página da próxima consulta.
+A conversa individual e a segunda sessão devolveram apenas seus próprios
+textos. Uma conversa vazia devolveu uma lista vazia.
+[Teste no SQLite](../internal/engine/whatsapp_history_test.go).
+
+O teste HTTP usou o cliente Go gerado e um adaptador simulado. Confirmou
+que a última página omite `next_cursor`, que a resposta usa
+`Cache-Control: no-store` e que o mesmo cursor é rejeitado em outra sessão
+ou conversa. Também cobriu autenticação, JID inválido, sessão ausente,
+sessão fora de `WORKING` e histórico desativado.
+[Teste da rota](../internal/api/history_test.go).
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência

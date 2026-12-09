@@ -257,6 +257,10 @@ func (f *Fake) ListChats(ctx context.Context, _ domain.Session) ([]domain.Chat, 
 	return []domain.Chat{}, ctx.Err()
 }
 
+func (f *Fake) ListTextHistory(context.Context, domain.Session, string, *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+	return nil, nil, domain.ErrHistoryDisabled
+}
+
 func (f *Fake) CheckNumber(ctx context.Context, _ domain.Session, _ string) (bool, error) {
 	return false, ctx.Err()
 }

@@ -6,8 +6,11 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/victor1mor/Zylpher/internal/domain"
 	"go.mau.fi/whatsmeow/types"
 )
+
+const textHistoryPageSize = 50
 
 func createTextHistoryTable(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, `
@@ -19,9 +22,62 @@ func createTextHistoryTable(ctx context.Context, db *sql.DB) error {
 			timestamp_ms INTEGER NOT NULL,
 			body TEXT NOT NULL,
 			PRIMARY KEY (device_jid, chat_jid, sender_jid, message_id)
-		)
+		);
+		CREATE INDEX IF NOT EXISTS zylpher_received_texts_by_chat
+		ON zylpher_received_texts (device_jid, chat_jid, timestamp_ms DESC, sender_jid DESC, message_id DESC);
 	`)
 	return err
+}
+
+func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	device := w.client.Store.ID
+	if w.loggingOut || device == nil || !w.client.IsConnected() || !w.client.IsLoggedIn() {
+		return nil, nil, domain.ErrSessionNotWorking
+	}
+	if !w.recordTextHistory {
+		return nil, nil, domain.ErrHistoryDisabled
+	}
+	return w.listTextHistory(ctx, *device, chat, after)
+}
+
+func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat string, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
+	query := `
+		SELECT timestamp_ms, sender_jid, message_id, body
+		FROM zylpher_received_texts
+		WHERE device_jid = ? AND chat_jid = ?
+	`
+	args := []any{device.String(), chat}
+	if after != nil {
+		query += " AND (timestamp_ms, sender_jid, message_id) < (?, ?, ?)"
+		args = append(args, after.Timestamp.UnixMilli(), after.From, after.ID)
+	}
+	query += " ORDER BY timestamp_ms DESC, sender_jid DESC, message_id DESC LIMIT ?"
+	rows, err := w.chatDB.QueryContext(ctx, query, append(args, textHistoryPageSize+1)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	items := make([]domain.ReceivedText, 0, textHistoryPageSize)
+	for rows.Next() {
+		if len(items) == textHistoryPageSize {
+			next := items[len(items)-1].TextHistoryPosition
+			return items, &next, nil
+		}
+		var item domain.ReceivedText
+		var timestampMS int64
+		if err := rows.Scan(&timestampMS, &item.From, &item.ID, &item.Text); err != nil {
+			return nil, nil, err
+		}
+		item.Timestamp = time.UnixMilli(timestampMS).UTC()
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return items, nil, nil
 }
 
 func (w *WhatsApp) recordReceivedText(device types.JID, info types.MessageInfo, text string) {

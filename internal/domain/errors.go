@@ -7,6 +7,7 @@ var (
 	ErrNotFound                 = errors.New("not found")
 	ErrConflict                 = errors.New("conflict")
 	ErrSessionNotWorking        = errors.New("session not working")
+	ErrHistoryDisabled          = errors.New("text history is disabled")
 	ErrSendTimedOut             = errors.New("message send timed out")
 	ErrRemoteFailure            = errors.New("remote message delivery failed")
 	ErrLogoutFailed             = errors.New("WhatsApp logout failed")

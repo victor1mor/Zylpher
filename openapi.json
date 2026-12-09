@@ -186,6 +186,32 @@
         }
       }
     },
+    "/sessions/{name}/chats/{jid}/messages": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string" }, "description": "JID individual ou de grupo, como retornado pela listagem de conversas." }
+      ],
+      "get": {
+        "operationId": "listTextHistory",
+        "summary": "Consultar textos recebidos em uma conversa",
+        "description": "Lê o SQLite da sessão WORKING com o histórico ativado. Retorna até 50 textos, dos mais recentes aos mais antigos. Use next_cursor para continuar na mesma sessão e conversa. Mensagens novas que precedem o cursor aparecem ao reiniciar a consulta.",
+        "parameters": [
+          { "name": "cursor", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }, "description": "Cursor recebido na página anterior. Omita na primeira página." }
+        ],
+        "responses": {
+          "200": { "description": "Página de textos recebidos.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/TextHistoryPage" } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "Sessão fora de WORKING (session_not_working) ou histórico desativado (history_disabled).", "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+          } },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
     "/sessions/{name}/chats/archive": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
@@ -693,6 +719,24 @@
         "properties": {
           "jid": { "type": "string", "examples": ["12345@lid"] },
           "last_message_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ReceivedText": {
+        "type": "object",
+        "required": ["id", "from", "timestamp", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string", "description": "JID do remetente." },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "text": { "type": "string" }
+        }
+      },
+      "TextHistoryPage": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": { "type": "array", "maxItems": 50, "items": { "$ref": "#/components/schemas/ReceivedText" } },
+          "next_cursor": { "type": "string", "description": "Presente quando há mais textos na conversa." }
         }
       },
       "Contact": {
