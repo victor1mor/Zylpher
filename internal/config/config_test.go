@@ -13,6 +13,7 @@ func TestLoadDefaults(t *testing.T) {
 	t.Setenv("ZYLPHER_WEBHOOK_URL", "")
 	t.Setenv("ZYLPHER_WEBHOOK_SECRET", "")
 	t.Setenv("ZYLPHER_HISTORY_ENABLED", "")
+	t.Setenv("ZYLPHER_HISTORY_TTL", "")
 	t.Setenv("ZYLPHER_MEDIA_MAX_BYTES", "")
 	t.Setenv("ZYLPHER_MEDIA_TTL", "")
 
@@ -36,11 +37,31 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.WebhookSecret != "" {
 		t.Fatalf("WebhookSecret = %q, want empty", cfg.WebhookSecret)
 	}
-	if cfg.RecordReceivedText {
-		t.Fatal("text history should be disabled by default")
+	if cfg.RecordReceivedText || cfg.HistoryTTL != 0 {
+		t.Fatal("text history and retention should be disabled by default")
 	}
 	if cfg.MediaMaxBytes != DefaultMediaMaxBytes || cfg.MediaTTL != DefaultMediaTTL {
 		t.Fatalf("media = %d, %v", cfg.MediaMaxBytes, cfg.MediaTTL)
+	}
+}
+
+func TestLoadHistoryTTL(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"0", 0},
+		{"0s", 0},
+		{"1h", time.Hour},
+		{"720h", 720 * time.Hour},
+		{"59m", -1},
+		{"-1h", -1},
+		{"invalid", -1},
+	} {
+		t.Setenv("ZYLPHER_HISTORY_TTL", tc.value)
+		if ttl := Load().HistoryTTL; ttl != tc.want {
+			t.Fatalf("history TTL %q = %v, want %v", tc.value, ttl, tc.want)
+		}
 	}
 }
 

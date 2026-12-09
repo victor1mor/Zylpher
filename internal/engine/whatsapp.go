@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -57,10 +58,10 @@ const connectionTimeout = 30 * time.Second
 var configureWhatsApp sync.Once
 
 func NewWhatsApp(ctx context.Context, database string) (*WhatsApp, error) {
-	return newWhatsApp(ctx, database, false)
+	return newWhatsApp(ctx, database, false, 0)
 }
 
-func newWhatsApp(ctx context.Context, database string, recordTextHistory bool) (*WhatsApp, error) {
+func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, historyTTL time.Duration) (*WhatsApp, error) {
 	configureWhatsApp.Do(func() { waStore.SetOSInfo("Zylpher", [3]uint32{0, 1, 0}) })
 	if strings.TrimSpace(database) == "" {
 		return nil, domain.ErrInvalidInput
@@ -94,16 +95,22 @@ func newWhatsApp(ctx context.Context, database string, recordTextHistory bool) (
 		_ = container.Close()
 		return nil, fmt.Errorf("create observed chat table: %w", err)
 	}
+	historyRetentionEnabled := recordTextHistory && historyTTL > 0
 	if recordTextHistory {
-		if err := createTextHistoryTable(ctx, db); err != nil {
+		if err := createTextHistoryTable(ctx, db, historyRetentionEnabled); err != nil {
 			_ = container.Close()
-			return nil, fmt.Errorf("create text history table: %w", err)
+			return nil, fmt.Errorf("initialize text history: %w", err)
 		}
 	}
 	statusCtx, cancelStatus := context.WithCancel(context.Background())
 	whatsapp := &WhatsApp{
 		client: whatsmeow.NewClient(device, nil), container: container, chatDB: db,
 		statusCtx: statusCtx, cancelStatus: cancelStatus, recordTextHistory: recordTextHistory,
+	}
+	if historyRetentionEnabled {
+		if _, err := whatsapp.sweepTextHistory(ctx, time.Now().Add(-historyTTL)); err != nil {
+			slog.Warn("failed to sweep WhatsApp text history on open")
+		}
 	}
 	whatsapp.client.SetMediaHTTPClient(&http.Client{Transport: mediaDownloadTransport{http.DefaultTransport}})
 	whatsapp.client.AddEventHandler(whatsapp.handleEvent)

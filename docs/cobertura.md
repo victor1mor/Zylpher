@@ -107,6 +107,22 @@ repetidos, iguais ou invertidos, alteração ou omissão do período
 do cursor e inclusão de um período em cursor emitido sem filtro.
 [Teste da rota](../internal/api/history_test.go).
 
+## Retenção configurável do histórico
+
+Em 9 de dezembro de 2026, `TestTextHistoryRetention` usou três bancos
+SQLite temporários. A retenção desligada preservou todos os registros.
+Ao reabrir dois bancos com retenção de uma hora, cada banco perdeu um
+texto vencido e manteve os demais.
+
+A rotina da limpeza horária foi chamada com horários controlados. A
+primeira rodada removeu dois textos, um por banco, e manteve os textos
+exatamente no limite. A repetição com o mesmo horário removeu zero.
+Avançar um milissegundo removeu os dois textos que haviam ficado no
+limite. Os textos recentes, o catálogo de conversas e o registro de
+outro dispositivo foram preservados. O terceiro banco conservou o
+histórico até ser aberto com retenção ativada.
+[Teste em SQLite temporário](../internal/engine/whatsapp_history_test.go).
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência

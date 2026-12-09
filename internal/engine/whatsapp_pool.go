@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/media"
@@ -23,6 +25,7 @@ type WhatsAppPool struct {
 	media    *media.Store
 
 	recordTextHistory bool
+	historyTTL        time.Duration
 }
 
 // SetMediaStore enables attachments on every session, current and future.
@@ -45,11 +48,13 @@ func (p *WhatsAppPool) SetStatusHandler(handler StatusHandler) {
 }
 
 func NewWhatsAppPool(dataDir string) *WhatsAppPool {
-	return NewWhatsAppPoolWithTextHistory(dataDir, false)
+	return NewWhatsAppPoolWithTextHistory(dataDir, false, 0)
 }
 
-func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool) *WhatsAppPool {
-	return &WhatsAppPool{dataDir: dataDir, clients: make(map[string]*WhatsApp), recordTextHistory: enabled}
+func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool, ttl time.Duration) *WhatsAppPool {
+	return &WhatsAppPool{
+		dataDir: dataDir, clients: make(map[string]*WhatsApp), recordTextHistory: enabled, historyTTL: ttl,
+	}
 }
 
 func (p *WhatsAppPool) SetEventHandler(handler domain.EventHandler) {
@@ -291,6 +296,30 @@ func (p *WhatsAppPool) CreateGroup(ctx context.Context, session domain.Session, 
 	return client.CreateGroup(ctx, session, request)
 }
 
+func (p *WhatsAppPool) SweepTextHistory(ctx context.Context, now time.Time) (int64, error) {
+	if !p.recordTextHistory || p.historyTTL <= 0 {
+		return 0, nil
+	}
+	p.mu.RLock()
+	clients := maps.Clone(p.clients)
+	p.mu.RUnlock()
+
+	cutoff := now.Add(-p.historyTTL)
+	var removed int64
+	var failures []error
+	for name, client := range clients {
+		if err := ctx.Err(); err != nil {
+			return removed, errors.Join(append(failures, err)...)
+		}
+		count, err := client.sweepTextHistory(ctx, cutoff)
+		removed += count
+		if err != nil {
+			failures = append(failures, fmt.Errorf("sweep text history for %q: %w", name, err))
+		}
+	}
+	return removed, errors.Join(failures...)
+}
+
 func (p *WhatsAppPool) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -312,7 +341,7 @@ func (p *WhatsAppPool) client(ctx context.Context, name string) (*WhatsApp, erro
 	if client := p.clients[name]; client != nil {
 		return client, nil
 	}
-	client, err := newWhatsApp(ctx, p.database(name), p.recordTextHistory)
+	client, err := newWhatsApp(ctx, p.database(name), p.recordTextHistory, p.historyTTL)
 	if err != nil {
 		return nil, err
 	}

@@ -243,6 +243,7 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 | `ZYLPHER_WEBHOOK_URL` | vazio | URL opcional para os webhooks. |
 | `ZYLPHER_WEBHOOK_SECRET` | condicional | Obrigatoria quando o webhook estiver ativo. |
 | `ZYLPHER_HISTORY_ENABLED` | `false` | Use `true` para gravar novos textos recebidos pelo adaptador WhatsApp no SQLite da sessão. |
+| `ZYLPHER_HISTORY_TTL` | `0` | Prazo para os textos recebidos com o histórico ativado, como `720h`. `0` desliga a limpeza. Prazo mínimo de `1h`. |
 | `ZYLPHER_MEDIA_MAX_BYTES` | `16777216` | Maior anexo aceito, nos dois sentidos (1 a 104857600). |
 | `ZYLPHER_MEDIA_TTL` | `24h` | Idade a partir da qual a limpeza remove anexos recebidos (minimo `1m`). |
 
@@ -328,7 +329,8 @@ conversas individuais e grupos são gravadas no SQLite da sessão, inclusive
 com webhooks desativados. Cada registro guarda o ID da mensagem, o JID da
 conversa, o remetente, o horário da mensagem e o texto. A gravação deduplica
 repetições e fica desligada por padrão. Desligar a opção interrompe a gravação.
-Os registros existentes persistem até desvincular ou excluir a sessão.
+Com a retenção desligada, os registros existentes persistem até desvincular
+ou excluir a sessão.
 [Validação do histórico](docs/cobertura.md#gravação-opcional-de-textos-recebidos).
 
 `GET /sessions/{name}/chats/{jid}/messages` requer Bearer, uma sessão
@@ -357,9 +359,16 @@ Nas páginas seguintes, repita o período junto de `cursor`. Horários em
 fusos diferentes que representam os mesmos instantes são aceitos. Mudar
 ou omitir um limite usado na página anterior retorna `400`. Os cursores
 emitidos antes do filtro continuam válidos em consultas sem período.
-Retenção automática e importação de mensagens antigas ficam para os
-próximos ciclos.
 [Validação do filtro por período](docs/cobertura.md#filtro-por-período-no-histórico).
+
+Com `ZYLPHER_HISTORY_ENABLED=true` e um prazo em `ZYLPHER_HISTORY_TTL`,
+o Zylpher remove do SQLite apenas textos com horário anterior a
+`agora - TTL`. Textos exatamente no limite são mantidos. A limpeza roda
+ao abrir o banco e a cada hora nos bancos que o Zylpher já abriu. Para
+uma sessão cujo banco esteja fechado, a limpeza espera a próxima abertura.
+Se uma limpeza falhar, o Zylpher registra um aviso e tenta novamente na
+rodada seguinte. Importação de mensagens antigas fica para um próximo ciclo.
+[Validação da retenção do histórico](docs/cobertura.md#retenção-configurável-do-histórico).
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
 Envie o JID individual em `chat` e o booleano obrigatório `archived`

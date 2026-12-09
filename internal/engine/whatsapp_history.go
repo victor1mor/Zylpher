@@ -12,7 +12,7 @@ import (
 
 const textHistoryPageSize = 50
 
-func createTextHistoryTable(ctx context.Context, db *sql.DB) error {
+func createTextHistoryTable(ctx context.Context, db *sql.DB, retentionEnabled bool) error {
 	_, err := db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS zylpher_received_texts (
 			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
@@ -26,7 +26,36 @@ func createTextHistoryTable(ctx context.Context, db *sql.DB) error {
 		CREATE INDEX IF NOT EXISTS zylpher_received_texts_by_chat
 		ON zylpher_received_texts (device_jid, chat_jid, timestamp_ms DESC, sender_jid DESC, message_id DESC);
 	`)
+	if err != nil || !retentionEnabled {
+		return err
+	}
+	_, err = db.ExecContext(ctx, `
+		CREATE INDEX IF NOT EXISTS zylpher_received_texts_by_age
+		ON zylpher_received_texts (device_jid, timestamp_ms)
+	`)
 	return err
+}
+
+func (w *WhatsApp) sweepTextHistory(ctx context.Context, cutoff time.Time) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.loggingOut || w.pairCancel != nil || !w.recordTextHistory {
+		return 0, nil
+	}
+	device := w.client.Store.ID
+	if device == nil {
+		return 0, nil
+	}
+	// ponytail: one indexed delete per open session; consider batches if large backlogs exceed the timeout.
+	result, err := w.chatDB.ExecContext(ctx, `
+		DELETE FROM zylpher_received_texts WHERE device_jid = ? AND timestamp_ms < ?
+	`, device.String(), cutoff.UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {

@@ -35,6 +35,10 @@ func main() {
 		log.Error("ZYLPHER_MEDIA_MAX_BYTES must be 1 to 104857600 and ZYLPHER_MEDIA_TTL a duration of at least 1m")
 		os.Exit(1)
 	}
+	if cfg.HistoryTTL < 0 {
+		log.Error("ZYLPHER_HISTORY_TTL must be 0 or a duration of at least 1h")
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -57,7 +61,7 @@ func main() {
 	}
 	store := storage.NewFileSessionStore(filepath.Join(cfg.DataDir, "sessions.json"))
 	attachments := media.NewStore(filepath.Join(cfg.DataDir, "media"), cfg.MediaMaxBytes)
-	messages := engine.NewWhatsAppPoolWithTextHistory(cfg.DataDir, cfg.RecordReceivedText)
+	messages := engine.NewWhatsAppPoolWithTextHistory(cfg.DataDir, cfg.RecordReceivedText, cfg.HistoryTTL)
 	defer func() {
 		if err := messages.Close(); err != nil {
 			log.Error("failed to close WhatsApp sessions", "error", err)
@@ -107,7 +111,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	// Attachments nobody fetched are removed after MediaTTL: once now, then every hour.
+	// Sweep attachments at startup and hourly. Open session databases also get hourly text retention.
 	go func() {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
@@ -120,7 +124,12 @@ func main() {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case now := <-ticker.C:
+				if removed, err := messages.SweepTextHistory(ctx, now); err != nil && ctx.Err() == nil {
+					log.Warn("text history sweep failed", "error", err)
+				} else if removed > 0 {
+					log.Info("text history sweep", "removed", removed)
+				}
 			}
 		}
 	}()

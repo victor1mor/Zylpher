@@ -56,7 +56,7 @@ func TestReceivedTextHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enabledPool := NewWhatsAppPoolWithTextHistory(dir, true)
+	enabledPool := NewWhatsAppPoolWithTextHistory(dir, true, 0)
 	enabled := open(enabledPool, "history")
 	other := open(enabledPool, "other")
 	saveTestDevice(t, other, owner)
@@ -154,7 +154,7 @@ func TestListTextHistoryPages(t *testing.T) {
 			ID:            id, Timestamp: when,
 		}, body)
 	}
-	pool := NewWhatsAppPoolWithTextHistory(dir, true)
+	pool := NewWhatsAppPoolWithTextHistory(dir, true, 0)
 	whatsapp := open(pool, "history")
 	other := open(pool, "other")
 	saveTestDevice(t, whatsapp, owner)
@@ -178,7 +178,7 @@ func TestListTextHistoryPages(t *testing.T) {
 	if err := whatsapp.Close(); err != nil {
 		t.Fatal(err)
 	}
-	whatsapp = open(NewWhatsAppPoolWithTextHistory(dir, true), "history")
+	whatsapp = open(NewWhatsAppPoolWithTextHistory(dir, true, 0), "history")
 	var index string
 	err := whatsapp.chatDB.QueryRowContext(ctx, "SELECT name FROM sqlite_schema WHERE name = 'zylpher_received_texts_by_chat' AND type = 'index'").Scan(&index)
 	if err != nil {
@@ -267,4 +267,125 @@ func TestListTextHistoryPages(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestTextHistoryRetention(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	owner := types.NewJID("1001", types.DefaultUserServer)
+	chat := types.NewJID("2002", types.GroupServer)
+	ttl := time.Hour
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	tick := now.Add(2 * time.Hour)
+	cutoff := tick.Add(-ttl)
+
+	open := func(pool *WhatsAppPool, name string) *WhatsApp {
+		t.Helper()
+		whatsapp, err := pool.client(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return whatsapp
+	}
+	check := func(whatsapp *WhatsApp, want ...string) {
+		t.Helper()
+		items, next, err := whatsapp.listTextHistory(ctx, owner, chat.String(), domain.TextHistoryPeriod{}, nil)
+		if err != nil || next != nil {
+			t.Fatalf("read history: cursor = %v, err = %v", next, err)
+		}
+		got := make([]string, 0, len(items))
+		for _, item := range items {
+			got = append(got, item.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("message IDs = %v, want %v", got, want)
+		}
+	}
+
+	seed := NewWhatsAppPoolWithTextHistory(dir, true, 0)
+	t.Cleanup(func() { _ = seed.Close() })
+	for _, name := range []string{"first", "second", "closed"} {
+		whatsapp := open(seed, name)
+		saveTestDevice(t, whatsapp, owner)
+		whatsapp.recordChat(ctx, owner, chat, now)
+		for _, row := range []struct {
+			id string
+			at time.Time
+		}{
+			{"expired-at-open", now.Add(-3 * time.Hour)},
+			{"expires-by-tick", cutoff.Add(-time.Millisecond)},
+			{"at-cutoff", cutoff},
+			{"after-cutoff", cutoff.Add(time.Millisecond)},
+		} {
+			whatsapp.recordReceivedText(owner, types.MessageInfo{
+				MessageSource: types.MessageSource{Chat: chat, Sender: owner},
+				ID:            row.id, Timestamp: row.at,
+			}, row.id)
+		}
+	}
+	if removed, err := seed.SweepTextHistory(ctx, tick); err != nil || removed != 0 {
+		t.Fatalf("sweep with TTL disabled: removed = %d, err = %v", removed, err)
+	}
+	check(open(seed, "first"), "after-cutoff", "at-cutoff", "expires-by-tick", "expired-at-open")
+	if err := seed.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	withoutHistory := NewWhatsAppPoolWithTextHistory(dir, false, ttl)
+	t.Cleanup(func() { _ = withoutHistory.Close() })
+	disabled := open(withoutHistory, "first")
+	if removed, err := withoutHistory.SweepTextHistory(ctx, tick); err != nil || removed != 0 {
+		t.Fatalf("sweep with history disabled: removed = %d, err = %v", removed, err)
+	}
+	check(disabled, "after-cutoff", "at-cutoff", "expires-by-tick", "expired-at-open")
+	if err := withoutHistory.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled := NewWhatsAppPoolWithTextHistory(dir, true, ttl)
+	t.Cleanup(func() { _ = enabled.Close() })
+	first, second := open(enabled, "first"), open(enabled, "second")
+	for _, whatsapp := range []*WhatsApp{first, second} {
+		check(whatsapp, "after-cutoff", "at-cutoff", "expires-by-tick")
+	}
+	otherOwner := types.NewJID("1002", types.DefaultUserServer)
+	otherDevice := first.container.NewDevice()
+	otherDevice.ID = &otherOwner
+	otherDevice.Account = first.client.Store.Account
+	if err := otherDevice.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first.recordReceivedText(otherOwner, types.MessageInfo{
+		MessageSource: types.MessageSource{Chat: chat, Sender: otherOwner},
+		ID:            "other-device", Timestamp: now.Add(-3 * time.Hour),
+	}, "other device")
+	if removed, err := enabled.SweepTextHistory(ctx, tick); err != nil || removed != 2 {
+		t.Fatalf("periodic sweep: removed = %d, err = %v; want 2", removed, err)
+	}
+	check(first, "after-cutoff", "at-cutoff")
+	check(second, "after-cutoff", "at-cutoff")
+	if removed, err := enabled.SweepTextHistory(ctx, tick); err != nil || removed != 0 {
+		t.Fatalf("repeat sweep at same cutoff: removed = %d, err = %v", removed, err)
+	}
+	if removed, err := enabled.SweepTextHistory(ctx, tick.Add(time.Millisecond)); err != nil || removed != 2 {
+		t.Fatalf("next sweep: removed = %d, err = %v; want 2", removed, err)
+	}
+	check(first, "after-cutoff")
+	chats, err := first.listChats(ctx, owner)
+	if err != nil || len(chats) != 1 || chats[0].JID != chat.String() ||
+		first.client.Store.ID == nil || *first.client.Store.ID != owner {
+		t.Fatalf("retention changed the observed chat or device: chats = %+v, err = %v", chats, err)
+	}
+	otherHistory, _, err := first.listTextHistory(ctx, otherOwner, chat.String(), domain.TextHistoryPeriod{}, nil)
+	if err != nil || len(otherHistory) != 1 || otherHistory[0].ID != "other-device" {
+		t.Fatalf("retention changed history for another device: history = %+v, err = %v", otherHistory, err)
+	}
+
+	inspection := NewWhatsAppPoolWithTextHistory(dir, true, 0)
+	t.Cleanup(func() { _ = inspection.Close() })
+	check(open(inspection, "closed"), "after-cutoff", "at-cutoff", "expires-by-tick", "expired-at-open")
+	if err := inspection.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(open(enabled, "closed"), "after-cutoff", "at-cutoff", "expires-by-tick")
 }
