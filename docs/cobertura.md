@@ -16,6 +16,7 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Grupos | `listGroups`, `createGroup`, `getGroup`, `listGroupParticipants`, `setGroupAdmin`, `addGroupParticipant`, `removeGroupParticipant`, `getGroupInviteLink`, `revokeGroupInviteLink` | Publicadas. [Provas do item 4](#provas-do-item-4-grupos). |
 | Mensagens | `sendText`, `sendMedia`, `editText`, `revokeMessage` | Publicadas. Uma mensagem de [texto](benchmarks/2026-12-07-group-text-wsl2.json) e uma [imagem](benchmarks/2026-12-07-group-image-wsl2.json) de cada motor confirmadas no celular de teste. [Três edições e revogações](benchmarks/2026-12-07-direct-messages-wsl2.json) confirmadas no celular em conversa individual. Medir a entrega e a chegada do webhook e exercitar os demais tipos de mídia. |
 | Reações | `sendReaction` | Implementada localmente. Um `👍` em texto recebido em conversa individual foi confirmado no WhatsApp. [Prova do item 6](#reação-a-uma-mensagem-recebida). |
+| Localização, cartões de contato, figurinhas e enquetes | `sendLocation`, `sendContact`, `sendMedia` (`kind=sticker`), `sendPoll`, `sendPollVote` | Publicadas. Envios e votos validados em privado e grupo. O webhook assinado recebeu localização e cartão no privado, criação de enquete no grupo e figurinha nos dois destinos. [Prova do item 6](#recebimento-real-pelo-webhook-assinado). |
 | Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. Para comparar os motores, exercitar o mesmo fluxo de armazenamento, download e remoção local, quando disponível. |
 | Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
 
@@ -207,6 +208,26 @@ com o ID correspondente e o SHA-256 da opção A. O recebimento estruturado
 de localização, contato, figurinha e criação de enquete foi exercitado nos
 testes do adaptador. As sessões isolada, de reação e de histórico
 continuaram `WORKING`.
+
+### Recebimento real pelo webhook assinado
+
+Em 9 de dezembro de 2026, a mesma instância isolada recebeu cinco eventos
+`message.received` da segunda conta de teste. O receptor aceitou a
+assinatura HMAC-SHA256 dos cinco eventos. Em uma sonda separada, devolveu
+`204` para o corpo assinado e `401` quando o corpo foi alterado com a
+mesma assinatura.
+
+| Formato | Destino observado | Campos confirmados |
+| --- | --- | --- |
+| Localização fixa | Privado | `location` com o nome e as coordenadas do ponto sintético. |
+| Cartão de contato | Privado | Um cartão em `contacts`, com nome e telefone de teste no vCard. |
+| Figurinha WebP estática | Privado e grupo de teste | `media.kind=sticker` e `mime_type=image/webp`. O evento de grupo das 16h13min54s (Fortaleza) trouxe o `group_jid` esperado. Nos dois destinos o download retornou `200`, com bytes e SHA-256 iguais aos da figurinha original. |
+| Criação de enquete | Grupo de teste | `poll` com a pergunta `ZYL-FMT`, opções `A` e `B` e `max_selections=0`. O `group_jid` e o remetente conferiram separadamente. |
+
+O binário em execução foi reaproveitado da prova de envio, com base em
+`41b59c7`. Os fontes do recebimento e da entrega por webhook no snapshot
+usado para publicação conferiram com `447457f`. As sessões de formatos,
+reações e histórico estavam `WORKING` antes e depois da prova.
 
 ## Paridade funcional e gratuidade
 
