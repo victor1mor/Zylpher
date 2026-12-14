@@ -409,7 +409,7 @@ func (failingEngine) RevokeMessage(context.Context, domain.Session, string, stri
 	return nil
 }
 
-func (failingEngine) SendReaction(context.Context, domain.Session, string, string, string) error {
+func (failingEngine) SendReaction(context.Context, domain.Session, domain.ReactionRequest) error {
 	return nil
 }
 

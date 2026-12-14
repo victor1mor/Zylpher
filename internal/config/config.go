@@ -21,6 +21,7 @@ type Config struct {
 	LogLevel      string
 	WebhookSecret string
 	WebhookURL    string
+	Cloud         Cloud
 	// MediaMaxBytes is 0 when ZYLPHER_MEDIA_MAX_BYTES is invalid; main refuses to start.
 	MediaMaxBytes int64
 	// MediaTTL is 0 when ZYLPHER_MEDIA_TTL is invalid; main refuses to start.
@@ -32,6 +33,13 @@ type Config struct {
 	HistoryTTL time.Duration
 }
 
+type Cloud struct {
+	Session       string
+	GraphVersion  string
+	PhoneNumberID string
+	AccessToken   string
+}
+
 func Load() Config {
 	return Config{
 		Addr:          env("ZYLPHER_ADDR", "127.0.0.1:7360"),
@@ -40,6 +48,12 @@ func Load() Config {
 		LogLevel:      env("ZYLPHER_LOG_LEVEL", "info"),
 		WebhookSecret: os.Getenv("ZYLPHER_WEBHOOK_SECRET"),
 		WebhookURL:    os.Getenv("ZYLPHER_WEBHOOK_URL"),
+		Cloud: Cloud{
+			Session:       os.Getenv("ZYLPHER_CLOUD_SESSION"),
+			GraphVersion:  os.Getenv("ZYLPHER_CLOUD_GRAPH_VERSION"),
+			PhoneNumberID: os.Getenv("ZYLPHER_CLOUD_PHONE_NUMBER_ID"),
+			AccessToken:   os.Getenv("ZYLPHER_CLOUD_ACCESS_TOKEN"),
+		},
 		MediaMaxBytes: mediaMaxBytes(os.Getenv("ZYLPHER_MEDIA_MAX_BYTES")),
 		MediaTTL:      mediaTTL(os.Getenv("ZYLPHER_MEDIA_TTL")),
 

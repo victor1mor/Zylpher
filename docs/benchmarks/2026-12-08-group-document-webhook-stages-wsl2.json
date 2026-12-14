@@ -1,0 +1,636 @@
+{
+  "cenario": "Documento de duas contas de teste, da API de envio até a confirmação do webhook do receptor",
+  "ambiente": "Ubuntu 24.04.5 no WSL 2; instâncias previamente pareadas; mesmo grupo de duas contas",
+  "receptor": "zybench-hook-zylpher e zybench-hook-receiver na mesma rede isolada",
+  "fonte_tempos": "Captura no namespace de rede do receptor e inotify em arquivo de mídia e nos journals do SQLite. Relógio monotônico local, com marcação dos pacotes pelo kernel.",
+  "correlacao": "POST e HTTP 204, arquivo de mídia e webhook persistido foram ligados ao mesmo ID do WhatsApp. Integridade conferida com SHA-256 no SQLite e no arquivo de mídia.",
+  "inferencia_https": "Fluxo TCP 443 distinto do socket persistente, dentro da amostra, com volume recebido compatível e anterior à gravação do binário. O conteúdo TLS permaneceu criptografado.",
+  "p95": "Método de posto mais próximo. Com 12 amostras, o p95 é o maior valor observado.",
+  "serie_aquecida": {
+    "registro_utc": "2026-12-08T11:59:00-03:00",
+    "conexoes_antes": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "pausa_solicitada_antes_s": 0,
+    "bytes": 7040,
+    "sha256": "d9c517f2331805f32871671fcaab6f4eb69c8e09f94716d5477cdfff19927231",
+    "resultados": [
+      {
+        "api_ms": 299.71,
+        "ate_inicio_gravacao_ms": 422.542,
+        "gravacao_de_arquivo_e_metadados_ms": 1.024,
+        "arquivo_ate_post_ms": 27.173,
+        "post_ate_204_ms": 44.42,
+        "corpo_completo_ate_204_ms": 44.42,
+        "ate_webhook_204_ms": 495.16,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 417.599,
+        "https_ate_primeiro_payload_ms": 2.162,
+        "fluxo_https_ms": 3.631,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.312,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 139.164
+      },
+      {
+        "api_ms": 353.6,
+        "ate_inicio_gravacao_ms": 490.978,
+        "gravacao_de_arquivo_e_metadados_ms": 0.624,
+        "arquivo_ate_post_ms": 75.693,
+        "post_ate_204_ms": 38.952,
+        "corpo_completo_ate_204_ms": 38.952,
+        "ate_webhook_204_ms": 606.247,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 484.324,
+        "https_ate_primeiro_payload_ms": 4.617,
+        "fluxo_https_ms": 5.376,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.279,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 153.227
+      },
+      {
+        "api_ms": 285.11,
+        "ate_inicio_gravacao_ms": 393.723,
+        "gravacao_de_arquivo_e_metadados_ms": 0.64,
+        "arquivo_ate_post_ms": 23.311,
+        "post_ate_204_ms": 42.435,
+        "corpo_completo_ate_204_ms": 42.435,
+        "ate_webhook_204_ms": 460.109,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 389.735,
+        "https_ate_primeiro_payload_ms": 1.968,
+        "fluxo_https_ms": 2.946,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.042,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 123.368
+      },
+      {
+        "api_ms": 341.24,
+        "ate_inicio_gravacao_ms": 443.151,
+        "gravacao_de_arquivo_e_metadados_ms": 0.256,
+        "arquivo_ate_post_ms": 32.196,
+        "post_ate_204_ms": 42.238,
+        "corpo_completo_ate_204_ms": 42.238,
+        "ate_webhook_204_ms": 517.841,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 438.438,
+        "https_ate_primeiro_payload_ms": 2.489,
+        "fluxo_https_ms": 3.622,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.091,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 117.156
+      },
+      {
+        "api_ms": 341.57,
+        "ate_inicio_gravacao_ms": 435.072,
+        "gravacao_de_arquivo_e_metadados_ms": 0.304,
+        "arquivo_ate_post_ms": 31.536,
+        "post_ate_204_ms": 44.731,
+        "corpo_completo_ate_204_ms": 44.731,
+        "ate_webhook_204_ms": 511.644,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 429.888,
+        "https_ate_primeiro_payload_ms": 2.874,
+        "fluxo_https_ms": 3.867,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.317,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 107.942
+      },
+      {
+        "api_ms": 284.14,
+        "ate_inicio_gravacao_ms": 361.437,
+        "gravacao_de_arquivo_e_metadados_ms": 0.928,
+        "arquivo_ate_post_ms": 35.926,
+        "post_ate_204_ms": 26.777,
+        "corpo_completo_ate_204_ms": 26.777,
+        "ate_webhook_204_ms": 425.068,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 355.739,
+        "https_ate_primeiro_payload_ms": 3.386,
+        "fluxo_https_ms": 4.496,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.202,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 88.468
+      },
+      {
+        "api_ms": 384.71,
+        "ate_inicio_gravacao_ms": 506.548,
+        "gravacao_de_arquivo_e_metadados_ms": 0.092,
+        "arquivo_ate_post_ms": 25.507,
+        "post_ate_204_ms": 22.417,
+        "corpo_completo_ate_204_ms": 22.417,
+        "ate_webhook_204_ms": 554.565,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 495.682,
+        "https_ate_primeiro_payload_ms": 5.275,
+        "fluxo_https_ms": 5.277,
+        "ultimo_payload_ate_inicio_gravacao_ms": 5.589,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 131.781
+      },
+      {
+        "api_ms": 328.27,
+        "ate_inicio_gravacao_ms": 438.777,
+        "gravacao_de_arquivo_e_metadados_ms": 0.171,
+        "arquivo_ate_post_ms": 19.138,
+        "post_ate_204_ms": 23.242,
+        "corpo_completo_ate_204_ms": 23.242,
+        "ate_webhook_204_ms": 481.328,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 434.795,
+        "https_ate_primeiro_payload_ms": 1.846,
+        "fluxo_https_ms": 3.044,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.938,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 124.149
+      },
+      {
+        "api_ms": 346.54,
+        "ate_inicio_gravacao_ms": 458.515,
+        "gravacao_de_arquivo_e_metadados_ms": 0.506,
+        "arquivo_ate_post_ms": 23.608,
+        "post_ate_204_ms": 32.882,
+        "corpo_completo_ate_204_ms": 32.882,
+        "ate_webhook_204_ms": 515.512,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 453.563,
+        "https_ate_primeiro_payload_ms": 2.917,
+        "fluxo_https_ms": 3.996,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.956,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 127.157
+      },
+      {
+        "api_ms": 329.05,
+        "ate_inicio_gravacao_ms": 380.568,
+        "gravacao_de_arquivo_e_metadados_ms": 0.367,
+        "arquivo_ate_post_ms": 21.184,
+        "post_ate_204_ms": 21.282,
+        "corpo_completo_ate_204_ms": 21.282,
+        "ate_webhook_204_ms": 423.401,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 375.087,
+        "https_ate_primeiro_payload_ms": 3.192,
+        "fluxo_https_ms": 4.546,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.935,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 61.488
+      },
+      {
+        "api_ms": 510.99,
+        "ate_inicio_gravacao_ms": 578.193,
+        "gravacao_de_arquivo_e_metadados_ms": 0.178,
+        "arquivo_ate_post_ms": 22.679,
+        "post_ate_204_ms": 19.393,
+        "corpo_completo_ate_204_ms": 19.393,
+        "ate_webhook_204_ms": 620.443,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 574.493,
+        "https_ate_primeiro_payload_ms": 1.645,
+        "fluxo_https_ms": 3.089,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.611,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 79.991
+      },
+      {
+        "api_ms": 348.3,
+        "ate_inicio_gravacao_ms": 404.678,
+        "gravacao_de_arquivo_e_metadados_ms": 0.175,
+        "arquivo_ate_post_ms": 27.056,
+        "post_ate_204_ms": 24.36,
+        "corpo_completo_ate_204_ms": 24.36,
+        "ate_webhook_204_ms": 456.269,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 399.944,
+        "https_ate_primeiro_payload_ms": 2.823,
+        "fluxo_https_ms": 4.098,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.635,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 68.505
+      }
+    ],
+    "conexoes_apos": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "socket_whatsapp_mantido": true
+  },
+  "serie_journals": {
+    "registro_utc": "2026-12-08T12:00:03-03:00",
+    "conexoes_antes": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "pausa_solicitada_antes_s": 0,
+    "bytes": 7040,
+    "sha256": "d9c517f2331805f32871671fcaab6f4eb69c8e09f94716d5477cdfff19927231",
+    "resultados": [
+      {
+        "api_ms": 325.31,
+        "ate_inicio_gravacao_ms": 405.817,
+        "gravacao_de_arquivo_e_metadados_ms": 0.5,
+        "arquivo_ate_post_ms": 17.909,
+        "post_ate_204_ms": 21.572,
+        "corpo_completo_ate_204_ms": 21.572,
+        "ate_webhook_204_ms": 445.797,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.351,
+            "duracao_ms": 16.515
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 1.575,
+            "duracao_ms": 19.652
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 401.156,
+        "https_ate_primeiro_payload_ms": 2.889,
+        "fluxo_https_ms": 3.746,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.915,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 92.721,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 1.064,
+            "duracao_ms": 19.335
+          },
+          {
+            "inicio_relativo_ms": 21.26,
+            "duracao_ms": 14.394
+          },
+          {
+            "inicio_relativo_ms": 36.518,
+            "duracao_ms": 18.031
+          },
+          {
+            "inicio_relativo_ms": 55.461,
+            "duracao_ms": 36.27
+          }
+        ]
+      },
+      {
+        "api_ms": 303.33,
+        "ate_inicio_gravacao_ms": 376.826,
+        "gravacao_de_arquivo_e_metadados_ms": 0.205,
+        "arquivo_ate_post_ms": 20.146,
+        "post_ate_204_ms": 18.025,
+        "corpo_completo_ate_204_ms": 18.025,
+        "ate_webhook_204_ms": 415.202,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.273,
+            "duracao_ms": 19.499
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 0.926,
+            "duracao_ms": 16.522
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 372.158,
+        "https_ate_primeiro_payload_ms": 3.209,
+        "fluxo_https_ms": 4.147,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.522,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 87.312,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 0.926,
+            "duracao_ms": 20.1
+          },
+          {
+            "inicio_relativo_ms": 21.667,
+            "duracao_ms": 11.211
+          },
+          {
+            "inicio_relativo_ms": 33.58,
+            "duracao_ms": 18.521
+          },
+          {
+            "inicio_relativo_ms": 67.379,
+            "duracao_ms": 19.36
+          }
+        ]
+      },
+      {
+        "api_ms": 320.11,
+        "ate_inicio_gravacao_ms": 371.573,
+        "gravacao_de_arquivo_e_metadados_ms": 0.168,
+        "arquivo_ate_post_ms": 17.148,
+        "post_ate_204_ms": 20.276,
+        "corpo_completo_ate_204_ms": 20.276,
+        "ate_webhook_204_ms": 409.165,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.224,
+            "duracao_ms": 16.499
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 0.623,
+            "duracao_ms": 19.529
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 367.353,
+        "https_ate_primeiro_payload_ms": 2.076,
+        "fluxo_https_ms": 3.668,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.552,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 62.116,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 1.271,
+            "duracao_ms": 9.387
+          },
+          {
+            "inicio_relativo_ms": 11.045,
+            "duracao_ms": 17.061
+          },
+          {
+            "inicio_relativo_ms": 28.568,
+            "duracao_ms": 16.3
+          },
+          {
+            "inicio_relativo_ms": 47.265,
+            "duracao_ms": 14.371
+          }
+        ]
+      },
+      {
+        "api_ms": 319.11,
+        "ate_inicio_gravacao_ms": 364.315,
+        "gravacao_de_arquivo_e_metadados_ms": 0.462,
+        "arquivo_ate_post_ms": 16.121,
+        "post_ate_204_ms": 15.176,
+        "corpo_completo_ate_204_ms": 15.176,
+        "ate_webhook_204_ms": 396.074,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.212,
+            "duracao_ms": 15.425
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 0.707,
+            "duracao_ms": 14.389
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 358.986,
+        "https_ate_primeiro_payload_ms": 3.312,
+        "fluxo_https_ms": 4.874,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.455,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 56.325,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 1.227,
+            "duracao_ms": 11.32
+          },
+          {
+            "inicio_relativo_ms": 14.092,
+            "duracao_ms": 12.561
+          },
+          {
+            "inicio_relativo_ms": 27.168,
+            "duracao_ms": 13.626
+          },
+          {
+            "inicio_relativo_ms": 41.492,
+            "duracao_ms": 14.645
+          }
+        ]
+      },
+      {
+        "api_ms": 356.96,
+        "ate_inicio_gravacao_ms": 403.999,
+        "gravacao_de_arquivo_e_metadados_ms": 0.504,
+        "arquivo_ate_post_ms": 14.942,
+        "post_ate_204_ms": 19.71,
+        "corpo_completo_ate_204_ms": 19.71,
+        "ate_webhook_204_ms": 439.155,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.353,
+            "duracao_ms": 14.196
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 0.497,
+            "duracao_ms": 19.05
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 399.744,
+        "https_ate_primeiro_payload_ms": 2.635,
+        "fluxo_https_ms": 3.861,
+        "ultimo_payload_ate_inicio_gravacao_ms": 0.394,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 58.002,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 0.857,
+            "duracao_ms": 9.718
+          },
+          {
+            "inicio_relativo_ms": 11.0,
+            "duracao_ms": 14.607
+          },
+          {
+            "inicio_relativo_ms": 26.089,
+            "duracao_ms": 11.611
+          },
+          {
+            "inicio_relativo_ms": 45.062,
+            "duracao_ms": 12.445
+          }
+        ]
+      },
+      {
+        "api_ms": 343.29,
+        "ate_inicio_gravacao_ms": 393.748,
+        "gravacao_de_arquivo_e_metadados_ms": 0.26,
+        "arquivo_ate_post_ms": 17.462,
+        "post_ate_204_ms": 18.151,
+        "corpo_completo_ate_204_ms": 18.151,
+        "ate_webhook_204_ms": 429.621,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.263,
+            "duracao_ms": 16.774
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 0.638,
+            "duracao_ms": 17.361
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 387.527,
+        "https_ate_primeiro_payload_ms": 3.18,
+        "fluxo_https_ms": 4.915,
+        "ultimo_payload_ate_inicio_gravacao_ms": 1.306,
+        "abertura_tcp_observada": false,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 59.529,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 1.122,
+            "duracao_ms": 11.161
+          },
+          {
+            "inicio_relativo_ms": 13.212,
+            "duracao_ms": 12.315
+          },
+          {
+            "inicio_relativo_ms": 26.014,
+            "duracao_ms": 14.64
+          },
+          {
+            "inicio_relativo_ms": 44.975,
+            "duracao_ms": 13.936
+          }
+        ]
+      }
+    ],
+    "conexoes_apos": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "socket_whatsapp_mantido": true
+  },
+  "amostra_apos_pausa": {
+    "registro_utc": "2026-12-08T12:02:26-03:00",
+    "conexoes_antes": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "pausa_solicitada_antes_s": 100,
+    "bytes": 7040,
+    "sha256": "d9c517f2331805f32871671fcaab6f4eb69c8e09f94716d5477cdfff19927231",
+    "resultados": [
+      {
+        "api_ms": 448.66,
+        "ate_inicio_gravacao_ms": 537.11,
+        "gravacao_de_arquivo_e_metadados_ms": 0.521,
+        "arquivo_ate_post_ms": 20.124,
+        "post_ate_204_ms": 16.354,
+        "corpo_completo_ate_204_ms": 16.354,
+        "ate_webhook_204_ms": 574.108,
+        "http_webhook": 204,
+        "sha256_confere": true,
+        "journals_fila_entre_arquivo_e_post": [
+          {
+            "inicio_relativo_ms": 0.348,
+            "duracao_ms": 19.125
+          }
+        ],
+        "journals_receptor_entre_post_e_204": [
+          {
+            "inicio_relativo_ms": 1.264,
+            "duracao_ms": 14.985
+          }
+        ],
+        "fluxos_https_compativeis": 1,
+        "ate_inicio_fluxo_https_ms": 518.646,
+        "https_ate_primeiro_payload_ms": 10.511,
+        "fluxo_https_ms": 15.419,
+        "ultimo_payload_ate_inicio_gravacao_ms": 3.045,
+        "abertura_tcp_observada": true,
+        "ultimo_payload_socket_whatsapp_ate_fluxo_ms": 84.298,
+        "journals_whatsapp_antes_do_fluxo": [
+          {
+            "inicio_relativo_ms": 3.312,
+            "duracao_ms": 10.62
+          },
+          {
+            "inicio_relativo_ms": 14.408,
+            "duracao_ms": 15.952
+          },
+          {
+            "inicio_relativo_ms": 32.017,
+            "duracao_ms": 13.314
+          },
+          {
+            "inicio_relativo_ms": 49.77,
+            "duracao_ms": 21.514
+          }
+        ]
+      }
+    ],
+    "conexoes_apos": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "socket_whatsapp_mantido": true
+  }
+}

@@ -1,0 +1,584 @@
+{
+  "cenario": "Texto no privado iniciado 50 ms depois do upload de documento ao grupo",
+  "ambiente": "WSL 2 Ubuntu 24.04.5 LTS, diagnóstico local, mesma conta pareada nos dois modos e mesmo receptor autenticado",
+  "bytes_documento": 7040,
+  "organizacao": "Rodadas em pares. A ordem serial e experimental alterna entre as rodadas. Resposta HTTP completa. Na confirmação, a consulta pelo webhook começa antes dos POSTs e repete a cada 10 ms se ainda não há resultado.",
+  "trace_inicial": {
+    "summary": {
+      "serial": {
+        "text_ms": 556.2,
+        "media_ms": 403.98
+      },
+      "otimizado": {
+        "text_ms": 172.91,
+        "media_ms": 444.79
+      }
+    },
+    "stage_timings": [
+      {
+        "read_body": 0.053,
+        "lock_wait": 0.001,
+        "upload": 226.884,
+        "send_message": 802.321,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "540ns",
+          "Marshal": "27.588µs",
+          "GetParticipants": "101.033696ms",
+          "GetDevices": "102.713892ms",
+          "GroupEncrypt": "143.583686ms",
+          "PeerEncrypt": "347.350606ms",
+          "Send": "199.123µs",
+          "Resp": "106.775108ms",
+          "Retry": "0s"
+        },
+        "record_chat": 22.152,
+        "webhook_dispatch": 0.014
+      },
+      {
+        "read_body": 0.041,
+        "lock_wait": 0.001,
+        "upload": 249.752,
+        "send_lock_wait": 0.001,
+        "send_message": 198.971,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "71ns",
+          "Marshal": "16.102µs",
+          "GetParticipants": "3.602µs",
+          "GetDevices": "11.348µs",
+          "GroupEncrypt": "48.458158ms",
+          "PeerEncrypt": "51.71309ms",
+          "Send": "250.239µs",
+          "Resp": "98.423541ms",
+          "Retry": "0s"
+        },
+        "record_chat": 29.723,
+        "webhook_dispatch": 0.013
+      },
+      {
+        "read_body": 0.068,
+        "lock_wait": 0.001,
+        "upload": 189.065,
+        "send_lock_wait": 32.982,
+        "send_message": 178.467,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "154ns",
+          "Marshal": "17.033µs",
+          "GetParticipants": "4.343µs",
+          "GetDevices": "10.141µs",
+          "GroupEncrypt": "35.090832ms",
+          "PeerEncrypt": "42.413876ms",
+          "Send": "276.018µs",
+          "Resp": "100.551722ms",
+          "Retry": "0s"
+        },
+        "record_chat": 28.193,
+        "webhook_dispatch": 0.015
+      },
+      {
+        "read_body": 0.055,
+        "lock_wait": 0.001,
+        "upload": 227.16,
+        "send_message": 143.073,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "71ns",
+          "Marshal": "16.513µs",
+          "GetParticipants": "3.042µs",
+          "GetDevices": "9.706µs",
+          "GroupEncrypt": "18.761942ms",
+          "PeerEncrypt": "20.598477ms",
+          "Send": "288.378µs",
+          "Resp": "103.293414ms",
+          "Retry": "0s"
+        },
+        "record_chat": 33.566,
+        "webhook_dispatch": 0.01
+      },
+      {
+        "read_body": 0.101,
+        "lock_wait": 0.001,
+        "upload": 193.422,
+        "send_message": 140.163,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "94ns",
+          "Marshal": "16.333µs",
+          "GetParticipants": "4.343µs",
+          "GetDevices": "9.912µs",
+          "GroupEncrypt": "19.090559ms",
+          "PeerEncrypt": "20.243022ms",
+          "Send": "209.216µs",
+          "Resp": "100.497674ms",
+          "Retry": "0s"
+        },
+        "record_chat": 30.136,
+        "webhook_dispatch": 0.021
+      },
+      {
+        "read_body": 0.102,
+        "lock_wait": 0.001,
+        "upload": 197.621,
+        "send_lock_wait": 24.289,
+        "send_message": 172.042,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "152ns",
+          "Marshal": "15.943µs",
+          "GetParticipants": "5.2µs",
+          "GetDevices": "10.367µs",
+          "GroupEncrypt": "35.368825ms",
+          "PeerEncrypt": "36.574104ms",
+          "Send": "307.81µs",
+          "Resp": "99.603939ms",
+          "Retry": "0s"
+        },
+        "record_chat": 24.784,
+        "webhook_dispatch": 0.013
+      },
+      {
+        "read_body": 0.056,
+        "lock_wait": 0.001,
+        "upload": 210.01,
+        "send_lock_wait": 134.013,
+        "send_message": 293.667,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "163ns",
+          "Marshal": "17.081µs",
+          "GetParticipants": "5.247µs",
+          "GetDevices": "8.178µs",
+          "GroupEncrypt": "39.821501ms",
+          "PeerEncrypt": "153.050075ms",
+          "Send": "232.7µs",
+          "Resp": "100.295305ms",
+          "Retry": "0s"
+        },
+        "record_chat": 35.807,
+        "webhook_dispatch": 0.012
+      },
+      {
+        "read_body": 0.164,
+        "lock_wait": 0.001,
+        "upload": 242.685,
+        "send_message": 163.157,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "78ns",
+          "Marshal": "15.642µs",
+          "GetParticipants": "3.972µs",
+          "GetDevices": "9.258µs",
+          "GroupEncrypt": "39.958597ms",
+          "PeerEncrypt": "23.994341ms",
+          "Send": "282.133µs",
+          "Resp": "98.771268ms",
+          "Retry": "0s"
+        },
+        "record_chat": 29.697,
+        "webhook_dispatch": 0.04
+      },
+      {
+        "read_body": 0.067,
+        "lock_wait": 0.002,
+        "upload": 195.64,
+        "send_message": 148.267,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "163ns",
+          "Marshal": "17.32µs",
+          "GetParticipants": "4.252µs",
+          "GetDevices": "11.676µs",
+          "GroupEncrypt": "20.955832ms",
+          "PeerEncrypt": "25.539906ms",
+          "Send": "311.185µs",
+          "Resp": "100.238492ms",
+          "Retry": "0s"
+        },
+        "record_chat": 35.13,
+        "webhook_dispatch": 0.012
+      },
+      {
+        "read_body": 0.075,
+        "lock_wait": 0.001,
+        "upload": 179.952,
+        "send_lock_wait": 38.947,
+        "send_message": 186.616,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "169ns",
+          "Marshal": "19.918µs",
+          "GetParticipants": "5.484µs",
+          "GetDevices": "8.296µs",
+          "GroupEncrypt": "46.009521ms",
+          "PeerEncrypt": "39.989533ms",
+          "Send": "227.126µs",
+          "Resp": "100.208356ms",
+          "Retry": "0s"
+        },
+        "record_chat": 27.66,
+        "webhook_dispatch": 0.014
+      },
+      {
+        "read_body": 0.111,
+        "lock_wait": 0.002,
+        "upload": 192.59,
+        "send_lock_wait": 87.265,
+        "send_message": 150.74,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "69ns",
+          "Marshal": "17.323µs",
+          "GetParticipants": "4.814µs",
+          "GetDevices": "7.178µs",
+          "GroupEncrypt": "29.294041ms",
+          "PeerEncrypt": "22.665796ms",
+          "Send": "167.651µs",
+          "Resp": "98.491195ms",
+          "Retry": "0s"
+        },
+        "record_chat": 22.232,
+        "webhook_dispatch": 0.013
+      },
+      {
+        "read_body": 0.09,
+        "lock_wait": 0.001,
+        "upload": 238.146,
+        "send_message": 136.628,
+        "confirmacao_whatsapp": {
+          "LIDFetch": "0s",
+          "Queue": "194ns",
+          "Marshal": "16.549µs",
+          "GetParticipants": "3.797µs",
+          "GetDevices": "8.675µs",
+          "GroupEncrypt": "17.20728ms",
+          "PeerEncrypt": "20.05614ms",
+          "Send": "217.973µs",
+          "Resp": "99.026789ms",
+          "Retry": "0s"
+        },
+        "record_chat": 26.261,
+        "webhook_dispatch": 0.025
+      }
+    ],
+    "group_documents": 12,
+    "group_sha256_confere": 12,
+    "direct_texts": 12,
+    "raw": {
+      "started_utc": "2026-12-08T11:06:02-03:00",
+      "before": {
+        "zylpher": "WORKING",
+        "waha-gows": "WORKING",
+        "evolution-baileys": "open",
+        "zylpher-isolado": "WORKING",
+        "waha-isolado": "WORKING",
+        "zylpher-trace": "WORKING"
+      },
+      "results": [
+        {
+          "round": 1,
+          "mode": "serial",
+          "concurrent": true,
+          "text_ms": 1200.07,
+          "media_ms": 1053.05,
+          "text_started_after_media_ms": 50.57
+        },
+        {
+          "round": 1,
+          "mode": "otimizado",
+          "concurrent": true,
+          "text_ms": 171.81,
+          "media_ms": 479.81,
+          "text_started_after_media_ms": 50.48
+        },
+        {
+          "round": 2,
+          "mode": "otimizado",
+          "concurrent": true,
+          "text_ms": 172.93,
+          "media_ms": 430.27,
+          "text_started_after_media_ms": 50.52
+        },
+        {
+          "round": 2,
+          "mode": "serial",
+          "concurrent": true,
+          "text_ms": 786.56,
+          "media_ms": 405.27,
+          "text_started_after_media_ms": 50.48
+        },
+        {
+          "round": 3,
+          "mode": "serial",
+          "concurrent": true,
+          "text_ms": 514.02,
+          "media_ms": 365.21,
+          "text_started_after_media_ms": 50.41
+        },
+        {
+          "round": 3,
+          "mode": "otimizado",
+          "concurrent": true,
+          "text_ms": 172.88,
+          "media_ms": 420.62,
+          "text_started_after_media_ms": 50.62
+        },
+        {
+          "round": 4,
+          "mode": "otimizado",
+          "concurrent": true,
+          "text_ms": 294.74,
+          "media_ms": 674.95,
+          "text_started_after_media_ms": 50.46
+        },
+        {
+          "round": 4,
+          "mode": "serial",
+          "concurrent": true,
+          "text_ms": 575.57,
+          "media_ms": 437.35,
+          "text_started_after_media_ms": 50.46
+        },
+        {
+          "round": 5,
+          "mode": "serial",
+          "concurrent": true,
+          "text_ms": 520.97,
+          "media_ms": 380.92,
+          "text_started_after_media_ms": 50.64
+        },
+        {
+          "round": 5,
+          "mode": "otimizado",
+          "concurrent": true,
+          "text_ms": 169.91,
+          "media_ms": 434.88,
+          "text_started_after_media_ms": 50.46
+        },
+        {
+          "round": 6,
+          "mode": "otimizado",
+          "concurrent": true,
+          "text_ms": 231.72,
+          "media_ms": 454.7,
+          "text_started_after_media_ms": 50.66
+        },
+        {
+          "round": 6,
+          "mode": "serial",
+          "concurrent": true,
+          "text_ms": 536.82,
+          "media_ms": 402.68,
+          "text_started_after_media_ms": 50.5
+        }
+      ],
+      "after": {
+        "zylpher": "WORKING",
+        "waha-gows": "WORKING",
+        "evolution-baileys": "open",
+        "zylpher-isolado": "WORKING",
+        "waha-isolado": "WORKING",
+        "zylpher-trace": "WORKING"
+      }
+    }
+  },
+  "confirmacao_webhooks": {
+    "started_utc": "2026-12-08T11:08:15-03:00",
+    "before": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    },
+    "results": [
+      {
+        "round": 1,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 649.04,
+        "media_ms": 486.86,
+        "text_started_after_media_ms": 50.47,
+        "text_received_ms": 794.79,
+        "media_received_ms": 926.76,
+        "sha256_confere": true
+      },
+      {
+        "round": 1,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 212.55,
+        "media_ms": 525.26,
+        "text_started_after_media_ms": 50.48,
+        "text_received_ms": 370.34,
+        "media_received_ms": 749.58,
+        "sha256_confere": true
+      },
+      {
+        "round": 2,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 232.4,
+        "media_ms": 516.86,
+        "text_started_after_media_ms": 50.5,
+        "text_received_ms": 352.62,
+        "media_received_ms": 738.13,
+        "sha256_confere": true
+      },
+      {
+        "round": 2,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 661.5,
+        "media_ms": 421.71,
+        "text_started_after_media_ms": 50.53,
+        "text_received_ms": 764.28,
+        "media_received_ms": 694.38,
+        "sha256_confere": true
+      },
+      {
+        "round": 3,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 615.63,
+        "media_ms": 446.58,
+        "text_started_after_media_ms": 50.49,
+        "text_received_ms": 702.18,
+        "media_received_ms": 669.83,
+        "sha256_confere": true
+      },
+      {
+        "round": 3,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 222.41,
+        "media_ms": 508.31,
+        "text_started_after_media_ms": 50.48,
+        "text_received_ms": 324.6,
+        "media_received_ms": 698.0,
+        "sha256_confere": true
+      },
+      {
+        "round": 4,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 205.47,
+        "media_ms": 499.22,
+        "text_started_after_media_ms": 50.47,
+        "text_received_ms": 345.37,
+        "media_received_ms": 717.15,
+        "sha256_confere": true
+      },
+      {
+        "round": 4,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 648.08,
+        "media_ms": 426.1,
+        "text_started_after_media_ms": 50.48,
+        "text_received_ms": 807.45,
+        "media_received_ms": 664.66,
+        "sha256_confere": true
+      },
+      {
+        "round": 5,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 745.15,
+        "media_ms": 437.24,
+        "text_started_after_media_ms": 50.44,
+        "text_received_ms": 930.22,
+        "media_received_ms": 850.36,
+        "sha256_confere": true
+      },
+      {
+        "round": 5,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 264.06,
+        "media_ms": 607.12,
+        "text_started_after_media_ms": 50.48,
+        "text_received_ms": 437.08,
+        "media_received_ms": 894.49,
+        "sha256_confere": true
+      },
+      {
+        "round": 6,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 214.78,
+        "media_ms": 648.18,
+        "text_started_after_media_ms": 50.55,
+        "text_received_ms": 383.92,
+        "media_received_ms": 848.64,
+        "sha256_confere": true
+      },
+      {
+        "round": 6,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 671.63,
+        "media_ms": 474.76,
+        "text_started_after_media_ms": 50.39,
+        "text_received_ms": 802.2,
+        "media_received_ms": 691.26,
+        "sha256_confere": true
+      },
+      {
+        "round": 7,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 596.74,
+        "media_ms": 426.12,
+        "text_started_after_media_ms": 50.54,
+        "text_received_ms": 722.64,
+        "media_received_ms": 610.96,
+        "sha256_confere": true
+      },
+      {
+        "round": 7,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 214.67,
+        "media_ms": 504.97,
+        "text_started_after_media_ms": 50.75,
+        "text_received_ms": 341.91,
+        "media_received_ms": 646.16,
+        "sha256_confere": true
+      },
+      {
+        "round": 8,
+        "mode": "otimizado",
+        "concurrent": true,
+        "text_ms": 249.99,
+        "media_ms": 674.75,
+        "text_started_after_media_ms": 50.45,
+        "text_received_ms": 348.98,
+        "media_received_ms": 1865.85,
+        "sha256_confere": true
+      },
+      {
+        "round": 8,
+        "mode": "serial",
+        "concurrent": true,
+        "text_ms": 561.65,
+        "media_ms": 374.41,
+        "text_started_after_media_ms": 50.52,
+        "text_received_ms": 741.72,
+        "media_received_ms": 708.9,
+        "sha256_confere": true
+      }
+    ],
+    "after": {
+      "zylpher": "WORKING",
+      "waha-gows": "WORKING",
+      "evolution-baileys": "open",
+      "zylpher-isolado": "WORKING",
+      "waha-isolado": "WORKING",
+      "zylpher-trace": "WORKING"
+    }
+  },
+  "decisao": "O Zylpher mantém serialização. A versão experimental aumentou a mediana e a cauda do documento."
+}

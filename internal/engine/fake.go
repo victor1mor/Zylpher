@@ -285,7 +285,7 @@ func (f *Fake) RevokeMessage(ctx context.Context, _ domain.Session, _, _ string)
 	return ctx.Err()
 }
 
-func (f *Fake) SendReaction(ctx context.Context, _ domain.Session, _, _, _ string) error {
+func (f *Fake) SendReaction(ctx context.Context, _ domain.Session, _ domain.ReactionRequest) error {
 	return ctx.Err()
 }
 

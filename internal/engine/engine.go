@@ -16,7 +16,7 @@ type Engine interface {
 	SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error)
 	EditText(ctx context.Context, session domain.Session, chat, id, text string) error
 	RevokeMessage(ctx context.Context, session domain.Session, chat, id string) error
-	SendReaction(ctx context.Context, session domain.Session, chat, id, emoji string) error
+	SendReaction(ctx context.Context, session domain.Session, request domain.ReactionRequest) error
 	SendFormatted(ctx context.Context, session domain.Session, request domain.FormattedMessageRequest) (domain.MessageResult, error)
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)

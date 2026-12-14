@@ -525,7 +525,8 @@
           "required": ["to", "text"],
           "properties": {
             "to": { "$ref": "#/components/schemas/Destination" },
-            "text": { "type": "string", "pattern": "\\S" }
+            "text": { "type": "string", "pattern": "\\S" },
+            "context": { "$ref": "#/components/schemas/TextMessageContext" }
           }
         } } } },
         "responses": {
@@ -540,19 +541,52 @@
         }
       }
     },
+    "/sessions/{name}/messages/template": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendHelloWorld",
+        "summary": "Enviar o template de teste hello_world pela sessão Cloud",
+        "description": "Use o nome da sessão Cloud configurada na instância e um número internacional cadastrado como destinatário de teste na Meta.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["to"],
+            "properties": { "to": { "type": "string", "examples": ["+12025550123"] } }
+          } }
+        } },
+        "responses": {
+          "200": { "description": "A Meta aceitou o envio. O ID começa com wamid.", "content": {
+            "application/json": { "schema": {
+              "type": "object",
+              "required": ["id", "status"],
+              "properties": {
+                "id": { "type": "string", "examples": ["wamid.TEST"] },
+                "status": { "type": "string", "enum": ["accepted"] }
+              }
+            } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha ou resposta inconclusiva da Graph API (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
     "/sessions/{name}/messages/edit": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "editText",
-        "summary": "Editar uma mensagem de texto enviada em conversa individual",
-        "description": "Exige uma sessão WORKING. Use o ID da mensagem original enviada pela própria sessão e o JID individual do destinatário.",
+        "summary": "Editar uma mensagem de texto própria no privado ou em grupo",
+        "description": "Exige uma sessão WORKING. Use o ID da mensagem original enviada pela própria sessão e o JID da conversa.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
             "required": ["id", "chat", "text"],
             "properties": {
               "id": { "type": "string", "minLength": 1, "description": "ID original devolvido no envio do texto." },
-              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] },
+              "chat": { "type": "string", "description": "JID individual (@s.whatsapp.net ou @lid) ou de grupo (@g.us).", "examples": ["12025550123@s.whatsapp.net", "12345@g.us"] },
               "text": { "type": "string", "minLength": 1, "description": "Novo conteúdo da mensagem." }
             }
           } }
@@ -573,15 +607,15 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "revokeMessage",
-        "summary": "Apagar para todos uma mensagem própria de conversa individual",
-        "description": "Exige uma sessão WORKING. Use o ID da mensagem original enviada pela própria sessão e o JID individual do destinatário.",
+        "summary": "Apagar para todos uma mensagem própria no privado ou em grupo",
+        "description": "Exige uma sessão WORKING. Use o ID da mensagem original enviada pela própria sessão e o JID da conversa.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
             "required": ["id", "chat"],
             "properties": {
               "id": { "type": "string", "minLength": 1, "description": "ID original devolvido no envio." },
-              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] }
+              "chat": { "type": "string", "description": "JID individual (@s.whatsapp.net ou @lid) ou de grupo (@g.us).", "examples": ["12025550123@s.whatsapp.net", "12345@g.us"] }
             }
           } }
         } },
@@ -601,16 +635,17 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "sendReaction",
-        "summary": "Reagir a uma mensagem recebida em conversa individual",
-        "description": "Exige uma sessão WORKING. Use o JID da conversa e o ID da mensagem recebida pela própria sessão.",
+        "summary": "Reagir a uma mensagem recebida no privado ou em grupo",
+        "description": "Exige uma sessão WORKING. Use o JID da conversa e o ID da mensagem recebida pela própria sessão. Em grupos, envie também o JID do autor original em sender.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
             "required": ["id", "chat", "emoji"],
             "properties": {
               "id": { "type": "string", "minLength": 1, "description": "ID da mensagem recebida." },
-              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12345@lid"] },
-              "emoji": { "type": "string", "minLength": 1, "description": "Um emoji com até 64 bytes em UTF-8.", "examples": ["👍"] }
+              "chat": { "type": "string", "description": "JID individual (@s.whatsapp.net ou @lid) ou de grupo (@g.us).", "examples": ["12345@lid", "12345@g.us"] },
+              "emoji": { "type": "string", "description": "Um emoji com até 64 bytes em UTF-8 para adicionar ou trocar a reação da sessão. Envie uma string vazia para removê-la.", "examples": ["👍", ""] },
+              "sender": { "type": "string", "description": "Obrigatório em grupos. JID individual do autor da mensagem original, retornado como from no webhook.", "examples": ["12345@lid"] }
             }
           } }
         } },
@@ -661,17 +696,22 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "sendContact",
-        "summary": "Enviar um cartão de contato",
-        "description": "Gera um vCard com nome e telefone internacional e envia à conversa individual ou ao grupo.",
+        "summary": "Enviar um ou mais cartões de contato",
+        "description": "Gera cartões vCard com nome e telefone internacional. Envie name e phone ou uma lista contacts na mesma mensagem.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
-            "required": ["to","name","phone"],
+            "required": ["to"],
             "properties": {
               "to": { "$ref": "#/components/schemas/Destination" },
-              "name": {"type":"string","minLength":1,"maxLength":255},
-              "phone": {"type":"string","pattern":"^\\+?[1-9][0-9]{7,14}$"}
-            }
+              "name": { "type": "string", "minLength": 1, "maxLength": 255, "x-go-omit-zero": true },
+              "phone": { "type": "string", "pattern": "^\\+?[1-9][0-9]{7,14}$", "x-go-omit-zero": true },
+              "contacts": { "type": "array", "minItems": 1, "x-go-omit-zero": true, "items": { "$ref": "#/components/schemas/ContactInput" } }
+            },
+            "oneOf": [
+              { "required": ["name", "phone"], "not": { "required": ["contacts"] } },
+              { "required": ["contacts"], "not": { "anyOf": [{ "required": ["name"] }, { "required": ["phone"] }] } }
+            ]
           } }
         } },
         "responses": {
@@ -751,17 +791,21 @@
       "post": {
         "operationId": "sendMedia",
         "summary": "Enviar um arquivo em uma sessão WORKING",
-        "description": "Envie os bytes no corpo. Use JPEG, PNG ou WebP para image, OGG, MPEG, MP4, AAC ou AMR para audio, MP4 ou 3GPP para video, qualquer Content-Type válido para document, ou WebP estático de 512 × 512 e até 100 KiB para sticker.",
+        "description": "Envie os bytes no corpo. Use JPEG, PNG ou WebP para image, OGG, MPEG, MP4, AAC ou AMR para audio, MP4 ou 3GPP para video e qualquer Content-Type válido para document. Stickers WebP de 512 × 512 aceitam até 100 KiB se estáticos e até 500 KiB se animados. Para kind=sticker, PNG e JPEG de até 4096 × 4096 pixels são convertidos localmente em WebP estático quando FFmpeg com libwebp está disponível.",
         "parameters": [
           { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Destination" } },
           { "name": "kind", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/MediaKind" } },
           { "name": "caption", "in": "query", "description": "Legenda de imagem, vídeo ou documento.", "schema": { "type": "string", "maxLength": 1024 } },
           { "name": "file_name", "in": "query", "description": "Nome sugerido do documento, sem barras ou caracteres de controle.", "schema": { "type": "string", "maxLength": 255 } },
-          { "name": "voice", "in": "query", "description": "Use true para nota de voz com kind=audio e Content-Type audio/ogg (Opus).", "schema": { "type": "boolean", "default": false } }
+          { "name": "voice", "in": "query", "description": "Use true para nota de voz com kind=audio e Content-Type audio/ogg (Opus).", "schema": { "type": "boolean", "default": false } },
+          { "name": "gif", "in": "query", "description": "Use true para reproduzir um MP4 curto como GIF nativo. Requer kind=video.", "schema": { "type": "boolean", "default": false } },
+          { "name": "video_note", "in": "query", "description": "Use true para enviar um MP4 quadrado como vídeo circular. Requer kind=video e duration_seconds. Não admite gif, caption ou file_name.", "schema": { "type": "boolean", "default": false } },
+          { "name": "duration_seconds", "in": "query", "description": "Duração real, em segundos, exigida somente para video_note=true.", "schema": { "type": "integer", "minimum": 1, "maximum": 60 } },
+          { "name": "pack_name", "in": "query", "description": "Nome exigido para kind=sticker_pack. Envie um ZIP com tray.png de 252 × 252 e de 3 a 30 WebPs de 512 × 512 na raiz. caption pode descrever o pacote.", "schema": { "type": "string", "minLength": 1, "maxLength": 128 } }
         ],
         "requestBody": { "required": true, "description": "Arquivo não vazio com até ZYLPHER_MEDIA_MAX_BYTES bytes.",
           "content": { "image/jpeg": {}, "image/png": {}, "image/webp": {}, "audio/ogg": {}, "audio/mpeg": {}, "audio/mp4": {},
-            "audio/aac": {}, "audio/amr": {}, "video/mp4": {}, "video/3gpp": {}, "application/octet-stream": {}, "*/*": {} }
+            "audio/aac": {}, "audio/amr": {}, "video/mp4": {}, "video/3gpp": {}, "application/zip": {}, "application/octet-stream": {}, "*/*": {} }
         },
         "responses": {
           "200": { "$ref": "#/components/responses/MessageSent" },
@@ -772,6 +816,7 @@
           "413": { "$ref": "#/components/responses/MediaTooLarge" },
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "503": { "description": "Conversão de PNG ou JPEG indisponível (sticker_encoder_unavailable).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
       }
@@ -858,7 +903,7 @@
       "SessionName": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
       "MediaID": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
       "SHA256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-      "MediaKind": { "type": "string", "enum": ["image", "audio", "video", "document", "sticker"] },
+      "MediaKind": { "type": "string", "enum": ["image", "audio", "video", "document", "sticker", "sticker_pack"] },
       "Destination": {
         "type": "string",
         "description": "Número de 8 a 15 dígitos com DDI, sem zero inicial e com + opcional, JID individual @s.whatsapp.net ou @lid, ou JID de grupo @g.us listado em GET /sessions/{name}/groups. Para responder na mesma sessão, use payload.group_jid de message.received no grupo ou payload.from em conversa individual. Identificadores de dispositivo são removidos.",
@@ -1008,7 +1053,39 @@
           "location": { "$ref": "#/components/schemas/ReceivedLocation" },
           "contacts": { "type": "array", "items": { "$ref": "#/components/schemas/ReceivedContactCard" } },
           "poll": { "$ref": "#/components/schemas/ReceivedPoll" },
-          "poll_vote": { "$ref": "#/components/schemas/ReceivedPollVote" }
+          "poll_vote": { "$ref": "#/components/schemas/ReceivedPollVote" },
+          "reaction": { "$ref": "#/components/schemas/ReceivedReaction" },
+          "video_note": { "$ref": "#/components/schemas/ReceivedVideoNote" },
+          "view_once": { "type": "boolean", "description": "Presente como true para visualização única. O evento contém apenas metadados da mensagem." },
+          "sticker_pack": { "$ref": "#/components/schemas/ReceivedStickerPack" },
+          "context": { "$ref": "#/components/schemas/TextMessageContext" }
+        }
+      },
+      "TextMessageContext": {
+        "type": "object",
+        "properties": {
+          "reply_to": {
+            "type": "object", "required": ["id", "text"],
+            "properties": {
+              "id": { "type": "string", "description": "ID da mensagem citada na mesma conversa." },
+              "text": { "type": "string", "description": "Texto original. No envio, deve estar preenchido." },
+              "sender": { "type": "string", "description": "JID individual do autor original. Obrigatório ao citar em grupo." }
+            }
+          },
+          "forward": {
+            "type": "object",
+            "properties": { "count": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "Contagem de encaminhamentos. No envio, informe a contagem anterior ou deixe zero para o primeiro encaminhamento." } }
+          },
+          "link": {
+            "type": "object", "required": ["url"],
+            "properties": {
+              "url": { "type": "string", "description": "URL HTTP(S) presente como token no texto da mensagem." },
+              "title": { "type": "string", "description": "Título da prévia. Informe título ou descrição." },
+              "description": { "type": "string", "description": "Descrição da prévia fornecida pelo cliente." }
+            }
+          },
+          "mentions": { "type": "array", "description": "JIDs individuais mencionados em um grupo.", "items": { "type": "string" } },
+          "mention_all": { "type": "boolean", "description": "Menção coletiva em grupo. No envio, inclua @all como token no texto." }
         }
       },
       "ReceivedLocation": {
@@ -1019,6 +1096,35 @@
         "type": "object", "required": ["name", "vcard"],
         "properties": { "name": { "type": "string" }, "vcard": { "type": "string" } }
       },
+      "ContactInput": {
+        "type": "object", "required": ["name", "phone"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "phone": { "type": "string", "pattern": "^\\+?[1-9][0-9]{7,14}$" }
+        }
+      },
+      "ReceivedVideoNote": {
+        "type": "object", "required": ["duration_seconds"],
+        "description": "Metadados de uma mensagem de vídeo circular, com reprodução no WhatsApp.",
+        "properties": { "duration_seconds": { "type": "integer", "minimum": 0, "description": "Duração informada pelo remetente, ou zero se ausente." } }
+      },
+      "ReceivedStickerPack": {
+        "type": "object", "required": ["id", "name", "stickers"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "publisher": { "type": "string" },
+          "stickers": { "type": "array", "items": {
+            "type": "object", "required": ["file_name"],
+            "properties": {
+              "file_name": { "type": "string" },
+              "animated": { "type": "boolean" },
+              "emojis": { "type": "array", "items": { "type": "string" } },
+              "label": { "type": "string" }
+            }
+          } }
+        }
+      },
       "ReceivedPoll": {
         "type": "object", "required": ["question", "options", "max_selections"],
         "properties": { "question": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } }, "max_selections": { "type": "integer", "minimum": 0 } }
@@ -1026,6 +1132,13 @@
       "ReceivedPollVote": {
         "type": "object", "required": ["poll_id", "option_hashes", "timestamp_ms"],
         "properties": { "poll_id": { "type": "string" }, "option_hashes": { "type": "array", "description": "Seleção completa do remetente. Um array vazio indica retirada do voto. Compare o SHA-256 hexadecimal com o nome exato de cada opção.", "items": { "$ref": "#/components/schemas/SHA256" } }, "timestamp_ms": { "type": "integer", "format": "int64" } }
+      },
+      "ReceivedReaction": {
+        "type": "object", "required": ["message_id", "emoji"],
+        "properties": {
+          "message_id": { "type": "string", "description": "ID da mensagem original à qual o remetente reagiu." },
+          "emoji": { "type": "string", "description": "Emoji atual da reação. Uma string vazia indica remoção." }
+        }
       },
       "ReceivedMedia": {
         "type": "object",
@@ -1037,6 +1150,8 @@
           "size": { "type": "integer", "format": "int64", "minimum": 0 },
           "sha256": { "$ref": "#/components/schemas/SHA256" },
           "voice": { "type": "boolean" },
+          "animated": { "type": "boolean", "description": "Presente como true em figurinhas animadas." },
+          "gif": { "type": "boolean", "description": "Presente como true em vídeos MP4 reproduzidos como GIF." },
           "file_name": { "type": "string" }
         }
       },

@@ -248,6 +248,281 @@ HTTP por motor. O tempo até abrir a imagem no aparelho permanece sem medição.
 [Envio de imagem no WAHA](https://waha.devlike.pro/docs/how-to/send-messages/) ·
 [Envio de mídia na Evolution API](https://doc.evolution-api.com/v2/api-reference/message-controller/send-media)
 
+## Prova de envio de documento ao grupo
+
+Em 8 de dezembro, cada motor enviou o mesmo arquivo de texto sintético
+de 7.040 bytes ao grupo usado na prova de imagem. A segunda conta foi
+observada em uma sessão independente do WAHA GOWS. O tempo até observar
+o anexo começa no pedido HTTP e termina quando a API receptora retorna
+o mesmo identificador. Entre consultas houve uma pausa de 250 ms quando
+o anexo ainda estava indisponível.
+
+| Motor | HTTP de envio | Resposta da API (ms) | Até observar na segunda conta (ms) |
+| --- | ---: | ---: | ---: |
+| Zylpher `e506263` | 200 | 1.152,37 | 1.424,80 |
+| WAHA GOWS `2026.11.1` | 201 | 1.071,17 | 1.083,62 |
+| Evolution API Baileys `2.3.8` | 201 | 1.030,88 | 1.305,05 |
+
+O receptor baixou os três arquivos, conferiu o nome e confirmou os
+bytes exatos e o mesmo SHA-256. Foi um envio por motor. Os cinco
+pareamentos permaneceram ativos.
+[Dados dos envios e downloads](benchmarks/2026-12-08-group-document-wsl2.json)
+
+### Série de latência para o mesmo documento
+
+Em 8 de dezembro, foram feitos 12 envios por motor com o mesmo arquivo
+e grupo. A ordem do primeiro motor alternou a cada rodada. A segunda
+conta começou a consultar o histórico antes do POST, com pausas de
+50 ms entre consultas sem resultado. Cada chegada foi confirmada pelo
+ID do WhatsApp. O maior tempo observado em cada série de 12 amostras
+corresponde ao p95 pelo método de posto mais próximo.
+
+| Motor | API p50 (ms) | API p95 (ms) | Observação p50 (ms) | Observação p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Zylpher `e506263` | 424,44 | 1.029,12 | 490,35 | 1.094,14 |
+| WAHA GOWS `2026.11.1` | 386,28 | 695,54 | 416,61 | 713,46 |
+| Evolution API Baileys `2.3.8` | 580,00 | 808,86 | 732,98 | 1.220,90 |
+
+O WAHA obteve o menor tempo nos quatro indicadores. A diferença mais
+alta entre Zylpher e WAHA foi de 380,68 ms no p95 até a observação. Para
+medir a contribuição de cada etapa do Zylpher, o rastreamento separa
+leitura do corpo, espera pelo bloqueio, upload, confirmação do WhatsApp,
+gravação da conversa e despacho do webhook.
+[Amostras da série](benchmarks/2026-12-08-group-document-latency-wsl2.json)
+
+### Texto no privado durante upload para o grupo
+
+Na versão publicada `e506263`, quatro pares de testes alternaram entre
+texto no privado sozinho e texto iniciado cerca de 50 ms depois de um
+upload do mesmo documento para o grupo. A mediana do texto passou de
+203,87 ms para 624,67 ms. A prova usa as mesmas duas contas de teste e
+mede a resposta completa da API.
+[Amostras da contenção](benchmarks/2026-12-08-group-media-contention-wsl2.json)
+
+A versão experimental deixou o upload de grupo avançar em paralelo com
+o texto no privado. Foram feitos seis pares iniciais e uma confirmação
+com oito pares alternados, ambos no mesmo pareamento de diagnóstico.
+Na confirmação, a consulta ao receptor iniciou antes do POST, com
+pausas de 10 ms entre consultas sem resultado. O tempo do webhook de
+documento inclui o download no receptor.
+
+| Métrica na confirmação | Serial p50 / p95 (ms) | Experimental p50 / p95 (ms) |
+| --- | ---: | ---: |
+| API do texto no privado | 648,56 / 745,15 | 218,59 / 264,06 |
+| Webhook do texto no privado | 779,53 / 930,22 | 350,80 / 437,08 |
+| API do documento no grupo | 431,68 / 486,86 | 521,06 / 674,75 |
+| Webhook do documento no grupo | 692,82 / 926,76 | 743,86 / 1.865,85 |
+
+Os 16 documentos da confirmação chegaram com o SHA-256 esperado, e os
+16 textos foram correlacionados por ID. O rastreamento da série inicial
+mostrou até 134,01 ms de espera do documento pelo bloqueio de envio
+depois do upload. O comportamento serial foi mantido devido à regressão
+do documento. As marcações de rastreamento permitem medir novamente o
+upload, a confirmação do WhatsApp e a gravação da conversa sem mudar a
+resposta da API. Com oito amostras por condição, o p95 é o maior valor
+observado.
+[Resultados e etapas do A/B](benchmarks/2026-12-08-group-media-ab-wsl2.json)
+
+### SQLite e latência do envio de documento
+
+Em 8 de dezembro, o mesmo pareamento de diagnóstico foi usado em três
+rodadas no WSL 2. Cada rodada mediu 12 documentos de 7.040 bytes no
+grupo e 12 textos no privado, enviados em sequência e com primeira
+operação alternada. Um envio de cada tipo aqueceu a sessão antes da
+coleta. A primeira conta recebeu as mensagens da instância de
+diagnóstico. Após a resposta HTTP, a sonda consultou o registro do
+webhook assinado, com pausas de 20 ms entre consultas sem resultado.
+
+| Métrica (ms) | Journal padrão p50 / p95 | WAL p50 / p95 | Repetição WAL p50 / p95 |
+| --- | ---: | ---: | ---: |
+| API do documento | 333,17 / 358,51 | 323,64 / 369,99 | 331,61 / 396,82 |
+| Webhook do documento | 442,74 / 461,51 | 452,82 / 1.496,40 | 479,41 / 1.356,08 |
+| API do texto | 154,64 / 167,90 | 124,62 / 145,14 | 124,84 / 145,69 |
+| Webhook do texto | 208,26 / 230,46 | 211,84 / 1.201,89 | 202,84 / 269,49 |
+
+Os 36 documentos chegaram com SHA-256 íntegro. A etapa de gravação da
+conversa caiu de 12,22 ms para 4,73 e 4,49 ms na mediana dos rastros.
+O rastreamento registrou zero aberturas TLS pelo transporte HTTP durante
+40 uploads capturados em sessão aquecida. O p95 é o máximo de cada
+série de 12 medições pelo método de posto mais próximo.
+
+O journal padrão segue no produto porque o p95 do documento subiu nas
+duas séries WAL. A instância de diagnóstico continuou
+pareada com WAL. A tentativa de voltar ao journal padrão com o banco
+aberto retornou `database is locked`, o que impediu alternar os modos na
+mesma sessão. Os seis pareamentos continuaram ativos. O código registra
+reutilização da conexão, envio do POST e primeiro byte da resposta no
+rastreamento de upload. O rastreamento de recepção separa download e
+gravação do anexo.
+[Amostras e etapas da comparação](benchmarks/2026-12-08-group-document-journal-wsl2.json)
+
+### Rastreamento do documento até o webhook
+
+Em 8 de dezembro, o Zylpher de diagnóstico enviou o arquivo de 7.040
+bytes da segunda conta ao grupo. O Zylpher da primeira conta baixou e
+salvou o documento, enviou o webhook assinado ao receptor e recebeu
+HTTP 204 após a gravação no SQLite. O ID de envio foi conferido no
+webhook, e o SHA-256 foi conferido no anexo e no arquivo salvo. A coleta
+usou eventos de arquivo e tempos de pacotes na rede da instância que
+recebeu a mensagem. O artefato registra tempos, contagens e a
+conferência de integridade.
+
+| Etapa em conexão aquecida (ms) | p50 | p95 |
+| --- | ---: | ---: |
+| Início da chamada até resposta da API de envio | 341,40 | 510,99 |
+| Resposta da API até o primeiro tráfego HTTPS associado ao download | 100,91 | 130,72 |
+| Do primeiro pacote até o último payload HTTPS associado ao download | 3,93 | 5,38 |
+| Gravação do binário e dos metadados do anexo | 0,34 | 1,02 |
+| Metadados salvos até o POST do webhook | 26,28 | 75,69 |
+| POST até o HTTP 204 do receptor | 29,83 | 44,73 |
+| Início da chamada até o HTTP 204 do webhook | 503,40 | 620,44 |
+
+Foram 12 envios. O p95 é o maior valor observado em cada etapa pelo
+método de posto mais próximo. O fluxo HTTPS foi associado ao anexo pelo
+volume recebido, pela proximidade da gravação do arquivo e pela
+separação do socket persistente do WhatsApp.
+
+Uma série adicional de seis envios observou **quatro transações SQLite
+antes do download em todas as amostras**. Da última atividade de entrada
+observada no socket do WhatsApp até o início do fluxo HTTPS, a mediana
+foi de 60,82 ms. Os arquivos de journal do banco `whatsapp.db` ficaram
+abertos por 54,64 ms nessa janela, na mediana da soma por amostra. A
+mediana da proporção por amostra foi de 90%. Houve ainda uma transação
+de enfileiramento do webhook com mediana de 16,51 ms e uma transação no
+receptor com mediana de 18,21 ms.
+
+Após 100 s sem envios, uma amostra abriu outra conexão TCP. O fluxo
+HTTPS levou 15,42 ms, e o webhook respondeu em 574,11 ms desde o início
+do envio. Os quatro journals anteriores ao download somaram 61,40 ms
+naquela amostra.
+
+O código grava a atividade da conversa antes de começar o download. O
+banco monitorado também recebe gravações feitas pela biblioteca WhatsApp.
+A captura de arquivo localiza as quatro transações, sem atribuir um
+comando SQL específico a cada uma. O foco para a próxima comparação é
+o SQLite do Zylpher que **recebe** a mensagem, onde se concentrou a
+espera antes do download.
+[Tempos, integridade e estado dos pareamentos](benchmarks/2026-12-08-group-document-webhook-stages-wsl2.json)
+
+### WAL no Zylpher que recebe o documento
+
+No mesmo processo e pareamento, foram medidos 20 documentos de 7.040 bytes
+no grupo e 20 textos no privado por série. A linha de base usou `DELETE`.
+As duas séries seguintes usaram WAL apenas no `whatsapp.db` do Zylpher
+que recebeu as mensagens. O emissor, a fila de webhooks e o banco que
+registra o POST conservaram suas configurações. Cada série alternou a
+ordem de documento e texto. O mesmo ID foi conferido no evento assinado,
+com HTTP 204 após a gravação no receptor.
+
+| Medida (ms) | DELETE p50 / p95 | WAL p50 / p95 | WAL repetição p50 / p95 |
+| --- | ---: | ---: | ---: |
+| Início do envio até webhook do documento | 421,13 / 481,93 | 400,84 / 519,01 | 407,81 / 446,63 |
+| Resposta da API até webhook do documento | 88,85 / 100,36 | 51,15 / 60,32 | 45,96 / 61,21 |
+| Última entrada do socket WhatsApp até início do HTTPS | 64,21 / 76,57 | 23,66 / 30,43 | 22,32 / 33,83 |
+| POST até HTTP 204 do webhook do documento | 17,40 / 20,81 | 23,97 / 30,52 | 19,85 / 27,31 |
+| Início do envio até webhook do texto | 186,17 / 197,98 | 172,03 / 188,01 | 166,21 / 181,08 |
+
+O intervalo entre a resposta da API e o webhook do documento caiu 42,4%
+e 48,3% na mediana. A espera antes do download caiu nas duas séries WAL.
+Na primeira, o p95 de ponta a ponta subiu junto com o p95 da API de
+envio, de 393,27 para 468,85 ms. Na repetição, a API teve p95 de 398,68 ms
+e o p95 total caiu para 446,63 ms. Os percentis usam o posto mais próximo.
+Cada p95 corresponde ao 19º valor de uma série de 20 amostras.
+
+Os 60 documentos tiveram SHA-256 conferido, os 60 textos foram
+correlacionados por ID e todos os 120 webhooks responderam com HTTP 204.
+Os seis pareamentos continuaram ativos. O SQLite retornou
+`database is locked` na tentativa de voltar a `DELETE` com o banco em uso.
+O WAL permaneceu restrito à instância de teste, com `quick_check` válido.
+A comparação foi sequencial, com uma linha de base seguida de duas
+séries WAL. A configuração padrão do produto continua em `DELETE`.
+[Amostras, percentis e estado final](benchmarks/2026-12-08-receiver-wal-webhook-wsl2.json)
+
+### Confirmação do p95 com DELETE e WAL alternados
+
+O Zylpher da primeira conta enviou o documento de 7.040 bytes ao grupo
+e o texto de controle ao privado da segunda conta. A nova instância
+isolada da segunda conta recebeu todas as mensagens. O mesmo processo,
+pareamento e socket do WhatsApp foram usados nas 12 rodadas, com troca
+entre `DELETE` e WAL no `whatsapp.db` a cada rodada. A troca fechou
+conexões ociosas do SQLite, preservou a sincronização `FULL` e incluiu
+uma verificação de integridade. O aquecimento ficou fora das amostras.
+
+| Medida (ms) | DELETE p50 / p95 | WAL p50 / p95 |
+| --- | ---: | ---: |
+| Início do envio até webhook do documento | 527,15 / 625,45 | 505,92 / 554,31 |
+| Resposta da API até webhook do documento | 99,21 / 116,83 | 55,08 / 73,32 |
+| Última entrada no socket do WhatsApp até início do HTTPS | 101,75 / 116,11 | 39,44 / 52,93 |
+| POST até HTTP 204 do webhook do documento | 11,15 / 13,56 | 21,23 / 25,48 |
+| Início do envio até webhook do texto | 267,55 / 285,25 | 236,73 / 257,41 |
+
+O p95 de ponta a ponta caiu 11,4% para o documento e 9,8% para o texto.
+A etapa de maior ganho foi antes do início do download. O p95 do POST
+até o 204 do receptor do webhook subiu nesta rodada. Esse banco manteve
+sua configuração durante o teste. Cada tipo teve 24 amostras por modo.
+O p95 corresponde ao 23º valor ordenado pelo método do posto mais próximo.
+
+Os 96 webhooks responderam com HTTP 204. Os 48 documentos foram
+conferidos por SHA-256, e os 48 textos foram correlacionados por ID. Ao
+final, a instância do teste voltou para `DELETE` e os sete pareamentos
+continuaram ativos. O controle de journal foi compilado apenas para o
+receptor isolado do ensaio.
+[Rodadas, amostras e verificação final](benchmarks/2026-12-08-receiver-wal-alternating-wsl2.json)
+
+## Lote de fechamento do comparativo de envios
+
+Em 8 de dezembro, as mesmas duas contas e o mesmo grupo foram usados
+para medir Zylpher `e506263`, WAHA GOWS `2026.11.1` e Evolution API
+Baileys `2.3.8` no WSL 2. A ordem dos motores alternou a cada rodada.
+Foram oito envios por operação e motor com formato equivalente. A
+latência até o webhook termina no HTTP 204 do mesmo receptor Zylpher
+da segunda conta. Cada ID foi conferido no evento persistido. O p95
+pelo método de posto mais próximo é o maior valor das oito amostras.
+
+| Formato | Motor | API p50 / p95 (ms) | Webhook p50 / p95 (ms) |
+| --- | --- | ---: | ---: |
+| Texto | Zylpher | 213,14 / 232,58 | 314,17 / 343,54 |
+| Texto | WAHA GOWS | 169,29 / 632,76 | 340,64 / 850,95 |
+| Texto | Evolution API | 330,45 / 642,08 | 480,40 / 846,83 |
+| Imagem JPEG | Zylpher | 582,09 / 721,89 | 868,48 / 1.203,16 |
+| Imagem JPEG | WAHA GOWS | 519,25 / 768,20 | 767,35 / 996,43 |
+| Imagem JPEG | Evolution API | 689,54 / 1.183,03 | 1.118,22 / 1.454,42 |
+| Vídeo MP4 | Zylpher | 471,37 / 528,44 | 563,28 / 627,27 |
+| Vídeo MP4 | WAHA GOWS | 523,53 / 1.638,82 | 686,58 / 1.786,39 |
+| Vídeo MP4 | Evolution API | 624,58 / 1.002,26 | 763,74 / 1.147,09 |
+| Nota de voz | Zylpher | 450,79 / 476,86 | 545,81 / 557,88 |
+| Nota de voz | WAHA GOWS | 431,79 / 550,19 | 582,89 / 690,11 |
+| Nota de voz | Evolution API | 566,06 / 758,85 | 711,18 / 912,95 |
+| Áudio MP3 | Zylpher | 417,76 / 440,11 | 516,56 / 529,60 |
+| Áudio MP3 | WAHA GOWS | Entregue como documento | Fora da comparação de áudio |
+| Áudio MP3 | Evolution API | 565,06 / 602,06 | 704,35 / 759,08 |
+
+Os 113 envios tiveram HTTP 204 no webhook. Em 112, o formato recebido
+correspondeu ao cenário. A rota `/api/sendFile` do WAHA entregou o
+MP3 como documento. Os outros dois motores entregaram áudio comum.
+Na imagem, a Evolution API recodificou a entrada JPEG de 7.320 bytes
+para 6.247 bytes. O SHA-256 conferiu com o arquivo armazenado pelo
+receptor em todos os anexos. Zylpher e WAHA preservaram os bytes da
+imagem, e os três preservaram vídeo e nota de voz.
+[Envio de arquivos no WAHA](https://waha.devlike.pro/docs/how-to/send-messages/#send-file) ·
+[Preparação de mídia da Evolution API 2.3.8](https://raw.githubusercontent.com/evolution-foundation/evolution-api/2.3.8/src/api/integrations/channel/whatsapp/whatsapp.baileys.service.ts#L2523-L2551)
+
+Também foram exercitados o download de áudio, nota de voz e vídeo pela
+API pública do Zylpher receptor, com HTTP 200 e SHA-256 correspondente
+ao arquivo original. Em nove chamadas de recibo de leitura, com três
+mensagens distintas por motor, as APIs aceitaram todas as operações.
+As medianas foram 1,58 ms no Zylpher, 4,75 ms no WAHA e 6,26 ms na
+Evolution API. A prova do recibo termina na resposta da API. A
+exibição dos tiques no aparelho ficou pendente neste lote.
+
+O lote encerra a rodada de benchmarks de envios com os três motores.
+As provas de desvinculação descartável e da Cloud API seguem na matriz
+de cobertura, com critérios próprios. O WAHA principal participou de
+todas as operações previstas. A instância auxiliar já reportava
+`FAILED` antes do lote. Os seis pareamentos que estavam ativos
+continuaram ativos até o fim.
+[Amostras dos envios, recibos e downloads](benchmarks/2026-12-08-media-parity-final-wsl2.json)
+
 ## Prova de edição e revogação em conversa individual
 
 Cada motor enviou um texto de teste para a única outra conta do

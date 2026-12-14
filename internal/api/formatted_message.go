@@ -34,26 +34,51 @@ func (s *Server) handleSendLocation(w http.ResponseWriter, r *http.Request) {
 
 var vCardText = strings.NewReplacer(`\`, `\\`, `;`, `\;`, `,`, `\,`)
 
+type contactInput struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
 func (s *Server) handleSendContact(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		To    string `json:"to"`
-		Name  string `json:"name"`
-		Phone string `json:"phone"`
+		To       string         `json:"to"`
+		Name     *string        `json:"name"`
+		Phone    *string        `json:"phone"`
+		Contacts []contactInput `json:"contacts"`
 	}
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	name := strings.TrimSpace(request.Name)
-	_, phone, err := engine.ParseDestination(request.Phone)
-	if err != nil || strings.Contains(phone, "@") || name == "" ||
-		utf8.RuneCountInString(name) > 255 || strings.ContainsFunc(name, unicode.IsControl) {
+	inputs := request.Contacts
+	if inputs == nil && request.Name != nil && request.Phone != nil {
+		inputs = []contactInput{{Name: *request.Name, Phone: *request.Phone}}
+	} else if len(inputs) == 0 || request.Name != nil || request.Phone != nil {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
+	}
+	cards := make([]domain.ContactCard, 0, len(inputs))
+	for _, input := range inputs {
+		card, ok := contactCard(input)
+		if !ok {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
+		cards = append(cards, card)
+	}
+	s.sendFormatted(w, r, domain.FormattedMessageRequest{To: request.To, Contacts: cards})
+}
+
+func contactCard(input contactInput) (domain.ContactCard, bool) {
+	name := strings.TrimSpace(input.Name)
+	_, phone, err := engine.ParseDestination(input.Phone)
+	if err != nil || strings.Contains(phone, "@") || name == "" ||
+		utf8.RuneCountInString(name) > 255 || strings.ContainsFunc(name, unicode.IsControl) {
+		return domain.ContactCard{}, false
 	}
 	escaped := vCardText.Replace(name)
 	card := "BEGIN:VCARD\r\nVERSION:3.0\r\nN:" + escaped + ";;;;\r\nFN:" + escaped +
 		"\r\nTEL;TYPE=CELL;waid=" + phone + ":+" + phone + "\r\nEND:VCARD\r\n"
-	s.sendFormatted(w, r, domain.FormattedMessageRequest{To: request.To, Contact: &domain.ContactCard{Name: name, VCard: card}})
+	return domain.ContactCard{Name: name, VCard: card}, true
 }
 
 func (s *Server) handleSendPoll(w http.ResponseWriter, r *http.Request) {

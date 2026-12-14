@@ -36,6 +36,17 @@ func TestReceivedWhatsAppFormats(t *testing.T) {
 	if !ok || len(got.Contacts) != 1 || got.Contacts[0].Name != "Teste" {
 		t.Fatalf("received contact = %+v, ok = %t", got, ok)
 	}
+	cards := []domain.ContactCard{{Name: "Primeiro", VCard: "vcard1"}, {Name: "Segundo", VCard: "vcard2"}}
+	event.Message = contactMessage(cards)
+	got, ok = adapter.receivedFormatted(t.Context(), "default", device, event)
+	if !ok || event.Message.GetContactsArrayMessage() == nil || !slices.Equal(got.Contacts, cards) {
+		t.Fatalf("received contact batch = %+v, ok = %t", got, ok)
+	}
+	event.Message = mediaMessage(domain.MediaMessageRequest{Kind: domain.MediaVideo, VideoNoteSeconds: 2}, whatsmeow.UploadResponse{})
+	got, ok = adapter.receivedFormatted(t.Context(), "default", device, event)
+	if !ok || got.VideoNote == nil || got.VideoNote.DurationSeconds != 2 || got.Media != nil {
+		t.Fatalf("received video note = %+v, ok = %t", got, ok)
+	}
 	event.Message = &waE2E.Message{PollCreationMessageV3: (&whatsmeow.Client{}).BuildPollCreation("Qual?", []string{"A", "B"}, 1).GetPollCreationMessage()}
 	got, ok = adapter.receivedFormatted(t.Context(), "default", device, event)
 	if !ok || got.Poll == nil || got.Poll.Question != "Qual?" || !slices.Equal(got.Poll.Options, []string{"A", "B"}) || got.Poll.MaxSelections != 1 {
@@ -82,12 +93,33 @@ func TestGroupPollVoteRoundTrip(t *testing.T) {
 func TestStaticSticker(t *testing.T) {
 	// Solid-color 512×512 lossless WebP.
 	data, err := base64.StdEncoding.DecodeString("UklGRi4AAABXRUJQVlA4TCIAAAAv/8F/AAdQumr0q/8BgUCyv/cMRfQ/4z//+c9//vOf//wf")
-	if err != nil || !ValidStaticSticker(data) || ValidStaticSticker(data[:len(data)-1]) {
+	animated, valid := StickerFormat(data)
+	_, truncated := StickerFormat(data[:len(data)-1])
+	if err != nil || animated || !valid || truncated {
 		t.Fatalf("WebP validation, decode error = %v", err)
 	}
 	message := mediaMessage(domain.MediaMessageRequest{Kind: domain.MediaSticker}, whatsmeow.UploadResponse{FileLength: uint64(len(data))})
 	part, ok := mediaPart(message)
 	if !ok || part.info.Kind != domain.MediaSticker || part.declared != uint64(len(data)) || uploadType(part.info.Kind) != whatsmeow.MediaImage {
 		t.Fatalf("sticker attachment = %+v, ok = %t", part, ok)
+	}
+}
+
+func TestAnimatedSticker(t *testing.T) {
+	// Two solid-color frames in a 512×512 lossless WebP.
+	data, err := base64.StdEncoding.DecodeString("UklGRqQAAABXRUJQVlA4WAoAAAACAAAA/wEA/wEAQU5JTQYAAAD/////AABBTk1GOAAAAAAAAAAAAP8BAP8BAPQBAAJWUDhMIAAAAC//wX8ABxD1j/4HBALJ/t4zFNH/jP/85z//+c9//vN/QU5NRjgAAAAAAAAAAAD/AQD/AQD0AQAAVlA4TCAAAAAv/8F/AAcQ0f/+BwQCyf7eMxTR/4z//Oc///nPf/7zfw==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if animated, valid := StickerFormat(data); !animated || !valid {
+		t.Fatalf("sticker = animated %t, valid %t", animated, valid)
+	}
+	if _, valid := StickerFormat(data[:len(data)-1]); valid {
+		t.Fatal("accepted a truncated animation")
+	}
+	frame := bytes.Index(data, []byte("ANMF")) + 8
+	data[frame] = 1 // Full-width frame shifted two pixels beyond the canvas.
+	if _, valid := StickerFormat(data); valid {
+		t.Fatal("accepted an animation frame outside the canvas")
 	}
 }

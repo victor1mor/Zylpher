@@ -1,14 +1,22 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
@@ -61,6 +69,87 @@ func TestSendMediaFlow(t *testing.T) {
 	res = sendMedia(t, router, "to=5511999999999&kind=document&file_name=nota.pdf&caption=segue", "application/pdf", []byte("%PDF"))
 	if res.Code != http.StatusOK || eng.last.FileName != "nota.pdf" || eng.last.Caption != "segue" {
 		t.Fatalf("document: status %d, engine %#v", res.Code, eng.last)
+	}
+	res = sendMedia(t, router, "to=5511999999999&kind=video&gif=true", "video/mp4", []byte("mp4"))
+	if res.Code != http.StatusOK || !eng.last.GIF || eng.last.VideoNoteSeconds != 0 {
+		t.Fatalf("gif: status %d, engine %#v", res.Code, eng.last)
+	}
+	res = sendMedia(t, router, "to=5511999999999&kind=video&video_note=true&duration_seconds=2", "video/mp4", []byte("mp4"))
+	if res.Code != http.StatusOK || eng.last.GIF || eng.last.VideoNoteSeconds != 2 {
+		t.Fatalf("video note: status %d, engine %#v", res.Code, eng.last)
+	}
+}
+
+func TestCreateStickerFromImage(t *testing.T) {
+	router, _, eng := newMediaRouter(t, 1<<20)
+	const query = "to=5511999999999&kind=sticker"
+	if res := sendMedia(t, router, query, "image/png", []byte("invalid")); res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid PNG: status %d", res.Code)
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("FFmpeg required for the conversion proof")
+	}
+	source := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	source.Set(20, 10, color.White)
+	for _, fixture := range []struct {
+		mimeType string
+		encode   func(io.Writer, image.Image) error
+	}{
+		{"image/png", png.Encode},
+		{"image/jpeg", func(w io.Writer, img image.Image) error { return jpeg.Encode(w, img, nil) }},
+	} {
+		var input bytes.Buffer
+		if err := fixture.encode(&input, source); err != nil {
+			t.Fatal(err)
+		}
+		res := sendMedia(t, router, query, fixture.mimeType, input.Bytes())
+		if res.Code == http.StatusServiceUnavailable && strings.Contains(res.Body.String(), "sticker_encoder_unavailable") {
+			t.Skip("FFmpeg installation does not provide a working libwebp encoder")
+		}
+		animated, valid := engine.StickerFormat(eng.last.Data)
+		if res.Code != http.StatusOK || eng.last.Kind != domain.MediaSticker ||
+			eng.last.MimeType != "image/webp" || animated || !valid {
+			t.Fatalf("%s: status %d, payload %s, expected static WebP", fixture.mimeType, res.Code, res.Body)
+		}
+	}
+}
+
+func TestSendStickerPack(t *testing.T) {
+	router, _, eng := newMediaRouter(t, 1<<20)
+	sticker, err := base64.StdEncoding.DecodeString("UklGRi4AAABXRUJQVlA4TCIAAAAv/8F/AAdQumr0q/8BgUCyv/cMRfQ/4z//+c9//vOf//wf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"azul.webp", "../azul.webp"} {
+		var input bytes.Buffer
+		archive := zip.NewWriter(&input)
+		tray, err := archive.Create("tray.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(tray, image.NewRGBA(image.Rect(0, 0, 252, 252))); err != nil {
+			t.Fatal(err)
+		}
+		for _, fileName := range []string{name, "vermelho.webp", "verde.webp"} {
+			file, err := archive.Create(fileName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.Write(sticker); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := archive.Close(); err != nil {
+			t.Fatal(err)
+		}
+		res := sendMedia(t, router, "to=5511999999999&kind=sticker_pack&pack_name=Cores", "application/zip", input.Bytes())
+		if name == "azul.webp" {
+			if res.Code != http.StatusOK || eng.last.PackName != "Cores" || len(eng.last.PackStickers) != 3 {
+				t.Fatalf("valid pack: status %d, body %s", res.Code, res.Body)
+			}
+		} else if res.Code != http.StatusBadRequest {
+			t.Fatalf("invalid pack: status %d, body %s", res.Code, res.Body)
+		}
 	}
 }
 
@@ -115,6 +204,10 @@ func TestSendMediaRefusesInvalid(t *testing.T) {
 		{"to=5511999999999&kind=image", "text/html", []byte("x"), http.StatusBadRequest},
 		{"to=5511999999999&kind=image&voice=true", "image/png", []byte("x"), http.StatusBadRequest},
 		{"to=5511999999999&kind=audio&voice=true", "audio/mpeg", []byte("x"), http.StatusBadRequest},
+		{"to=5511999999999&kind=video&gif=true", "video/3gpp", []byte("x"), http.StatusBadRequest},
+		{"to=5511999999999&kind=video&gif=true&video_note=true&duration_seconds=2", "video/mp4", []byte("x"), http.StatusBadRequest},
+		{"to=5511999999999&kind=video&video_note=true", "video/mp4", []byte("x"), http.StatusBadRequest},
+		{"to=5511999999999&kind=video&video_note=true&duration_seconds=61", "video/mp4", []byte("x"), http.StatusBadRequest},
 		{"to=5511999999999&kind=audio&caption=oi", "audio/mpeg", []byte("x"), http.StatusBadRequest},
 		{"to=5511999999999&kind=document&file_name=../x", "application/pdf", []byte("x"), http.StatusBadRequest},
 		{"to=123&kind=image", "image/png", []byte("x"), http.StatusBadRequest},

@@ -276,8 +276,8 @@ func (w *WhatsApp) QRCode(ctx context.Context, _ domain.Session) (string, bool, 
 }
 
 func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error) {
-	return w.sendPayload(ctx, session, request.To, func(types.JID) (*waE2E.Message, error) {
-		return textMessage(request.Text), nil
+	return w.sendPayload(ctx, session, request.To, func(recipient types.JID) (*waE2E.Message, error) {
+		return buildTextMessage(request, recipient), nil
 	})
 }
 
@@ -326,17 +326,32 @@ func (w *WhatsApp) RevokeMessage(ctx context.Context, _ domain.Session, chat, id
 	})
 }
 
-func (w *WhatsApp) SendReaction(ctx context.Context, _ domain.Session, chat, id, emoji string) error {
-	return w.sendMessageUpdate(ctx, chat, func(client *whatsmeow.Client, jid types.JID) *waE2E.Message {
-		return client.BuildReaction(jid, jid, id, emoji)
-	})
-}
-
-func (w *WhatsApp) sendMessageUpdate(ctx context.Context, chat string, build func(*whatsmeow.Client, types.JID) *waE2E.Message) error {
-	jid, err := ParseIndividualChat(chat)
+func (w *WhatsApp) SendReaction(ctx context.Context, _ domain.Session, request domain.ReactionRequest) error {
+	chat, sender, err := ParseReactionTarget(request.Chat, request.Sender)
 	if err != nil {
 		return err
 	}
+	return w.sendMessageUpdateTo(ctx, chat, func(client *whatsmeow.Client, jid types.JID) *waE2E.Message {
+		return buildReaction(client, jid, sender, request)
+	})
+}
+
+func buildReaction(client *whatsmeow.Client, chat, sender types.JID, request domain.ReactionRequest) *waE2E.Message {
+	if chat.Server != types.GroupServer {
+		sender = chat
+	}
+	return client.BuildReaction(chat, sender, request.ID, request.Emoji)
+}
+
+func (w *WhatsApp) sendMessageUpdate(ctx context.Context, chat string, build func(*whatsmeow.Client, types.JID) *waE2E.Message) error {
+	jid, err := ParseChatJID(chat)
+	if err != nil {
+		return err
+	}
+	return w.sendMessageUpdateTo(ctx, jid, build)
+}
+
+func (w *WhatsApp) sendMessageUpdateTo(ctx context.Context, jid types.JID, build func(*whatsmeow.Client, types.JID) *waE2E.Message) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	client := w.client
@@ -361,7 +376,7 @@ func (w *WhatsApp) sendMessageUpdate(ctx context.Context, chat string, build fun
 		}
 		jid = lid
 	}
-	_, err = client.SendMessage(ctx, jid, build(client, jid))
+	_, err := client.SendMessage(ctx, jid, build(client, jid))
 	if err != nil {
 		return sendError(err)
 	}
@@ -761,13 +776,35 @@ func ParseGroupJID(input string) (types.JID, error) {
 	return jid, nil
 }
 
-// ParseIndividualChat accepts only explicit individual JIDs.
-func ParseIndividualChat(input string) (types.JID, error) {
+// ParseChatJID accepts explicit individual and group JIDs.
+func ParseChatJID(input string) (types.JID, error) {
 	jid, canonical, err := ParseDestination(input)
-	if err != nil || !strings.Contains(canonical, "@") || jid.Server == types.GroupServer {
+	if err != nil || !strings.Contains(canonical, "@") {
 		return types.EmptyJID, domain.ErrInvalidInput
 	}
 	return jid, nil
+}
+
+// ParseIndividualChat accepts only explicit individual JIDs.
+func ParseIndividualChat(input string) (types.JID, error) {
+	jid, err := ParseChatJID(input)
+	if err != nil || jid.Server == types.GroupServer {
+		return types.EmptyJID, domain.ErrInvalidInput
+	}
+	return jid, nil
+}
+
+// ParseReactionTarget uses the peer in private chats and the original sender in groups.
+func ParseReactionTarget(chat, sender string) (types.JID, types.JID, error) {
+	jid, err := ParseChatJID(chat)
+	if err != nil {
+		return types.EmptyJID, types.EmptyJID, err
+	}
+	if jid.Server != types.GroupServer {
+		return jid, types.EmptyJID, nil
+	}
+	author, err := ParseIndividualChat(sender)
+	return jid, author, err
 }
 
 // ParseDestination returns an individual or group WhatsApp address and its canonical API representation.
@@ -835,7 +872,9 @@ func receivedMessage(session string, recipient types.JID, message *events.Messag
 	if text == "" {
 		return domain.ReceivedMessage{}, false
 	}
-	return newReceivedMessage(session, recipient, message.Info, text), true
+	received := newReceivedMessage(session, recipient, message.Info, text)
+	received.Context = receivedTextContext(message.Message.GetExtendedTextMessage(), text)
+	return received, true
 }
 
 func receivedTextBody(message *waE2E.Message) string {
@@ -864,6 +903,10 @@ func (w *WhatsApp) handleEvent(event any) {
 	switch value := event.(type) {
 	case *events.Message:
 		w.handleMessage(value)
+	case *events.UndecryptableMessage:
+		if value.IsUnavailable && value.UnavailableType == events.UnavailableTypeViewOnce {
+			w.handleViewOnceUnavailable(value.Info)
+		}
 	case *events.HistorySync:
 		w.handleHistorySync(value)
 	case *events.Connected:
@@ -873,6 +916,32 @@ func (w *WhatsApp) handleEvent(event any) {
 	case events.PermanentDisconnect:
 		w.emitStatus(domain.SessionFailed)
 	}
+}
+
+func (w *WhatsApp) handleViewOnceUnavailable(info types.MessageInfo) {
+	if info.IsFromMe || info.ID == "" || info.Timestamp.IsZero() || info.Sender.IsEmpty() || !validChatJID(info.Chat) {
+		return
+	}
+	w.mu.Lock()
+	handler, session := w.events, w.session
+	device := w.client.Store.GetJID()
+	if w.loggingOut || handler == nil || session == "" || device.IsEmpty() {
+		w.mu.Unlock()
+		return
+	}
+	w.incoming.Add(1)
+	w.mu.Unlock()
+
+	go func() {
+		defer w.incoming.Done()
+		handler(domain.MessageReceivedEvent(receivedViewOnce(session, device, info)))
+	}()
+}
+
+func receivedViewOnce(session string, device types.JID, info types.MessageInfo) domain.ReceivedMessage {
+	received := newReceivedMessage(session, device, info, "")
+	received.ViewOnce = true
+	return received
 }
 
 func (w *WhatsApp) handleMessage(message *events.Message) {
@@ -888,7 +957,8 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	if device := w.client.Store.ID; device != nil {
 		recipient = *device
 	}
-	observed := observedMessage(message)
+	live := liveChatMessage(message)
+	observed := live && message.Message.GetReactionMessage() == nil
 	if (handler == nil && !observed) || session == "" || recipient.IsEmpty() {
 		w.mu.Unlock()
 		return
@@ -906,6 +976,12 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 		if handler == nil && !recordText {
 			return
 		}
+		if viewOnceMessage(message) {
+			if handler != nil && live && !message.Info.IsFromMe {
+				handler(domain.MessageReceivedEvent(receivedViewOnce(session, recipient, message.Info)))
+			}
+			return
+		}
 		if incoming, ok := mediaPart(message.Message); ok {
 			if handler != nil {
 				ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
@@ -919,7 +995,7 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 			if recordText {
 				w.recordReceivedText(recipient, message.Info, received.Text)
 			}
-		} else if handler != nil && observed && !message.Info.IsFromMe {
+		} else if handler != nil && live && !message.Info.IsFromMe {
 			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 			defer cancel()
 			if received, ok := w.receivedFormatted(ctx, session, recipient, message); ok {

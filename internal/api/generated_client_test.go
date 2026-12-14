@@ -239,11 +239,19 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err := sdk.SendReaction(ctx, name, client.SendReactionRequest{Chat: "12345@lid", ID: "MESSAGE1", Emoji: "👍"}); err != nil {
 		t.Fatalf("send reaction: %v", err)
 	}
+	if err := sdk.SendReaction(ctx, name, client.SendReactionRequest{Chat: "12345@lid", ID: "MESSAGE1", Emoji: ""}); err != nil {
+		t.Fatalf("remove reaction: %v", err)
+	}
 	if _, err := sdk.SendLocation(ctx, name, client.SendLocationRequest{To: group, Latitude: -3.7, Longitude: -38.5}); err != nil {
 		t.Fatalf("send location: %v", err)
 	}
 	if _, err := sdk.SendContact(ctx, name, client.SendContactRequest{To: group, Name: "Teste", Phone: "+12025550123"}); err != nil {
 		t.Fatalf("send contact: %v", err)
+	}
+	if _, err := sdk.SendContact(ctx, name, client.SendContactRequest{To: group, Contacts: []client.ContactInput{
+		{Name: "Teste A", Phone: "+12025550123"}, {Name: "Teste B", Phone: "+12025550124"},
+	}}); err != nil {
+		t.Fatalf("send contact batch: %v", err)
 	}
 	poll, err := sdk.SendPoll(ctx, name, client.SendPollRequest{To: group, Question: "Qual?", Options: []string{"A", "B"}})
 	if err != nil {

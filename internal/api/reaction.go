@@ -14,16 +14,18 @@ const reactionSymbol = `[\p{So}‼⁉↔↕↖↗↘↙↩↪〰〽]️?[🏻-�
 var reactionEmoji = regexp.MustCompile(`^(?:[#*0-9]️?\x{20E3}|[🇦-🇿]{2}|🏴[\x{E0020}-\x{E007E}]+\x{E007F}|` + reactionSymbol + `(?:\x{200D}` + reactionSymbol + `)*)$`)
 
 func (s *Server) handleSendReaction(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		ID    string `json:"id"`
-		Chat  string `json:"chat"`
-		Emoji string `json:"emoji"`
+	var body struct {
+		ID     string  `json:"id"`
+		Chat   string  `json:"chat"`
+		Emoji  *string `json:"emoji"`
+		Sender string  `json:"sender"`
 	}
-	if !decodeJSON(w, r, &request) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
-	chat, err := engine.ParseIndividualChat(request.Chat)
-	if err != nil || !validMessageID(request.ID) || len(request.Emoji) > 64 || !reactionEmoji.MatchString(request.Emoji) {
+	_, _, err := engine.ParseReactionTarget(body.Chat, body.Sender)
+	if err != nil || !validMessageID(body.ID) || body.Emoji == nil || len(*body.Emoji) > 64 ||
+		(*body.Emoji != "" && !reactionEmoji.MatchString(*body.Emoji)) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
@@ -38,7 +40,8 @@ func (s *Server) handleSendReaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	if err := s.engine.SendReaction(r.Context(), session, chat.String(), request.ID, request.Emoji); err != nil {
+	request := domain.ReactionRequest{ID: body.ID, Chat: body.Chat, Emoji: *body.Emoji, Sender: body.Sender}
+	if err := s.engine.SendReaction(r.Context(), session, request); err != nil {
 		writeDomainError(w, err)
 		return
 	}

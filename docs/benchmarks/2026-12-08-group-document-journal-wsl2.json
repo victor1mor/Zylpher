@@ -1,0 +1,941 @@
+{
+  "cenario": "Documento no grupo e texto privado, sequenciais, no mesmo pareamento de diagnóstico e com mesmo receptor",
+  "ambiente": "Ubuntu 24.04.5 no WSL 2, SQLite em ext4",
+  "documento_bytes": 7040,
+  "documento_sha256": "d9c517f2331805f32871671fcaab6f4eb69c8e09f94716d5477cdfff19927231",
+  "sincronizacao_sqlite": "Sem redução de sincronização. FULL no controle isolado",
+  "metodologia": "12 amostras por operação em cada série. Ordem alternada entre documento e texto. Duas requisições de aquecimento. Após resposta HTTP completa, consulta do webhook assinado com pausa de 20 ms entre ausências. Conversão a WAL sem reiniciar a instância. A tentativa de voltar a DELETE com banco aberto retornou database is locked.",
+  "fixture_gravacao": {
+    "n_por_modo": 120,
+    "delete_p50_ms": 6.359,
+    "delete_p95_ms": 8.556,
+    "wal_p50_ms": 3.241,
+    "wal_p95_ms": 4.443
+  },
+  "series": [
+    {
+      "medicoes": {
+        "registro_utc": "2026-12-08T11:30:52-03:00",
+        "journal_mode": "delete",
+        "conexoes_antes": {
+          "zylpher": "WORKING",
+          "waha-gows": "WORKING",
+          "evolution-baileys": "open",
+          "zylpher-isolado": "WORKING",
+          "waha-isolado": "WORKING",
+          "zylpher-trace": "WORKING"
+        },
+        "resultados": [
+          {
+            "rodada": 1,
+            "tipo": "document",
+            "api_ms": 330.12,
+            "webhook_observado_ms": 441.45,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 1,
+            "tipo": "text",
+            "api_ms": 149.64,
+            "webhook_observado_ms": 230.46,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 2,
+            "tipo": "text",
+            "api_ms": 167.6,
+            "webhook_observado_ms": 212.26,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 2,
+            "tipo": "document",
+            "api_ms": 331.3,
+            "webhook_observado_ms": 434.46,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 3,
+            "tipo": "document",
+            "api_ms": 318.45,
+            "webhook_observado_ms": 439.73,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 3,
+            "tipo": "text",
+            "api_ms": 135.79,
+            "webhook_observado_ms": 199.08,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 4,
+            "tipo": "text",
+            "api_ms": 165.12,
+            "webhook_observado_ms": 209.88,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 4,
+            "tipo": "document",
+            "api_ms": 356.52,
+            "webhook_observado_ms": 457.7,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 5,
+            "tipo": "document",
+            "api_ms": 356.56,
+            "webhook_observado_ms": 460.93,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 5,
+            "tipo": "text",
+            "api_ms": 140.67,
+            "webhook_observado_ms": 200.75,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 6,
+            "tipo": "text",
+            "api_ms": 137.49,
+            "webhook_observado_ms": 199.62,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 6,
+            "tipo": "document",
+            "api_ms": 331.16,
+            "webhook_observado_ms": 437.42,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 7,
+            "tipo": "document",
+            "api_ms": 316.0,
+            "webhook_observado_ms": 419.18,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 7,
+            "tipo": "text",
+            "api_ms": 160.52,
+            "webhook_observado_ms": 220.84,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 8,
+            "tipo": "text",
+            "api_ms": 167.9,
+            "webhook_observado_ms": 227.86,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 8,
+            "tipo": "document",
+            "api_ms": 327.68,
+            "webhook_observado_ms": 428.86,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 9,
+            "tipo": "document",
+            "api_ms": 339.61,
+            "webhook_observado_ms": 451.0,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 9,
+            "tipo": "text",
+            "api_ms": 155.29,
+            "webhook_observado_ms": 217.36,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 10,
+            "tipo": "text",
+            "api_ms": 134.2,
+            "webhook_observado_ms": 194.48,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 10,
+            "tipo": "document",
+            "api_ms": 343.01,
+            "webhook_observado_ms": 444.03,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 11,
+            "tipo": "document",
+            "api_ms": 335.04,
+            "webhook_observado_ms": 456.46,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 11,
+            "tipo": "text",
+            "api_ms": 164.08,
+            "webhook_observado_ms": 206.64,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 12,
+            "tipo": "text",
+            "api_ms": 153.99,
+            "webhook_observado_ms": 203.77,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 12,
+            "tipo": "document",
+            "api_ms": 358.51,
+            "webhook_observado_ms": 461.51,
+            "sha256_confere": true
+          }
+        ],
+        "conexoes_apos": {
+          "zylpher": "WORKING",
+          "waha-gows": "WORKING",
+          "evolution-baileys": "open",
+          "zylpher-isolado": "WORKING",
+          "waha-isolado": "WORKING",
+          "zylpher-trace": "WORKING"
+        }
+      },
+      "rastreamento": {
+        "uploads": 13,
+        "uploads_com_addTLS_observado": 0,
+        "etapas_ms": [
+          {
+            "read_body": 0.023,
+            "lock_wait": 0.001,
+            "upload": 163.216,
+            "send_message": 114.268,
+            "record_chat": 29.406,
+            "webhook_dispatch": 0.011
+          },
+          {
+            "read_body": 0.036,
+            "lock_wait": 0.0,
+            "upload": 203.733,
+            "send_message": 117.01,
+            "record_chat": 8.274,
+            "webhook_dispatch": 0.006
+          },
+          {
+            "read_body": 0.031,
+            "lock_wait": 0.001,
+            "upload": 175.625,
+            "send_message": 116.679,
+            "record_chat": 37.849,
+            "webhook_dispatch": 0.011
+          },
+          {
+            "read_body": 0.035,
+            "lock_wait": 0.001,
+            "upload": 172.186,
+            "send_message": 129.155,
+            "record_chat": 16.058,
+            "webhook_dispatch": 0.084
+          },
+          {
+            "read_body": 0.049,
+            "lock_wait": 0.001,
+            "upload": 218.59,
+            "send_message": 123.468,
+            "record_chat": 13.374,
+            "webhook_dispatch": 0.009
+          },
+          {
+            "read_body": 0.031,
+            "lock_wait": 0.0,
+            "upload": 222.771,
+            "send_message": 122.309,
+            "record_chat": 10.546,
+            "webhook_dispatch": 0.011
+          },
+          {
+            "read_body": 0.032,
+            "lock_wait": 0.0,
+            "upload": 208.632,
+            "send_message": 110.043,
+            "record_chat": 11.366,
+            "webhook_dispatch": 0.011
+          },
+          {
+            "read_body": 0.108,
+            "lock_wait": 0.001,
+            "upload": 176.663,
+            "send_message": 126.159,
+            "record_chat": 12.219,
+            "webhook_dispatch": 0.011
+          },
+          {
+            "read_body": 0.068,
+            "lock_wait": 0.001,
+            "upload": 175.253,
+            "send_message": 114.885,
+            "record_chat": 36.384,
+            "webhook_dispatch": 0.012
+          },
+          {
+            "read_body": 0.047,
+            "lock_wait": 0.001,
+            "upload": 196.187,
+            "send_message": 132.28,
+            "record_chat": 10.183,
+            "webhook_dispatch": 0.009
+          },
+          {
+            "read_body": 0.031,
+            "lock_wait": 0.012,
+            "upload": 200.807,
+            "send_message": 130.815,
+            "record_chat": 10.506,
+            "webhook_dispatch": 0.008
+          },
+          {
+            "read_body": 0.082,
+            "lock_wait": 0.001,
+            "upload": 198.346,
+            "send_message": 124.391,
+            "record_chat": 10.867,
+            "webhook_dispatch": 0.012
+          },
+          {
+            "read_body": 0.045,
+            "lock_wait": 0.001,
+            "upload": 224.578,
+            "send_message": 118.102,
+            "record_chat": 14.596,
+            "webhook_dispatch": 0.008
+          }
+        ],
+        "upload_p50_ms": 198.346,
+        "send_message_p50_ms": 122.309,
+        "record_chat_p50_ms": 12.219
+      }
+    },
+    {
+      "medicoes": {
+        "registro_utc": "2026-12-08T11:31:48-03:00",
+        "journal_mode": "wal",
+        "conexoes_antes": {
+          "zylpher": "WORKING",
+          "waha-gows": "WORKING",
+          "evolution-baileys": "open",
+          "zylpher-isolado": "WORKING",
+          "waha-isolado": "WORKING",
+          "zylpher-trace": "WORKING"
+        },
+        "resultados": [
+          {
+            "rodada": 1,
+            "tipo": "document",
+            "api_ms": 327.2,
+            "webhook_observado_ms": 438.87,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 1,
+            "tipo": "text",
+            "api_ms": 121.32,
+            "webhook_observado_ms": 201.8,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 2,
+            "tipo": "text",
+            "api_ms": 122.32,
+            "webhook_observado_ms": 202.96,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 2,
+            "tipo": "document",
+            "api_ms": 274.41,
+            "webhook_observado_ms": 416.86,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 3,
+            "tipo": "document",
+            "api_ms": 333.37,
+            "webhook_observado_ms": 454.98,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 3,
+            "tipo": "text",
+            "api_ms": 122.3,
+            "webhook_observado_ms": 1201.89,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 4,
+            "tipo": "text",
+            "api_ms": 127.48,
+            "webhook_observado_ms": 198.02,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 4,
+            "tipo": "document",
+            "api_ms": 320.18,
+            "webhook_observado_ms": 444.45,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 5,
+            "tipo": "document",
+            "api_ms": 313.95,
+            "webhook_observado_ms": 512.34,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 5,
+            "tipo": "text",
+            "api_ms": 122.94,
+            "webhook_observado_ms": 218.94,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 6,
+            "tipo": "text",
+            "api_ms": 139.73,
+            "webhook_observado_ms": 220.71,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 6,
+            "tipo": "document",
+            "api_ms": 318.25,
+            "webhook_observado_ms": 450.66,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 7,
+            "tipo": "document",
+            "api_ms": 335.96,
+            "webhook_observado_ms": 480.84,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 7,
+            "tipo": "text",
+            "api_ms": 140.19,
+            "webhook_observado_ms": 220.98,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 8,
+            "tipo": "text",
+            "api_ms": 125.68,
+            "webhook_observado_ms": 191.23,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 8,
+            "tipo": "document",
+            "api_ms": 319.08,
+            "webhook_observado_ms": 446.88,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 9,
+            "tipo": "document",
+            "api_ms": 308.63,
+            "webhook_observado_ms": 441.07,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 9,
+            "tipo": "text",
+            "api_ms": 123.55,
+            "webhook_observado_ms": 204.74,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 10,
+            "tipo": "text",
+            "api_ms": 145.14,
+            "webhook_observado_ms": 227.2,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 10,
+            "tipo": "document",
+            "api_ms": 327.1,
+            "webhook_observado_ms": 1496.4,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 11,
+            "tipo": "document",
+            "api_ms": 339.48,
+            "webhook_observado_ms": 498.76,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 11,
+            "tipo": "text",
+            "api_ms": 122.8,
+            "webhook_observado_ms": 204.02,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 12,
+            "tipo": "text",
+            "api_ms": 142.02,
+            "webhook_observado_ms": 223.18,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 12,
+            "tipo": "document",
+            "api_ms": 369.99,
+            "webhook_observado_ms": 482.45,
+            "sha256_confere": true
+          }
+        ],
+        "conexoes_apos": {
+          "zylpher": "WORKING",
+          "waha-gows": "WORKING",
+          "evolution-baileys": "open",
+          "zylpher-isolado": "WORKING",
+          "waha-isolado": "WORKING",
+          "zylpher-trace": "WORKING"
+        }
+      },
+      "rastreamento": {
+        "uploads": 14,
+        "uploads_com_addTLS_observado": 0,
+        "etapas_ms": [
+          {
+            "read_body": 0.045,
+            "lock_wait": 0.001,
+            "upload": 224.578,
+            "send_message": 118.102,
+            "record_chat": 14.596,
+            "webhook_dispatch": 0.008
+          },
+          {
+            "read_body": 0.071,
+            "lock_wait": 0.001,
+            "upload": 225.425,
+            "send_message": 102.97,
+            "record_chat": 4.964,
+            "webhook_dispatch": 0.008
+          },
+          {
+            "read_body": 0.048,
+            "lock_wait": 0.001,
+            "upload": 202.386,
+            "send_message": 120.027,
+            "record_chat": 3.821,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.078,
+            "lock_wait": 0.001,
+            "upload": 167.998,
+            "send_message": 100.849,
+            "record_chat": 4.283,
+            "webhook_dispatch": 0.008
+          },
+          {
+            "read_body": 0.029,
+            "lock_wait": 0.0,
+            "upload": 226.623,
+            "send_message": 101.956,
+            "record_chat": 3.839,
+            "webhook_dispatch": 0.014
+          },
+          {
+            "read_body": 0.067,
+            "lock_wait": 0.001,
+            "upload": 213.332,
+            "send_message": 100.819,
+            "record_chat": 4.885,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.022,
+            "lock_wait": 0.001,
+            "upload": 195.766,
+            "send_message": 99.634,
+            "record_chat": 17.526,
+            "webhook_dispatch": 0.012
+          },
+          {
+            "read_body": 0.055,
+            "lock_wait": 0.001,
+            "upload": 210.334,
+            "send_message": 102.387,
+            "record_chat": 4.464,
+            "webhook_dispatch": 0.021
+          },
+          {
+            "read_body": 0.038,
+            "lock_wait": 0.001,
+            "upload": 211.48,
+            "send_message": 118.742,
+            "record_chat": 4.572,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.045,
+            "lock_wait": 0.001,
+            "upload": 193.274,
+            "send_message": 120.934,
+            "record_chat": 3.889,
+            "webhook_dispatch": 0.006
+          },
+          {
+            "read_body": 0.403,
+            "lock_wait": 0.001,
+            "upload": 202.765,
+            "send_message": 99.898,
+            "record_chat": 4.282,
+            "webhook_dispatch": 0.009
+          },
+          {
+            "read_body": 0.038,
+            "lock_wait": 0.0,
+            "upload": 213.26,
+            "send_message": 107.74,
+            "record_chat": 5.122,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.067,
+            "lock_wait": 0.002,
+            "upload": 228.089,
+            "send_message": 105.181,
+            "record_chat": 5.0,
+            "webhook_dispatch": 0.013
+          },
+          {
+            "read_body": 0.043,
+            "lock_wait": 0.001,
+            "upload": 260.251,
+            "send_message": 102.701,
+            "record_chat": 5.815,
+            "webhook_dispatch": 0.007
+          }
+        ],
+        "upload_p50_ms": 212.37,
+        "send_message_p50_ms": 102.835,
+        "record_chat_p50_ms": 4.729
+      }
+    },
+    {
+      "medicoes": {
+        "registro_utc": "2026-12-08T11:33:18-03:00",
+        "journal_mode": "wal",
+        "conexoes_antes": {
+          "zylpher": "WORKING",
+          "waha-gows": "WORKING",
+          "evolution-baileys": "open",
+          "zylpher-isolado": "WORKING",
+          "waha-isolado": "WORKING",
+          "zylpher-trace": "WORKING"
+        },
+        "resultados": [
+          {
+            "rodada": 1,
+            "tipo": "document",
+            "api_ms": 283.72,
+            "webhook_observado_ms": 405.51,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 1,
+            "tipo": "text",
+            "api_ms": 125.45,
+            "webhook_observado_ms": 206.23,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 2,
+            "tipo": "text",
+            "api_ms": 123.16,
+            "webhook_observado_ms": 193.34,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 2,
+            "tipo": "document",
+            "api_ms": 323.74,
+            "webhook_observado_ms": 448.19,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 3,
+            "tipo": "document",
+            "api_ms": 279.27,
+            "webhook_observado_ms": 464.21,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 3,
+            "tipo": "text",
+            "api_ms": 125.61,
+            "webhook_observado_ms": 206.54,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 4,
+            "tipo": "text",
+            "api_ms": 122.02,
+            "webhook_observado_ms": 184.28,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 4,
+            "tipo": "document",
+            "api_ms": 375.49,
+            "webhook_observado_ms": 499.82,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 5,
+            "tipo": "document",
+            "api_ms": 299.9,
+            "webhook_observado_ms": 411.63,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 5,
+            "tipo": "text",
+            "api_ms": 123.17,
+            "webhook_observado_ms": 214.82,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 6,
+            "tipo": "text",
+            "api_ms": 141.15,
+            "webhook_observado_ms": 203.78,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 6,
+            "tipo": "document",
+            "api_ms": 257.48,
+            "webhook_observado_ms": 1356.08,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 7,
+            "tipo": "document",
+            "api_ms": 339.47,
+            "webhook_observado_ms": 555.52,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 7,
+            "tipo": "text",
+            "api_ms": 141.3,
+            "webhook_observado_ms": 222.5,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 8,
+            "tipo": "text",
+            "api_ms": 120.78,
+            "webhook_observado_ms": 201.9,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 8,
+            "tipo": "document",
+            "api_ms": 350.78,
+            "webhook_observado_ms": 494.61,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 9,
+            "tipo": "document",
+            "api_ms": 340.21,
+            "webhook_observado_ms": 462.48,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 9,
+            "tipo": "text",
+            "api_ms": 139.12,
+            "webhook_observado_ms": 201.01,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 10,
+            "tipo": "text",
+            "api_ms": 121.26,
+            "webhook_observado_ms": 184.22,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 10,
+            "tipo": "document",
+            "api_ms": 374.08,
+            "webhook_observado_ms": 496.25,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 11,
+            "tipo": "document",
+            "api_ms": 396.82,
+            "webhook_observado_ms": 519.98,
+            "sha256_confere": true
+          },
+          {
+            "rodada": 11,
+            "tipo": "text",
+            "api_ms": 145.69,
+            "webhook_observado_ms": 269.49,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 12,
+            "tipo": "text",
+            "api_ms": 124.23,
+            "webhook_observado_ms": 186.67,
+            "sha256_confere": null
+          },
+          {
+            "rodada": 12,
+            "tipo": "document",
+            "api_ms": 304.34,
+            "webhook_observado_ms": 436.9,
+            "sha256_confere": true
+          }
+        ],
+        "conexoes_apos": {
+          "zylpher": "WORKING",
+          "waha-gows": "WORKING",
+          "evolution-baileys": "open",
+          "zylpher-isolado": "WORKING",
+          "waha-isolado": "WORKING",
+          "zylpher-trace": "WORKING"
+        }
+      },
+      "rastreamento": {
+        "uploads": 13,
+        "uploads_com_addTLS_observado": 0,
+        "etapas_ms": [
+          {
+            "read_body": 0.039,
+            "lock_wait": 0.001,
+            "upload": 207.93,
+            "send_message": 104.109,
+            "record_chat": 4.538,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.035,
+            "lock_wait": 0.001,
+            "upload": 178.923,
+            "send_message": 100.368,
+            "record_chat": 3.525,
+            "webhook_dispatch": 0.014
+          },
+          {
+            "read_body": 0.1,
+            "lock_wait": 0.002,
+            "upload": 218.404,
+            "send_message": 98.909,
+            "record_chat": 5.349,
+            "webhook_dispatch": 0.021
+          },
+          {
+            "read_body": 0.074,
+            "lock_wait": 0.001,
+            "upload": 162.115,
+            "send_message": 110.577,
+            "record_chat": 5.221,
+            "webhook_dispatch": 0.009
+          },
+          {
+            "read_body": 0.014,
+            "lock_wait": 0.006,
+            "upload": 265.689,
+            "send_message": 104.405,
+            "record_chat": 3.734,
+            "webhook_dispatch": 0.006
+          },
+          {
+            "read_body": 0.044,
+            "lock_wait": 0.001,
+            "upload": 177.36,
+            "send_message": 116.585,
+            "record_chat": 4.909,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.054,
+            "lock_wait": 0.001,
+            "upload": 151.582,
+            "send_message": 100.271,
+            "record_chat": 4.445,
+            "webhook_dispatch": 0.014
+          },
+          {
+            "read_body": 0.052,
+            "lock_wait": 0.001,
+            "upload": 216.451,
+            "send_message": 118.238,
+            "record_chat": 3.665,
+            "webhook_dispatch": 0.007
+          },
+          {
+            "read_body": 0.035,
+            "lock_wait": 0.001,
+            "upload": 239.64,
+            "send_message": 104.42,
+            "record_chat": 5.7,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.069,
+            "lock_wait": 0.001,
+            "upload": 227.337,
+            "send_message": 106.418,
+            "record_chat": 5.27,
+            "webhook_dispatch": 0.011
+          },
+          {
+            "read_body": 0.067,
+            "lock_wait": 0.001,
+            "upload": 250.25,
+            "send_message": 119.335,
+            "record_chat": 3.368,
+            "webhook_dispatch": 0.006
+          },
+          {
+            "read_body": 0.03,
+            "lock_wait": 0.001,
+            "upload": 273.675,
+            "send_message": 118.094,
+            "record_chat": 4.147,
+            "webhook_dispatch": 0.01
+          },
+          {
+            "read_body": 0.045,
+            "lock_wait": 0.001,
+            "upload": 176.777,
+            "send_message": 121.93,
+            "record_chat": 4.491,
+            "webhook_dispatch": 0.01
+          }
+        ],
+        "upload_p50_ms": 216.451,
+        "send_message_p50_ms": 106.418,
+        "record_chat_p50_ms": 4.491
+      }
+    }
+  ],
+  "decisao": "Mantido o journal padrão no produto. WAL permanece restrito ao banco da instância de diagnóstico."
+}

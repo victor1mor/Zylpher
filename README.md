@@ -273,6 +273,7 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `GET` | `/sessions/{name}/contacts` | Lista os contatos conhecidos pelo dispositivo vinculado à sessão. |
 | `POST` | `/sessions/{name}/numbers/check` | Consulta se um número internacional está cadastrado no WhatsApp. |
 | `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
+| `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
 | `GET` | `/sessions/{name}/groups/{jid}` | Consulta detalhes de um grupo de que a sessão participa. |
@@ -283,16 +284,16 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. |
 | `DELETE` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Remove um participante pelo JID individual. |
 | `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
-| `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` em uma conversa individual. |
-| `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria de conversa individual pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/messages/reaction` | Reage a uma mensagem recebida em conversa individual pela sessão `WORKING`. |
+| `POST` | `/sessions/{name}/messages/template` | Envia `hello_world` pela sessão Cloud de teste. |
+| `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` no privado ou em grupo. |
+| `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria no privado ou em grupo pela sessão `WORKING`. |
+| `POST` | `/sessions/{name}/messages/reaction` | Reage a uma mensagem recebida no privado ou em grupo pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/location` | Envia um ponto fixo no mapa. |
-| `POST` | `/sessions/{name}/messages/contact` | Envia um vCard com nome e telefone internacional. |
+| `POST` | `/sessions/{name}/messages/contact` | Envia um vCard com `name` e `phone`, ou vários vCards com `contacts`. Cada telefone inclui o DDI. |
 | `POST` | `/sessions/{name}/messages/poll` | Cria uma enquete de texto. |
 | `POST` | `/sessions/{name}/messages/poll/vote` | Registra, substitui ou retira o voto da sessão. |
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
-| `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
 | `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
@@ -401,25 +402,29 @@ Entrada inválida retorna `400`, sessão parada retorna `409` e falha no
 envio do recibo retorna `502`. No cliente Go, use `MarkRead`.
 
 `POST /sessions/{name}/messages/edit` requer uma sessão `WORKING`.
-Use o `id` devolvido no envio do texto pela própria sessão, o JID
-individual do destinatário em `chat` e o novo conteúdo em `text`. Faça
+Use o `id` devolvido no envio do texto pela própria sessão, o JID da
+conversa individual ou do grupo em `chat` e o novo conteúdo em `text`. Faça
 a edição dentro da janela de 15 minutos documentada pelo WhatsApp. A
 rota retorna `204` quando o motor envia a edição, `400` para entrada
 inválida e `409` para sessão parada. No cliente Go, use `EditText`.
 
 `POST /sessions/{name}/messages/revoke` envia o pedido **Apagar para todos**
-de uma mensagem própria em uma conversa individual. Use a sessão
-`WORKING` que enviou a mensagem, o `id` original e o JID individual em
-`chat`. A rota retorna `204` quando o motor envia a revogação,
+de uma mensagem própria no privado ou em grupo. Use a sessão `WORKING`
+que enviou a mensagem, o `id` original e o JID da conversa em `chat`.
+A rota retorna `204` quando o motor envia a revogação,
 `400` para entrada inválida e `409` para sessão parada. O efeito
 segue as regras do WhatsApp. No cliente Go, use `RevokeMessage`.
 
 `POST /sessions/{name}/messages/reaction` requer uma sessão `WORKING`.
-Para reagir a uma mensagem recebida em conversa individual, use a sessão do
-evento `message.received` e envie `payload.from` em `chat`, `payload.id` em
-`id` e um emoji em `emoji`, como `👍`. A rota retorna `204` sem corpo quando
-o WhatsApp aceita o envio, `400` para entrada inválida e `409` para sessão
-parada. No cliente Go, use `SendReaction`.
+Use a sessão do evento `message.received`, `payload.id` em `id` e um emoji
+em `emoji`, como `👍`. No privado, envie `payload.from` em `chat`. Em grupo,
+envie `payload.group_jid` em `chat` e `payload.from` em `sender` para
+identificar quem escreveu a mensagem original. Para trocar a reação da
+sessão, envie outro emoji para a mesma mensagem. Para remover a reação,
+envie `"emoji": ""`. O campo `emoji` é obrigatório e `null` retorna `400`.
+A rota retorna `204` sem corpo quando o WhatsApp aceita o envio, `400`
+para entrada inválida e `409` para sessão parada. No cliente Go, use
+`SendReaction`.
 
 Os formatos abaixo aceitam o mesmo `to` do envio de texto, incluindo grupos
 de que a sessão participa. O HTTP `200` traz o ID e o horário do envio.
@@ -484,8 +489,8 @@ o WhatsApp informa o total. Sessão inexistente retorna `404 not_found`.
 Grupo inexistente ou sem participação da sessão retorna `404 group_not_found`.
 No cliente Go, use `GetGroup`. [Provas do item 4](docs/cobertura.md#provas-do-item-4-grupos).
 
-`GET /sessions/{name}/groups/{jid}/participants` requer uma sessão `WORKING`
-e um JID de grupo `@g.us` da listagem ou do webhook da mesma sessão. A resposta `200` contém uma lista em que cada
+`GET /sessions/{name}/groups/{jid}/participants` usa a mesma sessão `WORKING`
+e o mesmo JID de grupo `@g.us`. A resposta `200` contém uma lista em que cada
 entrada traz `jid`, `is_admin` e `is_super_admin`. As duas flags são booleanas
 e aparecem mesmo quando valem `false`. O JID individual é o informado pelo
 WhatsApp. No cliente Go, use `ListGroupParticipants`.
@@ -540,9 +545,35 @@ Todas as rotas, inclusive `/health`, exigem o header Bearer. Bodies JSON tem
 limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
 `_` ou `-`.
 
+### Sessão de teste da WhatsApp Business Cloud API
+
+No **API Setup** do app Meta, escolha o número remetente de teste e
+cadastre o destinatário. Configure na instância `ZYLPHER_CLOUD_SESSION`
+com um nome livre, como `cloud-teste`, `ZYLPHER_CLOUD_GRAPH_VERSION`
+com a versão `vN.0` indicada pelo painel, `ZYLPHER_CLOUD_PHONE_NUMBER_ID`
+com o ID do remetente e `ZYLPHER_CLOUD_ACCESS_TOKEN` com o token da Meta.
+Defina o token no ambiente do serviço. A configuração habilita o canal
+de teste para esse nome, que fica reservado na API de sessões.
+
+Use a chave Bearer do Zylpher para chamar a rota. Informe o número
+do destinatário com DDI em `to`.
+
+```bash
+curl -fsS http://127.0.0.1:7360/sessions/cloud-teste/messages/template \
+  -H "Authorization: Bearer $ZYLPHER_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"NUMERO_DE_TESTE_COM_DDI"}'
+```
+
+A rota envia somente `hello_world` em `en_US`. HTTP `200` retorna o
+`id` no formato `wamid.…` e `status: "accepted"` quando a Meta aceita
+o envio. Confira a entrega no WhatsApp do destinatário. No cliente Go,
+use `SendHelloWorld`. A instância habilita o canal Cloud por configuração,
+enquanto `/sessions` gerencia as sessões vinculadas por QR.
+
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 24
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 26
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go
@@ -623,7 +654,9 @@ webhook `message.received` com `text` igual a legenda e o campo `media`:
 }
 ```
 
-`kind` e `image`, `audio`, `video` ou `document` (com `file_name`). O consumidor
+`kind` identifica `image`, `audio`, `video`, `document` ou `sticker`.
+O campo `media.animated` identifica uma figurinha animada e `media.gif`
+identifica um MP4 reproduzido como GIF. O consumidor
 busca os bytes com `GET /sessions/{name}/media/{id}`, confere o
 `X-Zylpher-SHA256` e apaga com `DELETE`. Anexos que ainda estiverem no disco
 depois de `ZYLPHER_MEDIA_TTL` sao removidos na proxima limpeza, feita ao iniciar
@@ -653,12 +686,24 @@ curl -X POST "http://localhost:7360/sessions/default/messages/media?to=$DESTINO&
 | --- | --- | --- |
 | `image` | `image/jpeg`, `image/png`, `image/webp` | `caption` |
 | `audio` | `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/amr` | `voice=true` (so `audio/ogg`, Opus) |
-| `video` | `video/mp4`, `video/3gpp` | `caption` |
+| `video` | `video/mp4`, `video/3gpp` | `caption`. Para MP4 curto, `gif=true` envia um GIF nativo. Para vídeo circular, use MP4 quadrado com `video_note=true` e `duration_seconds` de 1 a 60. |
 | `document` | qualquer | `file_name`, `caption` |
-| `sticker` | `image/webp`, WebP estático de 512 × 512 e até 100 KiB | nenhum |
+| `sticker` | `image/webp` de 512 × 512 e até 100 KiB se estático, ou 500 KiB se animado. Também aceita `image/png` e `image/jpeg` para conversão estática. | Detecção automática. |
+| `sticker_pack` | `application/zip` | `pack_name` obrigatório e `caption` opcional para a descrição. |
 
-Acima de `ZYLPHER_MEDIA_MAX_BYTES` a resposta e `413`. A legenda vai ate 1024
-caracteres; audio nao tem legenda.
+Acima de `ZYLPHER_MEDIA_MAX_BYTES` a resposta é `413`. A legenda de imagem,
+vídeo comum, GIF ou documento tem até 1024 caracteres. Vídeo circular usa
+apenas o MP4 e a sua duração real.
+
+Para converter PNG ou JPEG, o processo precisa encontrar `ffmpeg` com
+`libwebp` no PATH. A imagem pode ter até 4096 pixels por lado. A conversão
+preserva a proporção e usa margens transparentes. Se o encoder estiver
+indisponível, a API responde `503 sticker_encoder_unavailable`.
+
+O ZIP de um pacote leva `tray.png` (252 × 252, até 50 KiB) e de 3 a 30
+figurinhas WebP de 512 × 512 na raiz. Use nomes como `azul.webp` e
+`circulo-verde.webp`. Aplicam-se os mesmos limites de tamanho de cada
+figurinha e o limite geral do upload.
 
 ## Webhooks
 
@@ -681,12 +726,30 @@ Eventos atuais:
 | Evento | Payload |
 | --- | --- |
 | `message.sent` | Resultado do envio: ID, sessao, destino, status e timestamp. |
-| `message.received` | ID, sessão, remetente, destinatário, texto, timestamp e `group_jid` quando recebido em grupo. Para os novos formatos inclui `location`, `contacts`, `poll` ou `poll_vote`, conforme a mensagem. Figurinhas WebP aparecem em `media` com `kind=sticker`. |
+| `message.received` | ID, sessão, remetente, destinatário, texto, timestamp e `group_jid` quando recebido em grupo. Inclui `location`, `contacts`, `poll`, `poll_vote` ou `reaction` conforme a mensagem. Figurinhas WebP aparecem em `media` com `kind=sticker`. Pacotes de figurinhas trazem nome e itens em `sticker_pack`. Vídeos circulares trazem `video_note.duration_seconds`. Na visualização única, `view_once: true` acompanha apenas metadados, sem download ou armazenamento do anexo. |
 | `session.status` | Sessao completa depois de cada mudanca de estado persistida. |
 
-O campo `text` é vazio em localização, contato, enquete e voto. O histórico
+O campo `text` é vazio em localização, contato, enquete, voto e reação. O histórico
 SQLite continua a gravar textos recebidos. Use o webhook para consumir os
 campos estruturados.
+
+Nas reações recebidas, `payload.reaction.message_id` aponta para a mensagem
+original. O `id` do evento identifica a reação recebida e `payload.from`
+identifica quem reagiu. Em grupos, `payload.group_jid` identifica a conversa.
+`payload.reaction.emoji` contém o emoji atual na adição ou troca e uma
+string vazia na remoção.
+
+`POST /sessions/{name}/messages/text` aceita `context` opcional. O webhook
+`message.received` expõe esses metadados de texto em `payload.context`.
+
+| Campo de `context` | Uso |
+| --- | --- |
+| `reply_to` | Use `id` e `text` da mensagem original na mesma conversa. Em grupos, inclua `sender` com o JID individual do autor. |
+| `forward` | Envie em `text` o conteúdo a encaminhar. `count` é a contagem anterior e começa em zero. O evento recebido traz a contagem do novo encaminhamento. |
+| `link` | Informe `url` HTTP(S) e pelo menos `title` ou `description`. Inclua a mesma URL no texto, separada por espaços. A prévia usa os dados fornecidos pelo cliente. |
+| `mentions` | Informe os JIDs individuais a mencionar em um grupo. No texto, use `@` seguido da parte antes de `@` em cada JID. |
+| `mention_all` | Use `true` e inclua `@all` no texto de uma mensagem de grupo. O WhatsApp aplica as regras vigentes de menção coletiva. |
+
 Para responder no mesmo grupo, use `payload.group_jid` em `to` na sessão
 do evento. Em conversa individual, use `payload.from`.
 O JSON do evento entra em `<ZYLPHER_DATA_DIR>/webhooks.db` antes da primeira
@@ -805,7 +868,7 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 - O cliente WhatsApp nao e oficial; mudancas do protocolo podem interromper o
   funcionamento ou causar restricoes na conta.
 - Texto e mídia (foto, áudio, vídeo, documento) desde a `v1.1.0`.
-  Chamadas e Status seguem no roadmap, assim como o envio de figurinhas animadas.
+  Chamadas e Status seguem no roadmap.
 - Cria grupos com um participante inicial e envia texto e mídia a grupos
   de que a conta participa. A administração de participantes e convites
   está prevista no roadmap.
@@ -817,6 +880,15 @@ permissões do diretório para `0700` antes de iniciar o serviço.
   podem expirar conforme o TTL de mídia.
 - Credenciais SQLite equivalem ao acesso da conta e nao devem entrar em Git,
   logs ou backups sem criptografia.
+
+## Estado das entregas
+
+| Entrega | Situação |
+| --- | --- |
+| Texto, mídia e origem no webhook de grupos | Publicados na `main`. `message.received` inclui `group_jid` para texto e mídia de grupo. [Commit do webhook](https://github.com/victor1mor/Zylpher/commit/d53b4338d84bbb6aa4e231a389fc1ea41a8ac376) |
+| Criação de grupos | Publicada na `main`. A prova retornou HTTP 201 e confirmou dois participantes pela API. A exibição no segundo aparelho aguarda confirmação. [Commit da criação](https://github.com/victor1mor/Zylpher/commit/e506263853d5a3b8325fbc2954c08a651b38ca7c) |
+| Detalhes de um grupo | Validados com duas contas no grupo de teste. |
+| WhatsApp Business Cloud API | Template de teste disponível com configuração opcional. A Meta aceitou `hello_world` na última prova registrada. A confirmação da entrega está pendente. |
 
 ## Desempenho
 
@@ -882,6 +954,45 @@ três apareceram no histórico do mesmo grupo e no celular de teste.
 No teste de mídia, os três motores enviaram a mesma imagem sintética,
 e as três cópias abriram no celular.
 [Prova de envio de imagem](docs/desempenho.md#prova-de-envio-de-imagem-ao-grupo)
+
+Os três motores também enviaram o mesmo documento de 7.040 bytes. A
+segunda conta baixou os três arquivos com bytes e SHA-256 idênticos.
+[Prova de envio de documento](docs/benchmarks/2026-12-08-group-document-wsl2.json)
+
+Na série de 12 envios desse documento por motor, a mediana da API foi de
+424,44 ms no Zylpher, 386,28 ms no WAHA e 580,00 ms na Evolution API.
+[Latência até observar o documento e percentis](docs/desempenho.md#série-de-latência-para-o-mesmo-documento)
+
+O teste de concorrência acelerou o texto no privado, mas aumentou o
+tempo do documento no grupo. O Zylpher manteve a ordem de envio anterior.
+[Comparação de texto e documento em paralelo](docs/desempenho.md#texto-no-privado-durante-upload-para-o-grupo)
+
+A prova de SQLite reduziu o tempo de gravação da conversa com WAL, mas
+o p95 do documento piorou. O journal padrão segue no produto.
+[Resultados da prova de SQLite](docs/desempenho.md#sqlite-e-latência-do-envio-de-documento)
+
+No rastreamento do documento, a resposta da API até o início do download
+teve mediana de 100,91 ms. A transferência HTTPS levou 3,93 ms em conexão
+aquecida. A maior espera na recepção apareceu antes do download, com
+quatro transações SQLite observadas nessa etapa.
+[Tempos do documento até o webhook](docs/desempenho.md#rastreamento-do-documento-até-o-webhook)
+
+Com WAL no SQLite do Zylpher que recebe o documento, a mediana entre
+a resposta da API e o webhook caiu de 88,85 ms para 51,15 e 45,96 ms.
+O p95 de ponta a ponta variou entre as duas séries, com texto privado
+como controle.
+[Comparação do journal no receptor](docs/desempenho.md#wal-no-zylpher-que-recebe-o-documento)
+
+Em 12 rodadas alternadas no mesmo receptor, o WAL reduziu o p95 até o
+webhook do documento de 625,45 para 554,31 ms e o do texto de 285,25
+para 257,41 ms.
+[Confirmação em rodadas alternadas](docs/desempenho.md#confirmação-do-p95-com-delete-e-wal-alternados)
+
+O lote de fechamento comparou texto, imagem, vídeo, nota de voz e áudio
+com um receptor comum. Entre os três motores, o Zylpher teve o menor p95
+até o webhook em texto, vídeo e nota de voz. O WAHA teve o menor p95 em
+imagem. O áudio comum teve comparação entre Zylpher e Evolution API.
+[Números do lote de fechamento](docs/desempenho.md#lote-de-fechamento-do-comparativo-de-envios)
 
 Na conversa individual, as três edições e as três revogações foram
 confirmadas no celular de teste.

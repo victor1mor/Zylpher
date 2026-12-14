@@ -23,10 +23,8 @@ func (w *WhatsApp) SendFormatted(ctx context.Context, session domain.Session, re
 				DegreesLatitude: proto.Float64(location.Latitude), DegreesLongitude: proto.Float64(location.Longitude),
 				Name: optional(location.Name), Address: optional(location.Address),
 			}}, nil
-		case request.Contact != nil:
-			return &waE2E.Message{ContactMessage: &waE2E.ContactMessage{
-				DisplayName: proto.String(request.Contact.Name), Vcard: proto.String(request.Contact.VCard),
-			}}, nil
+		case len(request.Contacts) > 0:
+			return contactMessage(request.Contacts), nil
 		case request.Poll != nil:
 			poll := request.Poll
 			return w.client.BuildPollCreation(poll.Question, poll.Options, int(poll.MaxSelections)), nil
@@ -36,6 +34,21 @@ func (w *WhatsApp) SendFormatted(ctx context.Context, session domain.Session, re
 			return nil, domain.ErrInvalidInput
 		}
 	})
+}
+
+func contactMessage(cards []domain.ContactCard) *waE2E.Message {
+	contacts := make([]*waE2E.ContactMessage, 0, len(cards))
+	for _, card := range cards {
+		contacts = append(contacts, &waE2E.ContactMessage{
+			DisplayName: proto.String(card.Name), Vcard: proto.String(card.VCard),
+		})
+	}
+	if len(contacts) == 1 {
+		return &waE2E.Message{ContactMessage: contacts[0]}
+	}
+	return &waE2E.Message{ContactsArrayMessage: &waE2E.ContactsArrayMessage{
+		DisplayName: contacts[0].DisplayName, Contacts: contacts,
+	}}
 }
 
 func (w *WhatsApp) buildPollVote(ctx context.Context, chat types.JID, request domain.PollVoteRequest) (*waE2E.Message, error) {
@@ -95,6 +108,22 @@ func (w *WhatsApp) receivedFormatted(ctx context.Context, session string, device
 		for _, contact := range message.GetContactsArrayMessage().GetContacts() {
 			received.Contacts = appendContactCard(received.Contacts, contact)
 		}
+	case message.GetPtvMessage() != nil:
+		received.VideoNote = &domain.ReceivedVideoNote{DurationSeconds: message.GetPtvMessage().GetSeconds()}
+		return received, true
+	case message.GetStickerPackMessage() != nil:
+		pack := message.GetStickerPackMessage()
+		received.StickerPack = &domain.ReceivedStickerPack{
+			ID: pack.GetStickerPackID(), Name: pack.GetName(), Publisher: pack.GetPublisher(),
+			Stickers: make([]domain.ReceivedPackSticker, 0, len(pack.GetStickers())),
+		}
+		for _, sticker := range pack.GetStickers() {
+			received.StickerPack.Stickers = append(received.StickerPack.Stickers, domain.ReceivedPackSticker{
+				FileName: sticker.GetFileName(), Animated: sticker.GetIsAnimated(),
+				Emojis: sticker.GetEmojis(), Label: sticker.GetAccessibilityLabel(),
+			})
+		}
+		return received, true
 	case message.GetPollUpdateMessage() != nil:
 		vote, err := w.client.DecryptPollVote(ctx, event)
 		if err != nil {
@@ -102,6 +131,14 @@ func (w *WhatsApp) receivedFormatted(ctx context.Context, session string, device
 			return domain.ReceivedMessage{}, false
 		}
 		received.PollVote = receivedPollVote(message.GetPollUpdateMessage(), vote, event.Info.Timestamp.UnixMilli())
+	case message.GetReactionMessage() != nil:
+		reaction := message.GetReactionMessage()
+		target := reaction.GetKey().GetID()
+		if received.ID == "" || event.Info.Sender.IsEmpty() || target == "" {
+			return domain.ReceivedMessage{}, false
+		}
+		received.Reaction = &domain.ReceivedReaction{MessageID: target, Emoji: reaction.GetText()}
+		return received, true
 	default:
 		received.Poll = receivedPoll(message)
 	}

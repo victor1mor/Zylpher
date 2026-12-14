@@ -7,9 +7,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/victor1mor/Zylpher/internal/api"
+	"github.com/victor1mor/Zylpher/internal/cloud"
 	"github.com/victor1mor/Zylpher/internal/config"
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
@@ -37,6 +39,11 @@ func main() {
 	}
 	if cfg.HistoryTTL < 0 {
 		log.Error("ZYLPHER_HISTORY_TTL must be 0 or a duration of at least 1h")
+		os.Exit(1)
+	}
+	cloudSender, err := cloud.New(cfg.Cloud, nil)
+	if err != nil {
+		log.Error(err.Error())
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -73,6 +80,19 @@ func main() {
 		log.Error("failed to load sessions", "error", err)
 		os.Exit(1)
 	}
+	if cloudSender != nil {
+		existing, err := sessions.List(ctx)
+		if err != nil {
+			log.Error("failed to check Cloud session name", "error", err)
+			os.Exit(1)
+		}
+		for _, registered := range existing {
+			if strings.EqualFold(registered.Name, cloudSender.Name()) {
+				log.Error("Cloud session name is already in use")
+				os.Exit(1)
+			}
+		}
+	}
 	if cfg.WebhookURL != "" {
 		deliver := func(event domain.WebhookEvent) {
 			enqueueCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -107,7 +127,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.RequireAPIKey(api.NewRouterWithMedia(log, sessions, messages, webhooks, attachments), cfg.APIKey),
+		Handler:           api.RequireAPIKey(api.NewRouterWithCloud(log, sessions, messages, webhooks, attachments, cloudSender), cfg.APIKey),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

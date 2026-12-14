@@ -1,0 +1,255 @@
+{
+  "cenario": "Doze rodadas alternadas de envio do mesmo documento ao grupo de duas contas de teste",
+  "ambiente": {
+    "distribuicao": "Ubuntu 24.04.5 LTS no WSL 2",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "Intel Core Ultra 7 155U",
+    "cpus_logicas": 14,
+    "runtime": "Docker 29.9.3, overlay2 em ext4",
+    "rede": "Portas em loopback; conexão HTTP nova por chamada",
+    "waha_edicao": "CORE"
+  },
+  "versoes": {
+    "zylpher": "e506263",
+    "waha-gows": "2026.11.1",
+    "evolution-baileys": "2.3.8"
+  },
+  "metodo": "POST local e consultas concorrentes da segunda conta pelo WAHA isolado, comparadas pelo ID. Requisição HTTP nova a cada chamada. Pausa de 650 ms entre envios.",
+  "resumo_p95": "Posto mais próximo. Com 12 amostras o p95 é igual ao máximo.",
+  "inicio_utc": "2026-12-08T10:53:36-03:00",
+  "conexoes_antes": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open",
+    "zylpher-isolado": "WORKING",
+    "waha-isolado": "WORKING"
+  },
+  "intervalo_consultas_ms": 50,
+  "bytes": 7040,
+  "sha256": "d9c517f2331805f32871671fcaab6f4eb69c8e09f94716d5477cdfff19927231",
+  "resultados": [
+    {
+      "rodada": 1,
+      "motor": "zylpher",
+      "api_ms": 1029.12,
+      "observado_ms": 1094.14
+    },
+    {
+      "rodada": 1,
+      "motor": "waha-gows",
+      "api_ms": 571.81,
+      "observado_ms": 582.38
+    },
+    {
+      "rodada": 1,
+      "motor": "evolution-baileys",
+      "api_ms": 794.97,
+      "observado_ms": 1220.9
+    },
+    {
+      "rodada": 2,
+      "motor": "waha-gows",
+      "api_ms": 362.83,
+      "observado_ms": 401.59
+    },
+    {
+      "rodada": 2,
+      "motor": "evolution-baileys",
+      "api_ms": 540.6,
+      "observado_ms": 736.99
+    },
+    {
+      "rodada": 2,
+      "motor": "zylpher",
+      "api_ms": 443.65,
+      "observado_ms": 495.16
+    },
+    {
+      "rodada": 3,
+      "motor": "evolution-baileys",
+      "api_ms": 544.43,
+      "observado_ms": 690.89
+    },
+    {
+      "rodada": 3,
+      "motor": "zylpher",
+      "api_ms": 359.4,
+      "observado_ms": 473.24
+    },
+    {
+      "rodada": 3,
+      "motor": "waha-gows",
+      "api_ms": 343.62,
+      "observado_ms": 411.72
+    },
+    {
+      "rodada": 4,
+      "motor": "zylpher",
+      "api_ms": 420.96,
+      "observado_ms": 486.33
+    },
+    {
+      "rodada": 4,
+      "motor": "waha-gows",
+      "api_ms": 456.71,
+      "observado_ms": 528.85
+    },
+    {
+      "rodada": 4,
+      "motor": "evolution-baileys",
+      "api_ms": 631.48,
+      "observado_ms": 800.91
+    },
+    {
+      "rodada": 5,
+      "motor": "waha-gows",
+      "api_ms": 384.26,
+      "observado_ms": 411.73
+    },
+    {
+      "rodada": 5,
+      "motor": "evolution-baileys",
+      "api_ms": 583.33,
+      "observado_ms": 728.96
+    },
+    {
+      "rodada": 5,
+      "motor": "zylpher",
+      "api_ms": 374.52,
+      "observado_ms": 481.01
+    },
+    {
+      "rodada": 6,
+      "motor": "evolution-baileys",
+      "api_ms": 506.48,
+      "observado_ms": 680.39
+    },
+    {
+      "rodada": 6,
+      "motor": "zylpher",
+      "api_ms": 346.03,
+      "observado_ms": 411.26
+    },
+    {
+      "rodada": 6,
+      "motor": "waha-gows",
+      "api_ms": 451.67,
+      "observado_ms": 531.94
+    },
+    {
+      "rodada": 7,
+      "motor": "zylpher",
+      "api_ms": 427.93,
+      "observado_ms": 494.37
+    },
+    {
+      "rodada": 7,
+      "motor": "waha-gows",
+      "api_ms": 388.3,
+      "observado_ms": 421.49
+    },
+    {
+      "rodada": 7,
+      "motor": "evolution-baileys",
+      "api_ms": 622.73,
+      "observado_ms": 823.13
+    },
+    {
+      "rodada": 8,
+      "motor": "waha-gows",
+      "api_ms": 344.15,
+      "observado_ms": 393.24
+    },
+    {
+      "rodada": 8,
+      "motor": "evolution-baileys",
+      "api_ms": 576.66,
+      "observado_ms": 727.24
+    },
+    {
+      "rodada": 8,
+      "motor": "zylpher",
+      "api_ms": 377.99,
+      "observado_ms": 443.23
+    },
+    {
+      "rodada": 9,
+      "motor": "evolution-baileys",
+      "api_ms": 511.25,
+      "observado_ms": 719.05
+    },
+    {
+      "rodada": 9,
+      "motor": "zylpher",
+      "api_ms": 506.21,
+      "observado_ms": 574.83
+    },
+    {
+      "rodada": 9,
+      "motor": "waha-gows",
+      "api_ms": 378.71,
+      "observado_ms": 397.41
+    },
+    {
+      "rodada": 10,
+      "motor": "zylpher",
+      "api_ms": 402.36,
+      "observado_ms": 465.48
+    },
+    {
+      "rodada": 10,
+      "motor": "waha-gows",
+      "api_ms": 375.05,
+      "observado_ms": 401.21
+    },
+    {
+      "rodada": 10,
+      "motor": "evolution-baileys",
+      "api_ms": 764.45,
+      "observado_ms": 934.4
+    },
+    {
+      "rodada": 11,
+      "motor": "waha-gows",
+      "api_ms": 395.98,
+      "observado_ms": 469.42
+    },
+    {
+      "rodada": 11,
+      "motor": "evolution-baileys",
+      "api_ms": 536.46,
+      "observado_ms": 720.24
+    },
+    {
+      "rodada": 11,
+      "motor": "zylpher",
+      "api_ms": 514.49,
+      "observado_ms": 609.33
+    },
+    {
+      "rodada": 12,
+      "motor": "evolution-baileys",
+      "api_ms": 808.86,
+      "observado_ms": 969.59
+    },
+    {
+      "rodada": 12,
+      "motor": "zylpher",
+      "api_ms": 428.59,
+      "observado_ms": 518.61
+    },
+    {
+      "rodada": 12,
+      "motor": "waha-gows",
+      "api_ms": 695.54,
+      "observado_ms": 713.46
+    }
+  ],
+  "conexoes_apos": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open",
+    "zylpher-isolado": "WORKING",
+    "waha-isolado": "WORKING"
+  }
+}

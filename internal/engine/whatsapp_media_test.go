@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,40 @@ func TestMediaPartFindsEachKind(t *testing.T) {
 	}
 	if _, ok := mediaPart(&waE2E.Message{Conversation: proto.String("oi")}); ok {
 		t.Fatal("text is not media")
+	}
+}
+
+func TestViewOnceNeverReachesDownload(t *testing.T) {
+	device := types.NewJID("12025550123", types.HiddenUserServer)
+	sender := types.NewJID("12025550124", types.HiddenUserServer)
+	const session = "default"
+	client, err := NewWhatsApp(t.Context(), filepath.Join(t.TempDir(), "whatsapp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	client.session = session
+	client.client.Store.ID = &device
+	client.media = media.NewStore(t.TempDir(), 1024)
+	received := make(chan domain.WebhookEvent, 1)
+	client.events = func(event domain.WebhookEvent) { received <- event }
+	info := types.MessageInfo{ID: "VIEW_ONCE", Timestamp: time.Now(), MessageSource: types.MessageSource{Chat: sender, Sender: sender}}
+	for _, event := range []any{
+		&events.Message{Info: info, IsViewOnce: true, Message: &waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: proto.String("private")}}},
+		&events.Message{Info: info, Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{ViewOnce: proto.Bool(true), Caption: proto.String("private")}}},
+		&events.UndecryptableMessage{Info: info, IsUnavailable: true, UnavailableType: events.UnavailableTypeViewOnce},
+	} {
+		client.handleEvent(event)
+		client.incoming.Wait()
+		select {
+		case event := <-received:
+			payload, ok := event.Payload.(domain.ReceivedMessage)
+			if !ok || !payload.ViewOnce || payload.Media != nil || payload.MediaError != "" || payload.Text != "" {
+				t.Fatalf("view-once payload = %#v", event.Payload)
+			}
+		default:
+			t.Fatal("view-once metadata missing")
+		}
 	}
 }
 

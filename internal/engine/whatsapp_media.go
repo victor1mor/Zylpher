@@ -5,6 +5,8 @@ import (
 	"crypto/aes"
 	"errors"
 	"net/http"
+	"net/http/httptrace"
+	"runtime/trace"
 	"strings"
 	"time"
 
@@ -52,6 +54,13 @@ type incomingMedia struct {
 	declared uint64
 }
 
+func viewOnceMessage(event *events.Message) bool {
+	message := event.Message
+	return event.IsViewOnce || message.GetImageMessage().GetViewOnce() ||
+		message.GetVideoMessage().GetViewOnce() || message.GetAudioMessage().GetViewOnce() ||
+		message.GetPtvMessage().GetViewOnce()
+}
+
 // mediaPart finds a downloadable attachment in a message.
 func mediaPart(message *waE2E.Message) (incomingMedia, bool) {
 	switch {
@@ -74,7 +83,7 @@ func mediaPart(message *waE2E.Message) (incomingMedia, bool) {
 		video := message.GetVideoMessage()
 		return incomingMedia{
 			part:     video,
-			info:     domain.ReceivedMedia{Kind: domain.MediaVideo, MimeType: video.GetMimetype()},
+			info:     domain.ReceivedMedia{Kind: domain.MediaVideo, MimeType: video.GetMimetype(), GIF: video.GetGifPlayback()},
 			caption:  video.GetCaption(),
 			declared: video.GetFileLength(),
 		}, true
@@ -89,7 +98,7 @@ func mediaPart(message *waE2E.Message) (incomingMedia, bool) {
 	case message.GetStickerMessage() != nil && !message.GetStickerMessage().GetIsLottie():
 		sticker := message.GetStickerMessage()
 		return incomingMedia{
-			part: sticker, info: domain.ReceivedMedia{Kind: domain.MediaSticker, MimeType: "image/webp"},
+			part: sticker, info: domain.ReceivedMedia{Kind: domain.MediaSticker, MimeType: "image/webp", Animated: sticker.GetIsAnimated()},
 			declared: sticker.GetFileLength(),
 		}, true
 	}
@@ -102,6 +111,8 @@ type downloader func(ctx context.Context, part whatsmeow.DownloadableMessage) ([
 // receivedMedia downloads and stores the attachment, then builds the webhook message. Failures
 // do not drop the message: it goes out with MediaError set, so the consumer can answer.
 func receivedMedia(ctx context.Context, store *media.Store, download downloader, session string, recipient types.JID, message *events.Message, incoming incomingMedia) domain.ReceivedMessage {
+	ctx, task := trace.NewTask(ctx, "media.receive")
+	defer task.End()
 	received := newReceivedMessage(session, recipient, message.Info, incoming.caption)
 	switch {
 	case store == nil:
@@ -120,7 +131,9 @@ func receivedMedia(ctx context.Context, store *media.Store, download downloader,
 		if incoming.part.GetFileEncSHA256() != nil {
 			limit += aes.BlockSize + 10 // Maximum CBC padding plus the truncated WhatsApp HMAC.
 		}
+		downloadRegion := trace.StartRegion(ctx, "media.download")
 		data, err := download(context.WithValue(ctx, mediaDownloadLimitKey{}, limit), incoming.part)
+		downloadRegion.End()
 		var tooLarge *http.MaxBytesError
 		if err != nil {
 			if errors.As(err, &tooLarge) {
@@ -132,7 +145,9 @@ func receivedMedia(ctx context.Context, store *media.Store, download downloader,
 		}
 		info := incoming.info
 		info.ID = mediaID(received.ID)
+		saveRegion := trace.StartRegion(ctx, "media.store_attachment")
 		saved, err := store.Save(session, info, data)
+		saveRegion.End()
 		switch {
 		case errors.Is(err, domain.ErrTooLarge):
 			received.MediaError = MediaErrorTooLarge
@@ -157,6 +172,8 @@ func uploadType(kind domain.MediaKind) whatsmeow.MediaType {
 	switch kind {
 	case domain.MediaImage, domain.MediaSticker:
 		return whatsmeow.MediaImage
+	case domain.MediaStickerPack:
+		return whatsmeow.MediaStickerPack
 	case domain.MediaAudio:
 		return whatsmeow.MediaAudio
 	case domain.MediaVideo:
@@ -185,19 +202,43 @@ func mediaMessage(request domain.MediaMessageRequest, upload whatsmeow.UploadRes
 			PTT: proto.Bool(request.Voice),
 		}}
 	case domain.MediaVideo:
-		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+		video := &waE2E.VideoMessage{
 			URL: proto.String(upload.URL), DirectPath: proto.String(upload.DirectPath),
 			MediaKey: upload.MediaKey, FileEncSHA256: upload.FileEncSHA256, FileSHA256: upload.FileSHA256,
 			FileLength: proto.Uint64(upload.FileLength), Mimetype: proto.String(request.MimeType),
 			Caption: caption,
-		}}
+		}
+		if request.VideoNoteSeconds != 0 {
+			video.Seconds = proto.Uint32(request.VideoNoteSeconds)
+			return &waE2E.Message{PtvMessage: video}
+		}
+		if request.GIF {
+			video.GifPlayback = proto.Bool(true)
+		}
+		return &waE2E.Message{VideoMessage: video}
 	case domain.MediaSticker:
 		return &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
 			URL: proto.String(upload.URL), DirectPath: proto.String(upload.DirectPath),
 			MediaKey: upload.MediaKey, FileEncSHA256: upload.FileEncSHA256, FileSHA256: upload.FileSHA256,
 			FileLength: proto.Uint64(upload.FileLength), Mimetype: proto.String("image/webp"),
-			Height: proto.Uint32(512), Width: proto.Uint32(512), IsAnimated: proto.Bool(false),
+			Height: proto.Uint32(512), Width: proto.Uint32(512), IsAnimated: proto.Bool(request.Animated),
 		}}
+	case domain.MediaStickerPack:
+		pack := &waE2E.StickerPackMessage{
+			StickerPackID: proto.String("zylpher-" + hashHex(string(upload.MediaKey))[:32]),
+			Name:          proto.String(request.PackName), Publisher: proto.String("Zylpher"),
+			PackDescription: caption, StickerPackOrigin: waE2E.StickerPackMessage_USER_CREATED.Enum(),
+			TrayIconFileName: proto.String("tray.png"), DirectPath: proto.String(upload.DirectPath),
+			MediaKey: upload.MediaKey, FileLength: proto.Uint64(upload.FileLength), FileSHA256: upload.FileSHA256,
+			FileEncSHA256: upload.FileEncSHA256, MediaKeyTimestamp: proto.Int64(time.Now().Unix()),
+			StickerPackSize: proto.Uint64(upload.FileLength),
+		}
+		for _, sticker := range request.PackStickers {
+			pack.Stickers = append(pack.Stickers, &waE2E.StickerPackMessage_Sticker{
+				FileName: proto.String(sticker.FileName), Mimetype: proto.String("image/webp"), IsAnimated: proto.Bool(sticker.Animated),
+			})
+		}
+		return &waE2E.Message{StickerPackMessage: pack}
 	default:
 		return &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{
 			URL: proto.String(upload.URL), DirectPath: proto.String(upload.DirectPath),
@@ -225,21 +266,46 @@ func (w *WhatsApp) SendMedia(ctx context.Context, session domain.Session, reques
 		return domain.MessageResult{}, err
 	}
 
+	lockWait := trace.StartRegion(ctx, "media.lock_wait")
 	w.mu.Lock()
+	lockWait.End()
 	defer w.mu.Unlock()
 	if w.loggingOut {
 		return domain.MessageResult{}, domain.ErrSessionNotWorking
 	}
 
-	upload, err := w.client.Upload(ctx, request.Data, uploadType(request.Kind))
+	uploadRegion := trace.StartRegion(ctx, "media.upload")
+	uploadCtx := ctx
+	if trace.IsEnabled() {
+		uploadCtx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) {
+				trace.Logf(ctx, "media.upload_connection", "reused=%t", info.Reused)
+			},
+			WroteRequest: func(info httptrace.WroteRequestInfo) {
+				trace.Logf(ctx, "media.upload_http", "request_written=%t", info.Err == nil)
+			},
+			GotFirstResponseByte: func() {
+				trace.Log(ctx, "media.upload_http", "first_response_byte")
+			},
+		})
+	}
+	upload, err := w.client.Upload(uploadCtx, request.Data, uploadType(request.Kind))
+	uploadRegion.End()
 	if err != nil {
 		return domain.MessageResult{}, sendError(err)
 	}
+	sendRegion := trace.StartRegion(ctx, "media.send_message")
 	response, err := w.client.SendMessage(ctx, recipient, mediaMessage(request, upload))
+	sendRegion.End()
+	if trace.IsEnabled() {
+		trace.Logf(ctx, "media.send_timings", "%+v", response.DebugTimings)
+	}
 	if err != nil {
 		return domain.MessageResult{}, sendError(err)
 	}
+	chatWrite := trace.StartRegion(ctx, "media.record_chat")
 	w.recordSentChat(ctx, recipient, response.Timestamp)
+	chatWrite.End()
 	return domain.MessageResult{
 		ID:        string(response.ID),
 		Session:   session.Name,

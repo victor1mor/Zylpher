@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/victor1mor/Zylpher/internal/cloud"
 	"github.com/victor1mor/Zylpher/internal/engine"
 	"github.com/victor1mor/Zylpher/internal/media"
 	"github.com/victor1mor/Zylpher/internal/session"
@@ -16,6 +17,7 @@ type Server struct {
 	engine   engine.Engine
 	webhook  *webhook.Dispatcher
 	media    *media.Store
+	cloud    *cloud.Sender
 }
 
 func NewRouter(log *slog.Logger, sessions *session.Manager, eng engine.Engine, webhooks *webhook.Dispatcher) http.Handler {
@@ -24,6 +26,10 @@ func NewRouter(log *slog.Logger, sessions *session.Manager, eng engine.Engine, w
 
 // NewRouterWithMedia also serves the received attachments kept in store (nil disables them).
 func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.Engine, webhooks *webhook.Dispatcher, store *media.Store) http.Handler {
+	return NewRouterWithCloud(log, sessions, eng, webhooks, store, nil)
+}
+
+func NewRouterWithCloud(log *slog.Logger, sessions *session.Manager, eng engine.Engine, webhooks *webhook.Dispatcher, store *media.Store, sender *cloud.Sender) http.Handler {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -34,7 +40,7 @@ func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.
 		eng = engine.NewFake()
 	}
 
-	server := &Server{log: log, sessions: sessions, engine: eng, webhook: webhooks, media: store}
+	server := &Server{log: log, sessions: sessions, engine: eng, webhook: webhooks, media: store, cloud: sender}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", server.handleHealth)
 	mux.HandleFunc("GET /metrics", server.handleMetrics)
@@ -63,6 +69,7 @@ func NewRouterWithMedia(log *slog.Logger, sessions *session.Manager, eng engine.
 	mux.HandleFunc("PATCH /sessions/{name}/groups/{jid}/participants/{participant}", server.handleSetGroupAdmin)
 	mux.HandleFunc("DELETE /sessions/{name}/groups/{jid}/participants/{participant}", server.handleGroupMembership)
 	mux.HandleFunc("POST /sessions/{name}/messages/text", server.handleSendText)
+	mux.HandleFunc("POST /sessions/{name}/messages/template", server.handleSendHelloWorld)
 	mux.HandleFunc("POST /sessions/{name}/messages/edit", server.handleEditText)
 	mux.HandleFunc("POST /sessions/{name}/messages/revoke", server.handleRevokeMessage)
 	mux.HandleFunc("POST /sessions/{name}/messages/reaction", server.handleSendReaction)

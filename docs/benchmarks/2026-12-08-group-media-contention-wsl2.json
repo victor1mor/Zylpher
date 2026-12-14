@@ -1,0 +1,72 @@
+{
+  "cenario": "Envio de texto no privado enquanto o mesmo documento sintético é enviado para o grupo de duas contas de teste",
+  "versao": "e506263",
+  "amostras_por_condicao": 4,
+  "documento_bytes": 7040,
+  "metodo": "Uma requisição de upload separada da de texto. Comparação em quatro pares, alternando a ordem da condição. Latência até ler a resposta da API.",
+  "started_utc": "2026-12-08T11:00:10-03:00",
+  "before": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open",
+    "zylpher-isolado": "WORKING",
+    "waha-isolado": "WORKING"
+  },
+  "results": [
+    {
+      "round": 1,
+      "concurrent": false,
+      "text_ms": 201.83
+    },
+    {
+      "round": 1,
+      "concurrent": true,
+      "text_ms": 802.73,
+      "media_ms": 648.77,
+      "text_started_after_media_ms": 50.3
+    },
+    {
+      "round": 2,
+      "concurrent": true,
+      "text_ms": 635.67,
+      "media_ms": 492.06,
+      "text_started_after_media_ms": 50.32
+    },
+    {
+      "round": 2,
+      "concurrent": false,
+      "text_ms": 191.62
+    },
+    {
+      "round": 3,
+      "concurrent": false,
+      "text_ms": 214.93
+    },
+    {
+      "round": 3,
+      "concurrent": true,
+      "text_ms": 613.67,
+      "media_ms": 462.45,
+      "text_started_after_media_ms": 50.34
+    },
+    {
+      "round": 4,
+      "concurrent": true,
+      "text_ms": 610.36,
+      "media_ms": 403.28,
+      "text_started_after_media_ms": 50.45
+    },
+    {
+      "round": 4,
+      "concurrent": false,
+      "text_ms": 205.91
+    }
+  ],
+  "after": {
+    "zylpher": "WORKING",
+    "waha-gows": "WORKING",
+    "evolution-baileys": "open",
+    "zylpher-isolado": "WORKING",
+    "waha-isolado": "WORKING"
+  }
+}

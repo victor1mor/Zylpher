@@ -61,6 +61,10 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.cloud != nil && strings.EqualFold(strings.TrimSpace(request.Name), s.cloud.Name()) {
+		writeDomainError(w, domain.ErrConflict)
+		return
+	}
 	session, err := s.sessions.Create(r.Context(), request.Name)
 	if err != nil {
 		writeDomainError(w, err)
@@ -526,6 +530,10 @@ func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.To = to
+	if !validTextContext(request) {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
 
 	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
 	if err != nil {
@@ -568,7 +576,7 @@ func (s *Server) handleEditText(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	chat, err := engine.ParseIndividualChat(request.Chat)
+	chat, err := engine.ParseChatJID(request.Chat)
 	if err != nil || !validMessageID(request.ID) || strings.TrimSpace(request.Text) == "" {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
@@ -599,7 +607,7 @@ func (s *Server) handleRevokeMessage(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	chat, err := engine.ParseIndividualChat(request.Chat)
+	chat, err := engine.ParseChatJID(request.Chat)
 	if err != nil || !validMessageID(request.ID) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return

@@ -105,10 +105,16 @@ type GroupAdminRequest struct {
 	IsAdmin bool `json:"is_admin"`
 }
 
-type SendContactRequest struct {
+type ContactInput struct {
 	Name  string `json:"name"`
 	Phone string `json:"phone"`
-	To    string `json:"to"`
+}
+
+type SendContactRequest struct {
+	Contacts []ContactInput `json:"contacts,omitempty"`
+	Name     string         `json:"name,omitempty"`
+	Phone    string         `json:"phone,omitempty"`
+	To       string         `json:"to"`
 }
 
 type MessageResult struct {
@@ -134,11 +140,15 @@ type SendLocationRequest struct {
 }
 
 type SendMediaParams struct {
-	To       string
-	Kind     string
-	Caption  string
-	FileName string
-	Voice    bool
+	To              string
+	Kind            string
+	Caption         string
+	FileName        string
+	Voice           bool
+	GIF             bool
+	VideoNote       bool
+	DurationSeconds int64
+	PackName        string
 }
 
 type SendPollRequest struct {
@@ -156,9 +166,10 @@ type SendPollVoteRequest struct {
 }
 
 type SendReactionRequest struct {
-	Chat  string `json:"chat"`
-	Emoji string `json:"emoji"`
-	ID    string `json:"id"`
+	Chat   string  `json:"chat"`
+	Emoji  string  `json:"emoji"`
+	ID     string  `json:"id"`
+	Sender *string `json:"sender,omitempty"`
 }
 
 type MarkReadRequest struct {
@@ -171,9 +182,43 @@ type RevokeMessageRequest struct {
 	ID   string `json:"id"`
 }
 
+type SendHelloWorldRequest struct {
+	To string `json:"to"`
+}
+
+type SendHelloWorldResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+type TextMessageContextForward struct {
+	Count *int64 `json:"count,omitempty"`
+}
+
+type TextMessageContextLink struct {
+	Description *string `json:"description,omitempty"`
+	Title       *string `json:"title,omitempty"`
+	Url         string  `json:"url"`
+}
+
+type TextMessageContextReplyTo struct {
+	ID     string  `json:"id"`
+	Sender *string `json:"sender,omitempty"`
+	Text   string  `json:"text"`
+}
+
+type TextMessageContext struct {
+	Forward    *TextMessageContextForward `json:"forward,omitempty"`
+	Link       *TextMessageContextLink    `json:"link,omitempty"`
+	MentionAll *bool                      `json:"mention_all,omitempty"`
+	Mentions   *[]string                  `json:"mentions,omitempty"`
+	ReplyTo    *TextMessageContextReplyTo `json:"reply_to,omitempty"`
+}
+
 type SendTextRequest struct {
-	Text string `json:"text"`
-	To   string `json:"to"`
+	Context *TextMessageContext `json:"context,omitempty"`
+	Text    string              `json:"text"`
+	To      string              `json:"to"`
 }
 
 type CheckNumberRequest struct {
@@ -314,12 +359,12 @@ func (c *Client) DeleteMedia(ctx context.Context, name string, id string) error 
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/media/%s", url.PathEscape(name), url.PathEscape(id)), 204, requestOptions{}))
 }
 
-// SendContact Enviar um cartão de contato.
+// SendContact Enviar um ou mais cartões de contato.
 func (c *Client) SendContact(ctx context.Context, name string, body SendContactRequest) (MessageResult, error) {
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/contact", url.PathEscape(name)), 200, body)
 }
 
-// EditText Editar uma mensagem de texto enviada em conversa individual.
+// EditText Editar uma mensagem de texto própria no privado ou em grupo.
 func (c *Client) EditText(ctx context.Context, name string, body EditTextRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/edit", url.PathEscape(name)), 204, body))
 }
@@ -343,6 +388,18 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 	if params.Voice {
 		query.Set("voice", fmt.Sprint(params.Voice))
 	}
+	if params.GIF {
+		query.Set("gif", fmt.Sprint(params.GIF))
+	}
+	if params.VideoNote {
+		query.Set("video_note", fmt.Sprint(params.VideoNote))
+	}
+	if params.DurationSeconds != 0 {
+		query.Set("duration_seconds", fmt.Sprint(params.DurationSeconds))
+	}
+	if params.PackName != "" {
+		query.Set("pack_name", params.PackName)
+	}
 	return readJSON[MessageResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/media", url.PathEscape(name)), 200, requestOptions{query: query, contentType: contentType, body: body}))
 }
 
@@ -356,7 +413,7 @@ func (c *Client) SendPollVote(ctx context.Context, name string, body SendPollVot
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/poll/vote", url.PathEscape(name)), 200, body)
 }
 
-// SendReaction Reagir a uma mensagem recebida em conversa individual.
+// SendReaction Reagir a uma mensagem recebida no privado ou em grupo.
 func (c *Client) SendReaction(ctx context.Context, name string, body SendReactionRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/reaction", url.PathEscape(name)), 204, body))
 }
@@ -366,9 +423,14 @@ func (c *Client) MarkRead(ctx context.Context, name string, body MarkReadRequest
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/read", url.PathEscape(name)), 204, body))
 }
 
-// RevokeMessage Apagar para todos uma mensagem própria de conversa individual.
+// RevokeMessage Apagar para todos uma mensagem própria no privado ou em grupo.
 func (c *Client) RevokeMessage(ctx context.Context, name string, body RevokeMessageRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/revoke", url.PathEscape(name)), 204, body))
+}
+
+// SendHelloWorld Enviar o template de teste hello_world pela sessão Cloud.
+func (c *Client) SendHelloWorld(ctx context.Context, name string, body SendHelloWorldRequest) (SendHelloWorldResponse, error) {
+	return writeJSON[SendHelloWorldResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/template", url.PathEscape(name)), 200, body)
 }
 
 // SendText Enviar texto em uma sessão WORKING.

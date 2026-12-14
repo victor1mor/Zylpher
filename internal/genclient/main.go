@@ -20,6 +20,7 @@ type schema struct {
 	Items      *schema
 	Properties map[string]schema
 	Required   []string
+	OmitZero   bool `json:"x-go-omit-zero"`
 }
 
 type parameter struct {
@@ -164,6 +165,8 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 			condition := value + ` != ""`
 			if kind == "bool" {
 				condition, value = value, "fmt.Sprint("+value+")"
+			} else if kind == "int64" {
+				condition, value = value+" != 0", "fmt.Sprint("+value+")"
 			} else if kind != "string" {
 				log.Fatalf("%s: unsupported query type %q", op.OperationID, kind)
 			}
@@ -264,10 +267,14 @@ func (g *generator) goType(value schema, name string) string {
 			g.seen[name] = true
 			var fields strings.Builder
 			for _, key := range slices.Sorted(maps.Keys(value.Properties)) {
-				kind := g.goType(value.Properties[key], name+goName(key))
+				property := value.Properties[key]
+				kind := g.goType(property, name+goName(key))
 				tag := key
 				if !slices.Contains(value.Required, key) {
-					kind, tag = "*"+kind, tag+",omitempty"
+					tag += ",omitempty"
+					if !property.OmitZero {
+						kind = "*" + kind
+					}
 				}
 				fmt.Fprintf(&fields, "%s %s `json:%q`\n", goName(key), kind, tag)
 			}
@@ -290,6 +297,8 @@ func goName(value string) string {
 		switch part {
 		case "id":
 			result.WriteString("ID")
+		case "gif":
+			result.WriteString("GIF")
 		default:
 			result.WriteString(strings.ToUpper(part[:1]) + part[1:])
 		}

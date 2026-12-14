@@ -24,9 +24,9 @@ func createChatTable(ctx context.Context, db *sql.DB) error {
 	return err
 }
 
-func observedMessage(message *events.Message) bool {
+func liveChatMessage(message *events.Message) bool {
 	return message.Message != nil && message.SourceWebMsg == nil && !message.IsEdit &&
-		message.Message.GetProtocolMessage() == nil && message.Message.GetReactionMessage() == nil &&
+		message.Message.GetProtocolMessage() == nil &&
 		validChatJID(message.Info.Chat) && !message.Info.Timestamp.IsZero()
 }
 

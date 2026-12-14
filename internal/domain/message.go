@@ -3,8 +3,16 @@ package domain
 import "time"
 
 type TextMessageRequest struct {
-	To   string `json:"to"`
-	Text string `json:"text"`
+	To      string       `json:"to"`
+	Text    string       `json:"text"`
+	Context *TextContext `json:"context,omitempty"`
+}
+
+type ReactionRequest struct {
+	ID     string
+	Chat   string
+	Emoji  string
+	Sender string
 }
 
 type MessageResult struct {
@@ -28,27 +36,51 @@ type ReceivedMessage struct {
 	Media *ReceivedMedia `json:"media,omitempty"`
 	// MediaError says why an attachment was not stored ("too_large", "download_failed",
 	// "no_store"). The message is still delivered so the consumer can answer.
-	MediaError string        `json:"media_error,omitempty"`
-	Location   *Location     `json:"location,omitempty"`
-	Contacts   []ContactCard `json:"contacts,omitempty"`
-	Poll       *Poll         `json:"poll,omitempty"`
-	PollVote   *PollVote     `json:"poll_vote,omitempty"`
+	MediaError  string               `json:"media_error,omitempty"`
+	Location    *Location            `json:"location,omitempty"`
+	Contacts    []ContactCard        `json:"contacts,omitempty"`
+	Poll        *Poll                `json:"poll,omitempty"`
+	PollVote    *PollVote            `json:"poll_vote,omitempty"`
+	Reaction    *ReceivedReaction    `json:"reaction,omitempty"`
+	Context     *TextContext         `json:"context,omitempty"`
+	VideoNote   *ReceivedVideoNote   `json:"video_note,omitempty"`
+	ViewOnce    bool                 `json:"view_once,omitempty"`
+	StickerPack *ReceivedStickerPack `json:"sticker_pack,omitempty"`
+}
+
+type ReceivedStickerPack struct {
+	ID        string                `json:"id"`
+	Name      string                `json:"name"`
+	Publisher string                `json:"publisher,omitempty"`
+	Stickers  []ReceivedPackSticker `json:"stickers"`
+}
+
+type ReceivedPackSticker struct {
+	FileName string   `json:"file_name"`
+	Animated bool     `json:"animated,omitempty"`
+	Emojis   []string `json:"emojis,omitempty"`
+	Label    string   `json:"label,omitempty"`
+}
+
+type ReceivedVideoNote struct {
+	DurationSeconds uint32 `json:"duration_seconds"`
 }
 
 // MediaKind is the attachment family. Each one maps to one WhatsApp message type.
 type MediaKind string
 
 const (
-	MediaImage    MediaKind = "image"
-	MediaAudio    MediaKind = "audio"
-	MediaVideo    MediaKind = "video"
-	MediaDocument MediaKind = "document"
-	MediaSticker  MediaKind = "sticker"
+	MediaImage       MediaKind = "image"
+	MediaAudio       MediaKind = "audio"
+	MediaVideo       MediaKind = "video"
+	MediaDocument    MediaKind = "document"
+	MediaSticker     MediaKind = "sticker"
+	MediaStickerPack MediaKind = "sticker_pack"
 )
 
 func (k MediaKind) Valid() bool {
 	switch k {
-	case MediaImage, MediaAudio, MediaVideo, MediaDocument, MediaSticker:
+	case MediaImage, MediaAudio, MediaVideo, MediaDocument, MediaSticker, MediaStickerPack:
 		return true
 	}
 	return false
@@ -62,16 +94,23 @@ type ReceivedMedia struct {
 	Size     int64     `json:"size"`
 	SHA256   string    `json:"sha256"`
 	Voice    bool      `json:"voice,omitempty"`
+	Animated bool      `json:"animated,omitempty"`
+	GIF      bool      `json:"gif,omitempty"`
 	FileName string    `json:"file_name,omitempty"`
 }
 
 // MediaMessageRequest is an outgoing attachment. Voice sends audio as a voice note (OGG/Opus).
 type MediaMessageRequest struct {
-	To       string
-	Kind     MediaKind
-	MimeType string
-	Caption  string
-	FileName string
-	Voice    bool
-	Data     []byte
+	To               string
+	Kind             MediaKind
+	MimeType         string
+	Caption          string
+	FileName         string
+	Voice            bool
+	Animated         bool
+	GIF              bool
+	VideoNoteSeconds uint32
+	PackName         string
+	PackStickers     []ReceivedPackSticker
+	Data             []byte
 }

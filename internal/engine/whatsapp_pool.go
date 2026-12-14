@@ -170,12 +170,12 @@ func (p *WhatsAppPool) RevokeMessage(ctx context.Context, session domain.Session
 	return client.RevokeMessage(ctx, session, chat, id)
 }
 
-func (p *WhatsAppPool) SendReaction(ctx context.Context, session domain.Session, chat, id, emoji string) error {
+func (p *WhatsAppPool) SendReaction(ctx context.Context, session domain.Session, request domain.ReactionRequest) error {
 	client := p.existing(session.Name)
 	if client == nil {
 		return domain.ErrSessionNotWorking
 	}
-	return client.SendReaction(ctx, session, chat, id, emoji)
+	return client.SendReaction(ctx, session, request)
 }
 
 func (p *WhatsAppPool) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {

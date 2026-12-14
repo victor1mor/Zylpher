@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCommon"
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 	waStore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -110,6 +112,34 @@ func TestParseDestination(t *testing.T) {
 	}
 }
 
+func TestReactionMessageKey(t *testing.T) {
+	own := types.NewJID("67890", types.HiddenUserServer)
+	client := whatsmeow.NewClient(&waStore.Device{ID: &own, LID: own}, nil)
+	for _, tt := range []struct {
+		name, chat, sender, participant string
+	}{
+		{"privado", "54321@lid", "", ""},
+		{"grupo LID", "12345@g.us", "54321:4@lid", "54321@lid"},
+		{"grupo telefone", "12345@g.us", "12025550123@s.whatsapp.net", "12025550123@s.whatsapp.net"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			chat, sender, err := ParseReactionTarget(tt.chat, tt.sender)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, emoji := range []string{"👍", "❤️", ""} {
+				request := domain.ReactionRequest{ID: "MESSAGE1", Chat: tt.chat, Emoji: emoji, Sender: tt.sender}
+				reaction := buildReaction(client, chat, sender, request).GetReactionMessage()
+				key := reaction.GetKey()
+				if key.GetRemoteJID() != tt.chat || key.GetParticipant() != tt.participant ||
+					key.GetID() != request.ID || key.GetFromMe() || reaction.Text == nil || reaction.GetText() != emoji {
+					t.Fatalf("unexpected reaction for %q: %v", emoji, reaction)
+				}
+			}
+		})
+	}
+}
+
 func TestTextMessage(t *testing.T) {
 	if got := textMessage("oi").GetConversation(); got != "oi" {
 		t.Fatalf("conversation = %q, want oi", got)
@@ -167,6 +197,43 @@ func TestReceivedMessageReadsExtendedText(t *testing.T) {
 	}
 }
 
+func TestTextContextRoundTrip(t *testing.T) {
+	peer := types.NewJID("54321", types.HiddenUserServer)
+	group := types.NewJID("12345", types.GroupServer)
+	request := domain.TextMessageRequest{To: group.String(), Text: "@all @54321 https://example.org/", Context: &domain.TextContext{
+		ReplyTo:    &domain.QuotedText{ID: "ORIGINAL", Text: "oi", Sender: peer.String()},
+		Forward:    &domain.TextForward{Count: 2},
+		Link:       &domain.TextLink{URL: "https://example.org/", Title: "Exemplo", Description: "Prévia"},
+		Mentions:   []string{peer.String()},
+		MentionAll: true,
+	}}
+	message := buildTextMessage(request, group)
+	extended := message.GetExtendedTextMessage()
+	info := extended.GetContextInfo()
+	if !info.GetIsForwarded() || info.GetForwardingScore() != 3 || info.GetNonJIDMentions() != 1 ||
+		info.GetParticipant() != peer.String() || info.GetStanzaID() != "ORIGINAL" || info.GetQuotedMessage().GetConversation() != "oi" ||
+		!slices.Equal(info.GetMentionedJID(), []string{peer.String()}) || extended.GetMatchedText() != "https://example.org/" {
+		t.Fatalf("unexpected extended text: %v", extended)
+	}
+	got, ok := receivedMessage("default", peer, &events.Message{Message: message})
+	want := *request.Context
+	want.Forward = &domain.TextForward{Count: 3}
+	if !ok || got.Text != request.Text || !reflect.DeepEqual(got.Context, &want) {
+		t.Fatalf("received text = %+v, context = %+v, want %+v", got, got.Context, &want)
+	}
+	privateReply := domain.TextMessageRequest{Text: "resposta", Context: &domain.TextContext{ReplyTo: &domain.QuotedText{ID: "ORIGINAL", Text: "oi"}}}
+	if sender := buildTextMessage(privateReply, peer).GetExtendedTextMessage().GetContextInfo().GetParticipant(); sender != peer.String() {
+		t.Fatalf("private quote participant = %q, want %q", sender, peer)
+	}
+	for _, metadata := range []*domain.TextContext{nil, {}} {
+		plain := buildTextMessage(domain.TextMessageRequest{Text: "simples", Context: metadata}, peer)
+		got, ok := receivedMessage("default", peer, &events.Message{Message: plain})
+		if !ok || plain.GetConversation() != "simples" || got.Context != nil {
+			t.Fatalf("plain text gained metadata: %v / %+v", plain, got)
+		}
+	}
+}
+
 func TestWhatsAppEmitsReceivedMessageWithoutBlocking(t *testing.T) {
 	client, err := NewWhatsApp(context.Background(), filepath.Join(t.TempDir(), "whatsapp.db"))
 	if err != nil {
@@ -211,6 +278,74 @@ func TestWhatsAppEmitsReceivedMessageWithoutBlocking(t *testing.T) {
 	case <-time.After(time.Second):
 		close(release)
 		t.Fatal("WhatsApp event loop was blocked by the webhook handler")
+	}
+}
+
+func TestWhatsAppEmitsReceivedReactions(t *testing.T) {
+	client, err := NewWhatsApp(t.Context(), filepath.Join(t.TempDir(), "whatsapp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	device := types.NewJID("5511999999999", types.DefaultUserServer)
+	sender := types.NewJID("12345", types.HiddenUserServer)
+	group := types.NewJID("123456", types.GroupServer)
+	saveTestDevice(t, client, device)
+	client.session = "default"
+	delivered := make(chan domain.WebhookEvent, 1)
+	client.SetEventHandler(func(event domain.WebhookEvent) { delivered <- event })
+	for _, tt := range []struct {
+		name, emoji, target string
+		chat                types.JID
+		fromMe, historical  bool
+	}{
+		{name: "privado", emoji: "👍", target: "ORIGINAL", chat: sender},
+		{name: "grupo", emoji: "❤️", target: "ORIGINAL", chat: group},
+		{name: "remoção", target: "ORIGINAL", chat: group},
+		{name: "sem alvo", chat: sender},
+		{name: "reação própria", target: "ORIGINAL", chat: sender, fromMe: true},
+		{name: "reação histórica", target: "ORIGINAL", chat: group, historical: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			message := &events.Message{Info: types.MessageInfo{
+				ID: "EVENT", Timestamp: time.Unix(1730000000, 0),
+				MessageSource: types.MessageSource{Chat: tt.chat, Sender: sender, IsFromMe: tt.fromMe},
+			}, Message: &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{
+				Key: &waCommon.MessageKey{ID: proto.String(tt.target)}, Text: proto.String(tt.emoji),
+			}}}
+			if tt.historical {
+				message.SourceWebMsg = &waWeb.WebMessageInfo{}
+			}
+			client.handleEvent(message)
+			client.incoming.Wait()
+			if tt.target == "" || tt.fromMe || tt.historical {
+				if len(delivered) != 0 {
+					t.Fatal("unexpected webhook for ineligible reaction")
+				}
+				return
+			}
+			select {
+			case event := <-delivered:
+				received, ok := event.Payload.(domain.ReceivedMessage)
+				if !ok || event.Event != "message.received" || event.ID != "EVENT" || event.Session != "default" ||
+					received.From != sender.String() || received.Text != "" || received.Reaction == nil {
+					t.Fatalf("unexpected webhook: %#v", event)
+				}
+				if (tt.chat == group && received.GroupJID != group.String()) || (tt.chat == sender && received.GroupJID != "") {
+					t.Fatalf("unexpected group: %q", received.GroupJID)
+				}
+				body, err := json.Marshal(received.Reaction)
+				want := fmt.Sprintf(`{"message_id":"ORIGINAL","emoji":%q}`, tt.emoji)
+				if err != nil || string(body) != want {
+					t.Fatalf("reaction JSON = %s, err = %v, want %s", body, err, want)
+				}
+			default:
+				t.Fatal("reaction webhook was not delivered")
+			}
+		})
+	}
+	if chats, err := client.listChats(t.Context(), device); err != nil || len(chats) != 0 {
+		t.Fatalf("reaction changed the chat catalog: %+v, %v", chats, err)
 	}
 }
 

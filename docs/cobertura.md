@@ -1,7 +1,8 @@
 # Cobertura dos testes e paridade funcional
 
-O inventário reúne as operações do OpenAPI e registra as implementações locais.
-A matriz mostra o que está construído e como verificar cada operação. Uma prova funcional confirma o efeito esperado.
+O inventário reúne as 24 operações do OpenAPI publicado no commit
+`e506263` e três implementadas localmente. A matriz registra o que está construído e como
+verificar cada operação. Uma prova funcional confirma o efeito esperado.
 Um benchmark comparativo acrescenta as latências dos três motores com carga
 equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 
@@ -12,12 +13,12 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Observabilidade | `getHealth`, `getMetrics` | Publicadas. [Sondas medidas no Zylpher pareado](benchmarks/2026-12-07-health-metrics-wsl2.json), com autenticação e formato Prometheus verificados. Medir os contadores com tráfego em uma instância com webhooks configurados e comparar sondas que chequem os mesmos componentes. |
 | Sessões | `listSessions`, `getSession`, `createSession`, `startSession`, `getSessionQR`, `stopSession`, `logoutSession`, `deleteSession` | Publicadas. Listagem medida nos três motores com [instâncias vazias](benchmarks/2026-12-07-sessions-wsl2.json) e [uma sessão pareada](benchmarks/2026-12-07-sessions-paired-wsl2.json). [Consulta individual do estado](benchmarks/2026-12-07-session-status-wsl2.json) medida com os três vínculos ativos. [Criação, início, QR e exclusão](benchmarks/2026-12-07-session-qr-wsl2.json) confirmados em sessões novas, com parada no Zylpher e no WAHA. Restam as medidas da leitura humana, da sessão pronta e da desvinculação em contas descartáveis. |
 | Diretório e conversas | `listContacts`, `checkNumber`, `listChats` | Publicadas. [Cadastro do próprio número de teste](benchmarks/2026-12-07-number-check-wsl2.json) medido nos três motores. [Leitura de 409 contatos e três conversas em comum](benchmarks/2026-12-08-contacts-chats-wsl2.json) medida nos três, com carga controlada em uma Evolution API descartável. |
-| Estado da conversa | `markRead`, `sendChatPresence`, `setChatArchived` | Publicadas. [Recibo do Zylpher confirmado no celular, respostas de presença nos três motores e resultado de arquivamento por motor](benchmarks/2026-12-07-direct-chat-state-wsl2.json). Restam recibos com mensagens distintas por motor, observação do indicador no celular e observação independente do arquivamento pela Evolution API. |
+| Estado da conversa | `markRead`, `sendChatPresence`, `setChatArchived` | Publicadas. [Recibo do Zylpher confirmado no celular, respostas de presença nos três motores e resultado de arquivamento por motor](benchmarks/2026-12-07-direct-chat-state-wsl2.json). [Nove chamadas de recibo para mensagens distintas](benchmarks/2026-12-08-media-parity-final-wsl2.json) mediram a resposta HTTP dos três motores. A observação dos tiques nos demais motores, do indicador no celular e do arquivamento pela Evolution API fica como prova funcional específica. |
 | Grupos | `listGroups`, `createGroup`, `getGroup`, `listGroupParticipants`, `setGroupAdmin`, `addGroupParticipant`, `removeGroupParticipant`, `getGroupInviteLink`, `revokeGroupInviteLink` | Publicadas. [Provas do item 4](#provas-do-item-4-grupos). |
-| Mensagens | `sendText`, `sendMedia`, `editText`, `revokeMessage` | Publicadas. Uma mensagem de [texto](benchmarks/2026-12-07-group-text-wsl2.json) e uma [imagem](benchmarks/2026-12-07-group-image-wsl2.json) de cada motor confirmadas no celular de teste. [Três edições e revogações](benchmarks/2026-12-07-direct-messages-wsl2.json) confirmadas no celular em conversa individual. Medir a entrega e a chegada do webhook e exercitar os demais tipos de mídia. |
-| Reações | `sendReaction` | Implementada localmente. Um `👍` em texto recebido em conversa individual foi confirmado no WhatsApp. [Prova do item 6](#reação-a-uma-mensagem-recebida). |
-| Localização, cartões de contato, figurinhas e enquetes | `sendLocation`, `sendContact`, `sendMedia` (`kind=sticker`), `sendPoll`, `sendPollVote` | Publicadas. Envios e votos validados em privado e grupo. O webhook assinado recebeu localização e cartão no privado, criação de enquete no grupo e figurinha nos dois destinos. [Prova do item 6](#recebimento-real-pelo-webhook-assinado). |
-| Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. Para comparar os motores, exercitar o mesmo fluxo de armazenamento, download e remoção local, quando disponível. |
+| Mensagens | `sendText`, `sendMedia`, `editText`, `revokeMessage` | Publicadas. O [lote de fechamento](benchmarks/2026-12-08-media-parity-final-wsl2.json) mediu texto, imagem, vídeo e nota de voz nos três motores, e áudio comum em Zylpher e Evolution API. A rota testada no WAHA enviou o MP3 como documento. [Documento](benchmarks/2026-12-08-group-document-wsl2.json) teve SHA-256 íntegro nos três motores. [Três edições e revogações](benchmarks/2026-12-07-direct-messages-wsl2.json) foram confirmadas no celular. |
+| Reações | `sendReaction` | Adição, troca e remoção confirmadas no envio e no webhook assinado, no privado e no grupo de duas contas. [Prova do item 6](#reação-a-uma-mensagem-recebida). |
+| Localização, cartões de contato, figurinhas e enquetes | `sendLocation`, `sendContact`, `sendMedia` (`kind=sticker`), `sendPoll`, `sendPollVote` | Publicadas. Envios e votos validados em privado e grupo. O webhook assinado recebeu localização e cartão no privado, criação de enquete no grupo e figurinha nos dois destinos. [Prova do item 6](#localização-cartões-de-contato-figurinhas-e-enquetes). |
+| Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. O [lote de fechamento](benchmarks/2026-12-08-media-parity-final-wsl2.json) também confirmou download de áudio, nota de voz e vídeo no receptor Zylpher. A remoção local nos concorrentes depende de um fluxo de armazenamento equivalente. |
 | Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
 
 O receptor isolado armazenou [`session.status`, `message.sent` e `message.received` assinados](benchmarks/2026-12-07-webhook-zylpher-wsl2.json).
@@ -52,6 +53,15 @@ e `only_admins_can_send` conferiu com o WAHA GOWS. A rota retornou `401` sem
 Bearer, `400` para JID individual e `404` para sessão ausente. Todas as
 chamadas da rodada foram de leitura, com os mesmos estados de conexão antes
 e depois.
+
+## Edição e exclusão de mensagens próprias em grupo
+
+Em 14 de dezembro de 2026, uma sessão dedicada enviou um texto sintético ao
+grupo de teste de duas contas. O envio retornou `200` e forneceu o ID
+usado nas chamadas de edição e de apagar para todos. As duas chamadas
+retornaram `204`. No WhatsApp Web da segunda conta, o texto atualizado
+apareceu no balão original e, em seguida, o aviso **Mensagem apagada**
+ocupou a mesma linha. A sessão do Zylpher estava `WORKING` ao final da prova.
 
 ## Gravação opcional de textos recebidos
 
@@ -142,6 +152,14 @@ O único webhook registrado foi o da mensagem recebida ao vivo usada como
 controle. O teste usou eventos sintéticos em todo o fluxo do adaptador.
 [Teste em SQLite temporário](../internal/engine/whatsapp_history_sync_test.go).
 
+Na preparação da prova com lote real em 9 de dezembro de 2026, uma
+instância isolada no Windows, derivada de `39f3ad4`, passou no teste
+sintético com o diagnóstico de contagens. A API local confirmou a
+sessão de teste em `STOPPED`, sem banco de credenciais e com zero lotes
+observados. O pareamento ficou pendente porque nenhuma das contas de
+teste tinha vaga em Aparelhos conectados. Os vínculos existentes foram
+preservados.
+
 ### Prova com lotes reais
 
 Depois que o operador liberou uma vaga na segunda conta de teste, a
@@ -178,6 +196,43 @@ recebida no SQLite da própria instância. Com o JID e o ID da mensagem,
 No celular da primeira conta, o operador confirmou o `👍` no balão do
 texto original. A instância isolada e a sessão de histórico existente
 continuaram `WORKING`.
+
+Em 14 de dezembro de 2026, duas contas distintas acessaram o mesmo grupo
+de teste de dois membros. Uma enviou um texto sintético e a outra recebeu
+o ID, o JID do grupo e o autor no webhook assinado. A rota respondeu `204`
+ao reagir com esses dados, `400` sem o autor e `401` sem Bearer. A sonda da
+conta autora ficou sem evento durante a janela observada. Victor confirmou
+o `👍` no balão da mensagem original pelo WhatsApp da conta autora.
+
+Na prova de troca e remoção, Victor enviou um texto de teste no privado e
+outro no grupo. O Zylpher recebeu os dois pelo webhook assinado e reagiu
+pela outra conta. Em cada balão original, o WhatsApp Web mostrou `👍`,
+depois `❤️` e por fim a mensagem sem reação. As seis chamadas retornaram
+`204`. A ausência de `emoji` e o valor `null` retornaram `400` nos dois
+cenários. As duas sessões estavam `WORKING` ao final da prova.
+
+Na prova de entrada, uma conta reagiu pelo WhatsApp Web e o Zylpher
+recebeu os eventos pela segunda conta. O receptor validou a assinatura HMAC
+dos três `message.received` no privado e dos três no grupo. Confirmou o
+remetente, a conversa e o ID da mensagem original em `reaction.message_id`.
+Em cada conversa, o ID do evento mudou a cada reação e `reaction.emoji`
+trouxe `👍`, depois `❤️` e por fim uma string vazia.
+
+## Contexto de mensagens de texto
+
+Em 14 de dezembro de 2026, duas contas confirmaram os cinco fluxos de texto.
+O WhatsApp Web exibiu citações clicáveis no privado e no grupo, o rótulo
+**Encaminhada**, a prévia textual com o destino esperado, a menção a um
+participante e o marcador coletivo `@all`.
+
+Na direção de volta, o receptor da primeira conta confirmou a assinatura de
+seis eventos `message.received`. Os dois de resposta trouxeram a mensagem
+citada no privado e no grupo. Os demais trouxeram a contagem de
+encaminhamentos, a URL com título e descrição, o JID mencionado e
+`mention_all: true`. A sonda da segunda conta também registrou a prévia e
+as duas menções. As citações e o encaminhamento nessa direção foram
+confirmados no WhatsApp Web. As duas sessões estavam `WORKING` ao fim
+da rodada.
 
 ## Localização, cartões de contato, figurinhas e enquetes
 
@@ -229,6 +284,50 @@ O binário em execução foi reaproveitado da prova de envio, com base em
 usado para publicação conferiram com `447457f`. As sessões de formatos,
 reações e histórico estavam `WORKING` antes e depois da prova.
 
+## Localização ao vivo em sessão vinculada
+
+Em 14/12/2026, uma conta iniciou no celular principal um compartilhamento
+privado com posição simulada. A sonda da sessão vinculada estava `WORKING`
+e observou um evento de localização ao vivo no início. A primeira janela
+durou 210 segundos. Numa segunda janela de 210 segundos, a sessão seguiu
+`WORKING` e não recebeu outro evento do tipo observado. A sonda contou tipos
+de evento sem registrar coordenadas.
+
+O menu de anexos do WhatsApp Web não ofereceu localização. No chat do
+remetente, a mensagem apareceu como “Localização em tempo real indisponível”.
+O documento técnico do WhatsApp descreve o envio e o recebimento do fluxo em
+tempo real pelos aparelhos principais. A chegada de um evento no início não
+comprova atualização de posição, expiração ou encerramento. A posição
+simulada ficou fixa. As janelas também não confirmaram
+expiração ou encerramento no celular enquanto a sonda estava ativa.
+[WhatsApp Encryption Overview, versão 9, p. 22](https://codigocero.com/wp-content/uploads/2016/04/WhatsApp-Security-Whitepaper-64b.pdf#page=22)
+
+## Quatro formatos no privado e em grupo
+
+Em 14/12/2026, duas contas enviaram os quatro formatos em ambos os sentidos,
+no privado e no grupo de teste de dois participantes. A API retornou HTTP 200
+em 16 envios. Cada conta confirmou os IDs recebidos pelo `message.received`
+com HMAC-SHA256 válido.
+
+| Formato | Evidência nas duas contas |
+| --- | --- |
+| Múltiplos contatos | Uma mensagem por destino com dois cartões vCard na ordem enviada. No privado, o WhatsApp Web ofereceu “Ver todos”. |
+| Figurinha WebP animada | Webhook com `media.animated: true`. Os bytes baixados e o SHA-256 conferiram com o WebP original. A figurinha apareceu no WhatsApp Web. |
+| GIF nativo | Webhook com `media.gif: true` e a legenda. Os bytes e o SHA-256 conferiram com o MP4 enviado. O comando “Reproduzir GIF” iniciou a reprodução no privado. |
+| Vídeo circular | Webhook com `video_note.duration_seconds: 2`. O WhatsApp Web apresentou “Recado de vídeo” e reproduziu o vídeo recebido no privado e no grupo. |
+
+## Criação de figurinhas, pacotes e visualização única
+
+Prova de 14/12/2026 com duas contas, no privado e no grupo de teste.
+
+| Fluxo | Resultado |
+| --- | --- |
+| Criar figurinha | PNG e JPEG viraram WebP estáticos pela rota de mídia. Os quatro envios retornaram 200 e chegaram pelo webhook assinado. O SHA-256 conferiu no download. |
+| Receber pacote | Os webhooks assinados trouxeram nome e três itens em cada destino, inclusive após encaminhamento pelo WhatsApp Web. |
+| Enviar pacote nativo | A rota final `kind=sticker_pack` retornou 200. O destinatário recebeu dois webhooks com os três nomes de arquivo esperados e abriu os três itens no WhatsApp Web nos dois destinos. Na prova inicial, o operador confirmou a adição do pacote encaminhado à coleção no celular. |
+| Transcrição de voz | Uma conta recebeu duas notas em português, antes e depois da ativação da função, sem gerar transcrição. No sentido inverso, o operador obteve uma transcrição no celular, e a sessão vinculada registrou a nota de voz com texto vazio. A transcrição local segue no item 8. [Como o WhatsApp gera transcrições](https://blog.whatsapp.com/introducing-voice-message-transcripts?lang=en) |
+| Mídia de visualização única | Foto e vídeo em cada destino geraram quatro eventos assinados com `view_once: true`. O download retornou 404 em todos os casos. O WhatsApp Web indicou abertura apenas no celular. As duas imagens comuns usadas como controle continuaram baixáveis, com bytes idênticos aos enviados. |
+
 ## Paridade funcional e gratuidade
 
 A meta do Zylpher é cobrir os fluxos equivalentes das versões de referência
@@ -244,7 +343,9 @@ o custo da infraestrutura depende de onde o operador hospeda o serviço.
 [Licença da Evolution API 2.3.8](https://github.com/evolution-foundation/evolution-api/blob/2.3.8/LICENSE) ·
 [Preços da Plataforma do WhatsApp Business](https://whatsappbusiness.com/products/platform-pricing/)
 
-Depois de medir o que existe, cruzar os fluxos do WAHA GOWS e da Evolution
-API Baileys com este inventário. Registrar separadamente as capacidades de
-outros motores, integrações e da Cloud API. Cada lacuna que entrar no
-roadmap deve ter um fluxo de uso definido e uma prova de aceite.
+O comparativo de envios está encerrado para esta rodada. As novas funções
+passam por prova funcional e benchmark ao entrar no inventário. A inclusão
+e a remoção foram validadas no grupo de teste. A administração de convites
+segue como próximo ciclo.
+As provas que exigem outro ambiente, como a entrega pela Cloud API ou
+desvinculação descartável, seguem com critérios próprios no roadmap.

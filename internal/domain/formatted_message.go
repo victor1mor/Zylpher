@@ -25,6 +25,11 @@ type PollVote struct {
 	TimestampMS  int64    `json:"timestamp_ms"`
 }
 
+type ReceivedReaction struct {
+	MessageID string `json:"message_id"`
+	Emoji     string `json:"emoji"`
+}
+
 type PollVoteRequest struct {
 	PollID  string   `json:"poll_id"`
 	Creator string   `json:"creator,omitempty"`
@@ -35,7 +40,7 @@ type PollVoteRequest struct {
 type FormattedMessageRequest struct {
 	To       string
 	Location *Location
-	Contact  *ContactCard
+	Contacts []ContactCard
 	Poll     *Poll
 	Vote     *PollVoteRequest
 }
