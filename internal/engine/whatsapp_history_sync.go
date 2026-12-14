@@ -19,7 +19,17 @@ type historySyncText struct {
 }
 
 func (w *WhatsApp) handleHistorySync(event *events.HistorySync) {
-	if !w.syncTextHistory || event == nil || event.Data == nil || event.Data.SyncType == nil {
+	if event == nil || event.Data == nil || event.Data.SyncType == nil {
+		return
+	}
+	for _, conversation := range event.Data.GetConversations() {
+		if conversation.GetEphemeralSettingTimestamp() > 0 && conversation.EphemeralExpiration != nil {
+			if chat, err := types.ParseJID(conversation.GetID()); err == nil {
+				w.observeTimer(chat, conversation.GetEphemeralExpiration(), conversation.GetEphemeralSettingTimestamp())
+			}
+		}
+	}
+	if !w.syncTextHistory {
 		return
 	}
 	switch event.Data.GetSyncType() {
@@ -27,7 +37,6 @@ func (w *WhatsApp) handleHistorySync(event *events.HistorySync) {
 	default:
 		return
 	}
-
 	w.mu.Lock()
 	if w.loggingOut || w.client.Store.ID == nil {
 		w.mu.Unlock()
@@ -57,6 +66,9 @@ func (w *WhatsApp) importTextHistory(ctx context.Context, device types.JID, hist
 			continue
 		}
 		for _, record := range conversation.GetMessages() {
+			if conversation.GetEphemeralExpiration() > 0 && int64(record.GetMessage().GetMessageTimestamp()) >= conversation.GetEphemeralSettingTimestamp() {
+				continue
+			}
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -81,7 +93,8 @@ func (w *WhatsApp) parseHistorySyncText(chat types.JID, webMessage *waWeb.WebMes
 	raw := webMessage.GetMessage()
 	text := receivedTextBody(raw)
 	if key.GetFromMe() || key.GetID() == "" || text == "" ||
-		raw.GetProtocolMessage() != nil || raw.GetReactionMessage() != nil {
+		raw.GetProtocolMessage() != nil || raw.GetReactionMessage() != nil || isDisappearing(raw) ||
+		webMessage.GetEphemeralDuration() != 0 || webMessage.GetEphemeralStartTimestamp() != 0 {
 		return historySyncText{}, false
 	}
 	if _, media := mediaPart(raw); media {

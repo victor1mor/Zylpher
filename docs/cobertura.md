@@ -1,7 +1,7 @@
 # Cobertura dos testes e paridade funcional
 
-O inventário reúne as 24 operações do OpenAPI publicado no commit
-`e506263` e três implementadas localmente. A matriz registra o que está construído e como
+O OpenAPI da `main` tem 47 operações, nove acrescentadas no lote do item 6
+sobre `ed87705`. A matriz registra o que está construído e como
 verificar cada operação. Uma prova funcional confirma o efeito esperado.
 Um benchmark comparativo acrescenta as latências dos três motores com carga
 equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
@@ -19,6 +19,11 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Reações | `sendReaction` | Adição, troca e remoção confirmadas no envio e no webhook assinado, no privado e no grupo de duas contas. [Prova do item 6](#reação-a-uma-mensagem-recebida). |
 | Localização, cartões de contato, figurinhas e enquetes | `sendLocation`, `sendContact`, `sendMedia` (`kind=sticker`), `sendPoll`, `sendPollVote` | Publicadas. Envios e votos validados em privado e grupo. O webhook assinado recebeu localização e cartão no privado, criação de enquete no grupo e figurinha nos dois destinos. [Prova do item 6](#localização-cartões-de-contato-figurinhas-e-enquetes). |
 | Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. O [lote de fechamento](benchmarks/2026-12-08-media-parity-final-wsl2.json) também confirmou download de áudio, nota de voz e vídeo no receptor Zylpher. A remoção local nos concorrentes depende de um fluxo de armazenamento equivalente. |
+| Histórico | `listTextHistory` | [Consulta, paginação e filtros](#consulta-paginada-de-textos-recebidos). |
+| Enquetes comuns | `getPollTally`, `closePollTally` | Na `main`. [Apuração e corte de votos](#enquetes-comuns-e-apuração). |
+| Temporárias | `setDisappearingTimer`, `getGroup` | Na `main`. [Prazo e privacidade](#mensagens-temporárias-e-armazenamento). |
+| Mídia | `sendMedia`, `sendAlbum` | Na `main`. [Visualização única, HD e álbuns](#mídia-álbuns-e-envio-protegido). |
+| Status | `listStatuses`, `getStatusAudience`, `viewStatus`, `replyToStatus`, `reactToStatus` | Na `main`. [Recebimento, audiência e ações](#status-no-vínculo). |
 | Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
 
 O receptor isolado armazenou [`session.status`, `message.sent` e `message.received` assinados](benchmarks/2026-12-07-webhook-zylpher-wsl2.json).
@@ -327,6 +332,72 @@ Prova de 14/12/2026 com duas contas, no privado e no grupo de teste.
 | Enviar pacote nativo | A rota final `kind=sticker_pack` retornou 200. O destinatário recebeu dois webhooks com os três nomes de arquivo esperados e abriu os três itens no WhatsApp Web nos dois destinos. Na prova inicial, o operador confirmou a adição do pacote encaminhado à coleção no celular. |
 | Transcrição de voz | Uma conta recebeu duas notas em português, antes e depois da ativação da função, sem gerar transcrição. No sentido inverso, o operador obteve uma transcrição no celular, e a sessão vinculada registrou a nota de voz com texto vazio. A transcrição local segue no item 8. [Como o WhatsApp gera transcrições](https://blog.whatsapp.com/introducing-voice-message-transcripts?lang=en) |
 | Mídia de visualização única | Foto e vídeo em cada destino geraram quatro eventos assinados com `view_once: true`. O download retornou 404 em todos os casos. O WhatsApp Web indicou abertura apenas no celular. As duas imagens comuns usadas como controle continuaram baixáveis, com bytes idênticos aos enviados. |
+
+## Lote do item 6
+
+Em 14/12/2026 o lote local partiu de `ed87705`. As provas usaram duas contas autorizadas, uma conversa privada e um grupo com os mesmos dois participantes. As instâncias trabalharam com cópias isoladas dos vínculos. As mensagens e os arquivos de teste eram sintéticos. Os webhooks foram validados por HMAC-SHA256 sobre o corpo bruto. A revogação de Status foi observada diretamente no adaptador. As sessões terminaram em `WORKING` antes de parar as cópias. Em algumas execuções o receptor Python registrou uma conexão reiniciada pelo cliente durante o desligamento, após a conferência dos eventos.
+
+### Enquetes comuns e apuração
+
+**Concluído.** A criação chegou nos dois destinos. Em cada um, dois eleitores votaram na primeira opção, o segundo mudou para a outra opção e depois retirou o voto. Os oito eventos assinados conferiram com o ID da enquete e os hashes das escolhas. As leituras da apuração devolveram, em ordem, `[1,0]`, `[2,0]`, `[1,1]` e `[1,0]`, com 1, 2, 2 e 1 eleitores. O WhatsApp Web também mostrou o resultado final da enquete privada.
+
+O corte local foi imediato no privado. No grupo a consulta passou de aberta para encerrada após o prazo de três segundos. A sessão continua livre para votar no WhatsApp. Com histórico ativo, o SQLite guarda a última seleção por eleitor identificado por hash no escopo da enquete. A consulta expõe totais. A retenção segue a idade da enquete. Os testes cobrem reabertura, duplicatas, troca, retirada, voto atrasado anterior ao corte, limite exato e voto posterior. Na ausência de relógio confiável do remetente usa-se o horário do evento. Votos sem criação conhecida aguardam em memória por até 30 segundos, no máximo 256 pendências por sessão. Uma reinicialização ou o fim dessa janela descarta a pendência para não persistir votos de uma possível enquete temporária.
+
+**Restrito.** A [Meta descreve edição, privacidade e fechamento](https://about.fb.com/news/2026/08/were-upgrading-your-whatsapp-group-chats/). O editor Web observado só ofereceu a escolha de múltiplas respostas. Uma sonda separada entregou os campos de ocultação de nomes e adição de opções ao segundo vínculo, mas o Web permaneceu em “Aguardando mensagem”. Isso comprova transporte dos campos e deixa o efeito no aplicativo sem confirmação. A API rejeita opções de criação sem suporte. Preserva os campos nativos quando recebidos e trata alterações decifráveis. Os testes locais cobrem a atualização do resultado e a proteção dos votos com identidade oculta ou privacidade desconhecida. Esses votos não geram eventos individuais. Sem histórico, a sessão reconhece em memória até 4.096 enquetes públicas. Edição, encerramento imediato ou agendado, anonimato e adição de opções pelo remetente no WhatsApp permanecem fora da API.
+
+**Duas escolhas por eleitor.** Em uma única enquete comum no grupo, o webhook de criação confirmou o autor, as três opções e `max_selections=2`. Um eleitor marcou as duas primeiras opções. O webhook trouxe os dois hashes esperados e a consulta retornou `[1,1,0]` com um eleitor.
+
+**Voto depois do fechamento local.** Só a conta criadora encerrou a apuração. O mesmo eleitor mudou a seleção para a terceira opção. O horário do segundo voto assinado ficou pelo menos dois segundos após o corte. A resposta completa da consulta fechada permaneceu idêntica, com `[1,1,0]`. A consulta ainda aberta da outra conta mostrou `[0,0,1]`. Ambas contaram um eleitor. O WhatsApp continuou aceitando votos.
+
+**Limite observado no Web.** Na conta que votou pelo Zylpher às 13h56, o cartão oferecia múltipla escolha e mostrava zero votos nas três opções, mesmo após reabrir a conversa e recarregar o Web. O botão de consulta dos votos ficou desabilitado. Em um controle com papéis invertidos, a criação chegou assinada à destinatária e o Web da autora exibiu “Aguardando mensagem”. Nenhum voto foi enviado nesse controle.
+
+**Controle com criação nativa.** Às 14h12, no horário de Fortaleza, a autora criou uma enquete de três opções no Web com várias respostas habilitadas. A destinatária recebeu a criação assinada com `max_selections=0`. Um voto pela API nas duas primeiras opções gerou `[1,1,0]` com um eleitor na sessão votante. A sessão vinculada da autora recebeu o voto por webhook assinado com o ID da enquete e os dois hashes esperados. O cartão do Web da autora continuou em `[0,0,0]` com “Mostrar votos” desabilitado. A divergência ficou restrita ao que foi observado no grupo com cópias isoladas dos vínculos. A prova não determinou a causa nem o placar no celular.
+
+**Privacidade após edição.** Um teste local reproduziu a liberação indevida do evento individual quando uma edição do autor não pôde ser decifrada. A correção preserva a contagem encerrada e bloqueia a identificação do eleitor mesmo após reabrir o banco. Sem histórico, repetir a criação pública não desfaz uma restrição ainda em memória. O teste usa uma edição sintética e não comprova edição nativa no aplicativo.
+
+### Mídia, álbuns e envio protegido
+
+| Fluxo | Resultado no canal vinculado |
+| --- | --- |
+| Visualização única | JPEG, MP4 e voz OGG Opus no privado e no grupo. Seis envios aceitos, seis eventos assinados apenas com metadados, seis downloads com 404. O Web indicou abertura no celular. A proteção de entrada anterior continua coberta. |
+| Álbum | Cada destino recebeu o evento de abertura e três itens com o mesmo ID de álbum, índices 0, 1 e 2, legendas e SHA-256 conferidos. O Web agrupou duas fotos e um vídeo de dois segundos. O JPEG tinha 1920 × 1080 e o PNG 420 × 240. O MP4 comum chegou sem dimensões. Metadados ausentes são omitidos. |
+| JPEG HD | A sonda privada e a rota final no grupo entregaram uma prévia 640 × 360 e o original 1920 × 1080 com a associação nativa `hd_parent_id`. Os quatro eventos assinados, as legendas e os hashes conferiram. No privado o Web exibiu um único balão sem selo visível. Não se garante o selo. |
+| MP4 HD | O envio pelo contrato final no grupo retornou 200 e `sent`. Dois eventos assinados confirmaram a prévia SD de 640 × 360 e o original de 1280 × 720 com `hd_parent_id`, legenda e hashes. A inspeção dos dois arquivos confirmou as dimensões e dois segundos de duração em cada um. O Web mostrou um único vídeo de 0:02. O selo não foi comprovado. |
+| Falha parcial | Testes locais interrompem o álbum após a abertura ou um item, e o par HD após a prévia. `partial` identifica a parte confirmada e evita sugerir reenvio integral. Uma falha antes da abertura ou da prévia retorna erro. |
+
+**Limites por canal.** A API vinculada aplica `ZYLPHER_MEDIA_MAX_BYTES` de 1 byte a 100 MiB, com 16 MiB por padrão. Para álbum de 2 a 10 itens o limite vale para a soma, com margem de 64 KiB no corpo multipart. Para JPEG HD aplica-se também teto de 16 MiB, lado maior de 1280 a 4096 px e menor de pelo menos 720 px. MP4 HD tem o mesmo teto em bytes e requer H.264 em uma trilha de 1280 × 720 sem áudio, contêiner isom com faststart, até 10 segundos e 300 quadros. O FFmpeg local com libx264 gera apenas a prévia. Os testes recusam formato inválido, duração excedida e trilha de áudio, e verificam a indisponibilidade do conversor. Permanecem as regras específicas de figurinhas e pacotes. Os testes exercitam o limite configurado e um byte a mais. São limites locais, sujeitos a rejeição adicional pelo WhatsApp. A Cloud não tem rota de mídia nesse adaptador. Sua prova do item 3 continua separada.
+
+### Mensagens temporárias e armazenamento
+
+**Concluído.** A API ajustou o prazo para 24 horas e o restaurou em conversa privada e no grupo. No grupo, as duas contas confirmaram o prazo nas consultas. O texto não apareceu no histórico e o download da imagem retornou 404. O Web marcou as mensagens como temporárias. Os dois vínculos confirmaram o retorno a zero.
+
+Na primeira prova privada, o texto sintético de retorno chegou sem marca de expiração e entrou no histórico da instância descartável. O teste reproduziu a falha. O recebimento passou a consultar também o prazo ativo da conversa antes de processar conteúdo. A prova corrigida confirmou a ativação nos dois vínculos antes dos envios. Nos dois sentidos o webhook trouxe apenas metadados com `disappearing` e `expires_at`. Nenhum dos dois textos foi gravado. O prazo voltou a zero nas duas sessões, o Web registrou a desativação e o controle comum voltou ao histórico.
+
+Os testes exercitam reinício, atraso de uma configuração antiga, grupo sem configuração local, sincronização sem histórico ativo, citação protegida e descarte de mensagem já vencida. A fila foi reaberta e o receptor respondeu 503 na primeira entrega. A nova tentativa manteve o evento sem legenda ou arquivo. A proteção cobre o histórico, a apuração, os anexos e o corpo que o Zylpher grava na fila. O catálogo de conversas e os dados de protocolo do dispositivo continuam existindo. Não há limpeza retroativa de conteúdo anterior à atualização.
+
+**Restrito.** No grupo sem registro local, a primeira mensagem comum exige consultar o WhatsApp. Falha da consulta interrompe o envio. Em conversas individuais, o vínculo aprende o prazo pelo controle, sincronização ou mensagem temporária. Sem duração conhecida após evidência de proteção, o envio retorna 409. Sem qualquer indício, preserva o envio comum e emite aviso local uma vez por instância. Para exigir expiração em uma conversa individual já existente, configure o prazo antes de enviar. [Durações nativas](https://about.fb.com/news/2021/12/whatsapp-default-disappearing-messages-multiple-durations/).
+
+**Pendente.** Uma mensagem sintética com prazo já vencido comprova o descarte local. O desaparecimento efetivo nos aparelhos após 24 horas ultrapassa a janela de 14/12.
+
+### Status no vínculo
+
+**Concluído.** As duas contas consultaram a lista e o resumo de audiência com HTTP 200. No WhatsApp Web da conta autora, o editor permitiu selecionar apenas a outra conta. O compartilhamento com Story estava desligado. Foram publicados pelo cliente oficial um texto sintético e a foto encaminhada do grupo de teste, cada um com um contato incluído. A segunda sessão entregou dois eventos `status.received` assinados sem texto ou legenda. A consulta autenticada retornou o texto e a legenda corretos, com intervalo de 24 horas. As duas visualizações, a resposta e a reação pela API retornaram 204. O download do arquivo do Status retornou 404. A autora recebeu resposta e reação privadas assinadas, com referência ao Status na reação. O editor voltou à seleção original “Meus contatos”, confirmada após fechar e reabrir. A lista da API retrata a configuração lida do canal e não comprova a audiência de uma publicação específica.
+
+O Status fica em memória por sessão, com até 256 registros. A consulta usa `no-store` e não confirma leitura. A aplicação aceita ações somente para o ID e autor observados enquanto o Status estiver válido. Testes automatizados cobrem mídia sem download, privacidade da legenda, autor incorreto, duplicação, revogação, expiração e saída da conta. Reiniciar descarta a lista. O prazo local é o menor entre 24 horas a partir do envio e uma duração positiva menor recebida no protocolo. [Recursos de Status descritos pela Meta](https://about.fb.com/news/2023/02/new-whatsapp-status-features/).
+
+**Restrito.** A versão `189ca997a8a8` do whatsmeow [resolve os destinatários ao enviar](https://github.com/tulir/whatsmeow/blob/189ca997a8a8/broadcast.go#L47-L104), inclusive com a possibilidade de usar os contatos, e [não fixa uma lista no pedido de envio](https://github.com/tulir/whatsmeow/blob/189ca997a8a8/send.go#L146-L165). O Zylpher não expõe publicação de texto ou mídia nem alteração de audiência por esse caminho. O editor Web de texto não exibiu ação de menção. A configuração de compartilhamento com outros aplicativos remeteu à Conta Meta no celular. Nenhum compartilhamento externo foi feito.
+
+**Recibos confirmados no WhatsApp.** Em 14/12, a conta autora abriu separadamente as listas de visualizações do texto das 12h33 e da foto das 13h16, no horário de Fortaleza. Cada publicação mostrava uma única visualização pela conta destinatária autorizada. Com o vínculo receptor reiniciado, `GET /sessions/{name}/statuses` retornou 200 sem os dois itens de teste ainda disponíveis na conta autora. Isso confirma que a lista é volátil.
+
+**Revogação confirmada no canal.** No WhatsApp Web a autora apagou somente a foto das 13h16. O texto das 12h33 permaneceu como única publicação. Os dois vínculos observaram o evento de protocolo `REVOKE` com o mesmo ID de destino. A destinatária identificou a autora e registrou o marcador que impede a reapresentação da foto. A observação usou instrumentação local sem registrar o ID em claro. Não há webhook de revogação de Status.
+
+**Remoção da lista.** Na prova real a lista da destinatária já estava vazia após o reinício. A transição de dois itens para um foi verificada em `TestStatusUpdates` com eventos sintéticos na mesma sessão. O teste mantém o texto, rejeita visualização, resposta e reação à foto revogada, impede que a repetição do evento restaure a foto e retira o texto ao atingir 24 horas no relógio do teste.
+
+**Pendente de tempo real.** O texto foi preservado para observar o vencimento natural em 15/12/2026, por volta das 12h33 de Fortaleza. A foto revogada não participa dessa prova.
+
+### Validações do lote
+
+O contrato e o cliente Go cobrem 47 operações. A verificação preservou os 38 pares de método e caminho de `ed87705` com os respectivos identificadores. O teste do cliente exercita as nove operações adicionais contra a API local, incluindo os erros esperados para histórico desativado e Status ausente. As validações no Windows incluem `go generate ./client`, `go test -count=1 -p 2 ./...`, `go test -race -count=1 -p 2 ./...`, `go vet ./...`, `go build ./cmd/...` e `git diff --check`. A prova da Cloud ficou separada.
 
 ## Paridade funcional e gratuidade
 

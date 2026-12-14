@@ -54,7 +54,12 @@ func (w *WhatsApp) sweepTextHistory(ctx context.Context, cutoff time.Time) (int6
 	if device == nil {
 		return 0, nil
 	}
-	// ponytail: one indexed delete per open session; consider batches if large backlogs exceed the timeout.
+	if _, err := w.chatDB.ExecContext(ctx, `
+		DELETE FROM zylpher_polls WHERE device_jid = ? AND created_ms < ?
+	`, device.String(), cutoff.UnixMilli()); err != nil {
+		return 0, err
+	}
+	// ponytail: indexed deletes per open session; consider batches if large backlogs exceed the timeout.
 	result, err := w.chatDB.ExecContext(ctx, `
 		DELETE FROM zylpher_received_texts WHERE device_jid = ? AND timestamp_ms < ?
 	`, device.String(), cutoff.UnixMilli())

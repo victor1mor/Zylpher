@@ -50,7 +50,14 @@ type WhatsApp struct {
 	statusCtx    context.Context
 	cancelStatus context.CancelFunc
 
+	statusUpdates []domain.StatusUpdate
+	statusExpiry  *time.Timer
+	timerWarning  sync.Once
+
 	recordTextHistory bool
+	pollMu            sync.Mutex
+	publicPolls       map[[32]byte]bool
+	pendingPollVotes  map[pollVoteKey]*pendingPollVote
 	historyTTL        time.Duration
 	syncTextHistory   bool
 }
@@ -103,6 +110,10 @@ func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, h
 			_ = container.Close()
 			return nil, fmt.Errorf("initialize text history: %w", err)
 		}
+		if err := createPollTables(ctx, db); err != nil {
+			_ = container.Close()
+			return nil, fmt.Errorf("initialize poll history: %w", err)
+		}
 	}
 	statusCtx, cancelStatus := context.WithCancel(context.Background())
 	whatsapp := &WhatsApp{
@@ -133,6 +144,7 @@ func (w *WhatsApp) Connect(ctx context.Context, session domain.Session) error {
 	w.mu.Lock()
 	w.session = session.Name
 	if w.client.Store.ID == nil {
+		w.clearStatusesLocked()
 		err := w.startPairingLocked()
 		w.mu.Unlock()
 		return err
@@ -298,6 +310,9 @@ func (w *WhatsApp) sendPayload(ctx context.Context, session domain.Session, dest
 
 	payload, err := build(recipient)
 	if err != nil {
+		return domain.MessageResult{}, err
+	}
+	if err := w.applyDisappearing(ctx, recipient, payload); err != nil {
 		return domain.MessageResult{}, err
 	}
 	response, err := w.client.SendMessage(ctx, recipient, payload)
@@ -531,10 +546,11 @@ func (w *WhatsApp) GetGroup(ctx context.Context, _ domain.Session, groupJID stri
 		return domain.GroupDetails{}, err
 	}
 	return domain.GroupDetails{
-		Group:             domain.Group{JID: info.JID.String(), Name: info.Name},
-		Description:       info.Topic,
-		ParticipantCount:  max(0, info.ParticipantCount),
-		OnlyAdminsCanSend: info.IsAnnounce,
+		Group:               domain.Group{JID: info.JID.String(), Name: info.Name},
+		Description:         info.Topic,
+		ParticipantCount:    max(0, info.ParticipantCount),
+		OnlyAdminsCanSend:   info.IsAnnounce,
+		DisappearingSeconds: info.DisappearingTimer,
 	}, nil
 }
 
@@ -686,11 +702,21 @@ func (w *WhatsApp) groupInfo(ctx context.Context, groupJID string) (*types.Group
 	if loggingOut {
 		return nil, domain.ErrSessionNotWorking
 	}
+	// A control event concurrent with the query must win over the snapshot.
+	before := time.Now().Unix() - 1
+	info, err := fetchGroupInfo(ctx, client, jid)
+	if err == nil {
+		w.observeTimer(jid, info.DisappearingTimer, before)
+	}
+	return info, err
+}
+
+func fetchGroupInfo(ctx context.Context, client *whatsmeow.Client, jid types.JID) (*types.GroupInfo, error) {
 	info, err := client.GetGroupInfo(ctx, jid)
 	if err != nil {
 		return nil, groupQueryError(err)
 	}
-	if info == nil || info.JID != jid {
+	if info == nil || info.JID != jid || (info.IsEphemeral && info.DisappearingTimer == 0) {
 		return nil, domain.ErrRemoteFailure
 	}
 	return info, nil
@@ -909,6 +935,10 @@ func (w *WhatsApp) handleEvent(event any) {
 		}
 	case *events.HistorySync:
 		w.handleHistorySync(value)
+	case *events.GroupInfo:
+		if value.Ephemeral != nil {
+			w.observeTimer(value.JID, value.Ephemeral.DisappearingTimer, value.Timestamp.Unix())
+		}
 	case *events.Connected:
 		w.emitStatus(domain.SessionWorking)
 	case *events.Disconnected:
@@ -945,6 +975,18 @@ func receivedViewOnce(session string, device types.JID, info types.MessageInfo) 
 }
 
 func (w *WhatsApp) handleMessage(message *events.Message) {
+	if control := message.Message.GetProtocolMessage(); control.GetType() == waE2E.ProtocolMessage_EPHEMERAL_SETTING && control.EphemeralExpiration != nil && message.Info.Chat.Server != types.GroupServer {
+		changed := control.GetEphemeralSettingTimestamp()
+		if changed <= 0 {
+			changed = message.Info.Timestamp.Unix()
+		}
+		w.observeTimer(message.Info.Chat, control.GetEphemeralExpiration(), changed)
+		return
+	}
+	if message.Info.Chat == types.StatusBroadcastJID {
+		w.handleStatusUpdate(message)
+		return
+	}
 	w.mu.Lock()
 	if w.loggingOut {
 		w.mu.Unlock()
@@ -958,6 +1000,23 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 		recipient = *device
 	}
 	live := liveChatMessage(message)
+	temporary, expires := w.disappearingMetadata(message, live)
+	if temporary && live && message.Info.Chat.Server != types.GroupServer && !recipient.IsEmpty() && (message.IsEphemeral || isDisappearing(message.Message)) {
+		// A previously paired private chat may not have sent a settings sync.
+		// Learn only positive evidence, never turn a missing expiration into "off".
+		info := contentContext(message.Message, false)
+		at := info.GetEphemeralSettingTimestamp()
+		if at <= 0 || at > message.Info.Timestamp.Unix() {
+			at = message.Info.Timestamp.Unix()
+		}
+		var duration *uint32
+		if info.GetExpiration() > 0 {
+			duration = info.Expiration
+		}
+		if err := w.storeTimer(message.Info.Chat, duration, at); err != nil {
+			slog.Warn("could not save WhatsApp disappearing timer")
+		}
+	}
 	observed := live && message.Message.GetReactionMessage() == nil
 	if (handler == nil && !observed) || session == "" || recipient.IsEmpty() {
 		w.mu.Unlock()
@@ -966,10 +1025,22 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	w.incoming.Add(1)
 	w.mu.Unlock()
 
-	go func() {
+	handle := func() {
 		defer w.incoming.Done()
 		if observed {
 			w.recordChat(context.Background(), recipient, message.Info.Chat, message.Info.Timestamp)
+		}
+		if temporary {
+			if handler != nil && live && !message.Info.IsFromMe && (expires == nil || expires.After(time.Now())) {
+				meta := newReceivedMessage(session, recipient, message.Info, "")
+				meta.Disappearing, meta.ExpiresAt = true, expires
+				meta.ViewOnce = viewOnceMessage(message)
+				handler(domain.MessageReceivedEvent(meta))
+			}
+			return
+		}
+		if live && !viewOnceMessage(message) && w.handlePoll(session, recipient, message, handler) {
+			return
 		}
 		recordText := w.recordTextHistory && observed && !message.Info.IsFromMe &&
 			message.Info.ID != "" && !message.Info.Sender.IsEmpty()
@@ -996,17 +1067,32 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 				w.recordReceivedText(recipient, message.Info, received.Text)
 			}
 		} else if handler != nil && live && !message.Info.IsFromMe {
+			if album := receivedAlbum(message.Message, message.Info.ID); album != nil {
+				received := newReceivedMessage(session, recipient, message.Info, "")
+				received.Album = album
+				handler(domain.MessageReceivedEvent(received))
+				return
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 			defer cancel()
 			if received, ok := w.receivedFormatted(ctx, session, recipient, message); ok {
 				handler(domain.MessageReceivedEvent(received))
 			}
 		}
-	}()
+	}
+	// Resolve poll edits before a subsequent vote can use stale visibility.
+	if message.Message.GetSecretEncryptedMessage().GetSecretEncType() == waE2E.SecretEncryptedMessage_POLL_EDIT {
+		handle()
+	} else {
+		go handle()
+	}
 }
 
 func (w *WhatsApp) emitStatus(status domain.SessionStatus) {
 	w.mu.Lock()
+	if status == domain.SessionFailed {
+		w.clearStatusesLocked()
+	}
 	handler := w.statuses
 	session := w.session
 	w.mu.Unlock()
@@ -1071,6 +1157,7 @@ func (w *WhatsApp) Close() error {
 	w.cancelStatus()
 	w.mu.Lock()
 	w.loggingOut = true
+	w.clearStatusesLocked()
 	if w.pairCancel != nil {
 		w.pairCancel()
 	}
@@ -1078,6 +1165,12 @@ func (w *WhatsApp) Close() error {
 	w.mu.Unlock()
 	w.client.Disconnect()
 	w.incoming.Wait()
+	w.pollMu.Lock()
+	for _, vote := range w.pendingPollVotes {
+		vote.timer.Stop()
+	}
+	w.pendingPollVotes, w.publicPolls = nil, nil
+	w.pollMu.Unlock()
 	return w.container.Close()
 }
 

@@ -184,7 +184,7 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 	input, jsonInput := op.RequestBody.Content["application/json"]
 	if jsonInput {
 		args = append(args, "body "+g.goType(input.Schema, name+"Request"))
-	} else if hasContent(op.RequestBody, "*/*") || hasContent(op.RequestBody, "application/octet-stream") {
+	} else if hasContent(op.RequestBody, "*/*") || hasContent(op.RequestBody, "application/octet-stream") || hasContent(op.RequestBody, "multipart/form-data") {
 		args = append(args, "contentType string", "body io.Reader")
 		options = append(options, "contentType: contentType", "body: body")
 	} else if len(op.RequestBody.Content) != 0 {
@@ -299,6 +299,8 @@ func goName(value string) string {
 			result.WriteString("ID")
 		case "gif":
 			result.WriteString("GIF")
+		case "hd":
+			result.WriteString("HD")
 		default:
 			result.WriteString(strings.ToUpper(part[:1]) + part[1:])
 		}

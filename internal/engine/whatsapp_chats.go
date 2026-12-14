@@ -14,6 +14,13 @@ import (
 // Using the device database gives the catalog the same lifetime as the pairing.
 func createChatTable(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS zylpher_timers (
+			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
+			chat_jid TEXT NOT NULL,
+			seconds INTEGER,
+			changed_at INTEGER NOT NULL,
+			PRIMARY KEY (device_jid, chat_jid)
+		);
 		CREATE TABLE IF NOT EXISTS zylpher_chats (
 			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
 			chat_jid TEXT NOT NULL,

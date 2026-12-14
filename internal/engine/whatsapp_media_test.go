@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/media"
+	"github.com/victor1mor/Zylpher/internal/webhook"
 )
 
 func mediaEvent(id string, message *waE2E.Message) *events.Message {
@@ -89,6 +92,178 @@ func TestViewOnceNeverReachesDownload(t *testing.T) {
 		default:
 			t.Fatal("view-once metadata missing")
 		}
+	}
+}
+
+func TestDisappearingNeverPersistsContent(t *testing.T) {
+	w, err := newWhatsApp(t.Context(), filepath.Join(t.TempDir(), "whatsapp.db"), true, 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	device := types.NewJID("1001", types.DefaultUserServer)
+	sender := types.NewJID("2001", types.HiddenUserServer)
+	w.session = "default"
+	saveTestDevice(t, w, device)
+	w.media = media.NewStore(t.TempDir(), 1024)
+	var got []domain.ReceivedMessage
+	w.events = func(evt domain.WebhookEvent) { got = append(got, evt.Payload.(domain.ReceivedMessage)) }
+	info := types.MessageInfo{ID: "TIMED", Timestamp: time.Now(), MessageSource: types.MessageSource{Chat: sender, Sender: sender}}
+	exp := &waE2E.ContextInfo{Expiration: proto.Uint32(86400)}
+	for _, evt := range []*events.Message{
+		{Info: info, IsEphemeral: true, Message: textMessage("private")},
+		{Info: info, Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String("private"), ContextInfo: exp}}},
+		{Info: info, Message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("private"), ContextInfo: exp}}},
+	} {
+		w.handleEvent(evt)
+		w.incoming.Wait()
+		if len(got) != 1 || !got[0].Disappearing || got[0].Text != "" || got[0].Media != nil || got[0].MediaError != "" || got[0].Context != nil {
+			t.Fatalf("sensitive message escaped: %#v", got)
+		}
+		if !evt.IsEphemeral && (got[0].ExpiresAt == nil || !got[0].ExpiresAt.Equal(info.Timestamp.Add(24*time.Hour))) {
+			t.Fatal("wrong expiration")
+		}
+		if evt.Message.GetImageMessage() != nil {
+			checkProtectedRetry(t, domain.MessageReceivedEvent(got[0]))
+		}
+		got = nil
+		reply := textMessage("reply")
+		err := w.applyDisappearing(t.Context(), sender, reply)
+		if evt.IsEphemeral && !errors.Is(err, domain.ErrConflict) {
+			t.Fatal("sent despite evidence of a missing private timer")
+		}
+		if !evt.IsEphemeral && (err != nil || contentContext(reply, false).GetExpiration() != 86400) {
+			t.Fatalf("live private timer not applied: %v", err)
+		}
+	}
+	w.handleEvent(&events.Message{Info: info, Message: textMessage("unmarked secret")})
+	w.incoming.Wait()
+	if len(got) != 1 || !got[0].Disappearing || got[0].ExpiresAt == nil || got[0].Text != "" {
+		t.Fatal("unmarked text escaped an active chat timer")
+	}
+	got = nil
+	secret := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("secret"), ContextInfo: exp}}
+	info.Timestamp = info.Timestamp.Add(-24 * time.Hour)
+	w.handleEvent(&events.Message{Info: info, Message: secret})
+	w.incoming.Wait()
+	if len(got) != 0 {
+		t.Fatal("expired message was delivered")
+	}
+	quote := &waE2E.ExtendedTextMessage{ContextInfo: &waE2E.ContextInfo{StanzaID: proto.String("TIMED"), QuotedMessage: secret}}
+	if receivedTextContext(quote, "reply") != nil {
+		t.Fatal("protected quote was copied")
+	}
+	quote.ContextInfo.QuotedMessage = textMessage("status")
+	quote.ContextInfo.RemoteJID = proto.String(types.StatusBroadcastJID.String())
+	if receivedTextContext(quote, "reply") != nil {
+		t.Fatal("status quote was copied")
+	}
+	var count int
+	if err := w.chatDB.QueryRow("SELECT COUNT(*) FROM zylpher_received_texts").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("persisted texts = %d, err=%v", count, err)
+	}
+}
+
+func checkProtectedRetry(t *testing.T, event domain.WebhookEvent) {
+	t.Helper()
+	deliveries := make(chan string, 2)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || r.Header.Get("X-Zylpher-Signature") == "" {
+			t.Error("unsigned or unreadable delivery")
+		}
+		deliveries <- string(body)
+		if attempts.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "webhooks.db")
+	open := func() *webhook.Dispatcher {
+		d, err := webhook.OpenPersistentDispatcher(ctx, path, server.URL, "test", server.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := open()
+	if err := d.Dispatch(ctx, event); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := open()
+	defer reopened.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		reopened.Run(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	defer func() { cancel(); <-done }()
+	for range 2 {
+		select {
+		case body := <-deliveries:
+			if strings.Contains(body, "private") || strings.Contains(body, `"media"`) || !strings.Contains(body, `"disappearing":true`) {
+				t.Fatal("protected payload changed across outbox retry")
+			}
+		case <-ctx.Done():
+			t.Fatal("protected event was not retried")
+		}
+	}
+}
+
+func TestDisappearingTimerAfterRestart(t *testing.T) {
+	ctx := t.Context()
+	db := filepath.Join(t.TempDir(), "timers.db")
+	w, err := NewWhatsApp(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveTestDevice(t, w, types.NewJID("111", types.DefaultUserServer))
+	peer := types.NewJID("222", types.HiddenUserServer)
+	at := time.Now().Truncate(time.Second)
+	update := func(seconds uint32, when time.Time) {
+		w.handleEvent(&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: peer}},
+			Message: &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+				Type: waE2E.ProtocolMessage_EPHEMERAL_SETTING.Enum(), EphemeralExpiration: proto.Uint32(seconds), EphemeralSettingTimestamp: proto.Int64(when.Unix()),
+			}}})
+	}
+	update(86400, at)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w, err = NewWhatsApp(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	update(0, at.Add(-time.Minute))
+	for _, msg := range []*waE2E.Message{textMessage("timed"), {ImageMessage: &waE2E.ImageMessage{}}, {AlbumMessage: &waE2E.AlbumMessage{}}} {
+		if err := w.applyDisappearing(ctx, peer, msg); err != nil || !isDisappearing(msg) || contentContext(msg, false).GetExpiration() != 86400 {
+			t.Fatalf("timer not applied: %v", err)
+		}
+	}
+	update(0, at.Add(time.Minute))
+	control := textMessage("regular")
+	if err := w.applyDisappearing(ctx, peer, control); err != nil || isDisappearing(control) || control.GetConversation() != "regular" {
+		t.Fatalf("timer still active: %v", err)
+	}
+	group := types.NewJID("120363000000001", types.GroupServer)
+	if err := w.applyDisappearing(ctx, group, textMessage("unknown")); err == nil {
+		t.Fatal("a group without a cached timer must be checked before sending, even on an existing device")
+	}
+	w.observeTimer(group, 604800, at.Unix())
+	w.observeTimer(group, 0, at.Unix()-1)
+	groupMsg := textMessage("timed")
+	if err := w.applyDisappearing(ctx, group, groupMsg); err != nil {
+		t.Fatal(err)
+	}
+	if info := contentContext(groupMsg, false); info.GetExpiration() != 604800 || info.GetEphemeralSettingTimestamp() != at.Unix() {
+		t.Fatal("stale group metadata replaced the active timer")
 	}
 }
 

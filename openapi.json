@@ -168,6 +168,127 @@
         }
       }
     },
+    "/sessions/{name}/statuses": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "get": {
+        "operationId": "listStatuses",
+        "summary": "Listar atualizações de Status recebidas",
+        "description": "Retorna até 256 atualizações observadas no processo, na ordem de chegada mais recente. A consulta não envia recibos. Texto e legendas ficam apenas na memória. Não baixa mídias.",
+        "responses": {
+          "200": {
+            "description": "Consulta da sessão ativa.",
+            "headers": { "Cache-Control": { "required": true, "schema": { "const": "no-store" } } },
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/StatusUpdate" } } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/sessions/{name}/statuses/audience": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "get": {
+        "operationId": "getStatusAudience",
+        "summary": "Consultar a configuração de audiência do Status",
+        "description": "A contagem corresponde à lista explícita da configuração, incluindo exclusões no modo blacklist. O modo contacts pode ser o padrão da biblioteca. A consulta não indica quantas pessoas receberam uma publicação.",
+        "responses": {
+          "200": {
+            "description": "Consulta da sessão ativa.",
+            "headers": { "Cache-Control": { "required": true, "schema": { "const": "no-store" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StatusAudience" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" }
+        }
+      }
+    },
+    "/sessions/{name}/statuses/{id}/view": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }],
+      "post": {
+        "operationId": "viewStatus",
+        "summary": "Enviar recibo de visualização de Status",
+        "description": "A visibilidade do recibo segue a privacidade da conta. Status ausente, revogado ou expirado e autor divergente retornam 404.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object", "additionalProperties": false, "required": ["from"],
+            "properties": {
+              "from": { "type": "string", "description": "Autor retornado em from na mesma sessão." }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Solicitação enviada pelo motor." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/statuses/{id}/reply": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }],
+      "post": {
+        "operationId": "replyToStatus",
+        "summary": "Responder em privado ao autor de um Status",
+        "description": "Envia texto no privado com referência ao Status recebido. Status ausente, revogado ou expirado e autor divergente retornam 404.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object", "additionalProperties": false, "required": ["from", "text"],
+            "properties": {
+              "from": { "type": "string", "description": "Autor retornado em from na mesma sessão." },
+              "text": { "type": "string", "minLength": 1 }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Solicitação enviada pelo motor." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/statuses/{id}/reaction": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }],
+      "post": {
+        "operationId": "reactToStatus",
+        "summary": "Reagir em privado a um Status",
+        "description": "Envia a reação para o autor. Use uma string vazia para retirar a reação. Status ausente, revogado ou expirado e autor divergente retornam 404.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object", "additionalProperties": false, "required": ["from", "emoji"],
+            "properties": {
+              "from": { "type": "string", "description": "Autor retornado em from na mesma sessão." },
+              "emoji": { "type": "string" }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Solicitação enviada pelo motor." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
     "/sessions/{name}/chats": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "get": {
@@ -238,6 +359,33 @@
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "description": "Falha na atualização de arquivamento com o WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/sessions/{name}/chats/disappearing": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "setDisappearingTimer",
+        "summary": "Configurar mensagens temporárias no privado ou em grupo",
+        "description": "Exige sessão WORKING. Afeta mensagens novas na conversa. Zero desliga o temporizador. Para garantir o prazo em conversas individuais anteriores à atualização, configure-o explicitamente. Sem dados do canal o envio continua comum. Se houver indício de temporárias sem duração conhecida o envio retorna 409 até observar ou configurar o prazo.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object", "additionalProperties": false, "required": ["chat", "seconds"],
+            "properties": {
+              "chat": { "type": "string", "description": "JID individual ou do grupo." },
+              "seconds": { "type": "integer", "enum": [0, 86400, 604800, 7776000] }
+            }
+          } }
+        } },
+        "responses": {
+          "204": { "description": "Pedido de alteração enviado e prazo salvo para os próximos envios." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
         }
       }
     },
@@ -726,6 +874,54 @@
         }
       }
     },
+    "/sessions/{name}/chats/{jid}/polls/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string" } },
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }
+      ],
+      "get": {
+        "operationId": "getPollTally",
+        "summary": "Consultar a apuração local da enquete",
+        "description": "Exige histórico ativo. Conta apenas votos observados pela sessão. Votos recebidos antes da criação aguardam em memória por até 30 segundos, com até 256 pendências por sessão.",
+        "responses": {
+          "200": { "description": "Apuração local.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PollTally" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/sessions/{name}/chats/{jid}/polls/{id}/close-tally": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string" } },
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }
+      ],
+      "post": {
+        "operationId": "closePollTally",
+        "summary": "Encerrar ou programar o encerramento da apuração local",
+        "description": "O corte vale para a apuração nesta sessão com histórico ativo. Votos anteriores ao prazo podem chegar com atraso e corrigir os totais. A enquete no WhatsApp continua aberta.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "close_at": { "type": "string", "description": "Horário futuro em RFC 3339 com fuso e até três casas decimais. Envie {} para encerrar agora." }
+            }
+          } }
+        } },
+        "responses": {
+          "200": { "description": "Apuração local.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PollTally" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
     "/sessions/{name}/messages/poll": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
@@ -735,7 +931,7 @@
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
-            "required": ["to","question","options"],
+            "required": ["to","question","options"], "additionalProperties": false,
             "properties": {
               "to": { "$ref": "#/components/schemas/Destination" },
               "question": {"type":"string","minLength":1,"maxLength":255},
@@ -786,6 +982,45 @@
         }
       }
     },
+    "/sessions/{name}/messages/album": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendAlbum",
+        "summary": "Enviar um álbum de imagens e vídeos pela sessão vinculada",
+        "parameters": [
+          { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Destination" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "De 2 a 10 partes media em ordem, com bytes brutos e Content-Type individual. A soma dos arquivos pode chegar a ZYLPHER_MEDIA_MAX_BYTES e o corpo total tem 64 KiB extras para a estrutura multipart.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object", "required": ["media"], "additionalProperties": false,
+                "properties": { "media": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "type": "string", "format": "binary" } } }
+              },
+              "encoding": {
+                "media": {
+                  "contentType": "image/jpeg, image/png, image/webp, video/mp4, video/3gpp",
+                  "headers": { "X-Zylpher-Caption": { "description": "Legenda opcional da parte, em uma linha UTF-8.", "schema": { "type": "string", "maxLength": 1024 } } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Confira status. Em partial, o WhatsApp aceitou a abertura e apenas os itens relacionados tiveram confirmação. Repetir pode duplicar o álbum.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AlbumResult" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/MediaTooLarge" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
     "/sessions/{name}/messages/media": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
@@ -795,6 +1030,8 @@
         "parameters": [
           { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Destination" } },
           { "name": "kind", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/MediaKind" } },
+          { "name": "view_once", "in": "query", "description": "Solicita visualização única para imagem, vídeo comum ou nota de voz OGG Opus. Incompatível com gif, video_note e file_name. Flags devem ser true ou false. A rota rejeita parâmetros desconhecidos, repetidos ou malformados.", "schema": { "type": "boolean", "default": false } },
+          { "name": "hd", "in": "query", "description": "Associa uma prévia SD ao original. kind=image aceita image/jpeg com lado maior de 1280 a 4096 px e menor de pelo menos 720. kind=video requer video/mp4 faststart isom, H.264 1280 × 720 sem áudio, até 10 s e 300 quadros, e FFmpeg com libx264. Use MIME sem parâmetros. Cada versão respeita o menor limite entre 16 MiB e ZYLPHER_MEDIA_MAX_BYTES. Incompatível com view_once, gif, video_note e file_name. O selo depende do cliente. Confira status na resposta antes de repetir o envio.", "schema": { "type": "boolean", "default": false } },
           { "name": "caption", "in": "query", "description": "Legenda de imagem, vídeo ou documento.", "schema": { "type": "string", "maxLength": 1024 } },
           { "name": "file_name", "in": "query", "description": "Nome sugerido do documento, sem barras ou caracteres de controle.", "schema": { "type": "string", "maxLength": 255 } },
           { "name": "voice", "in": "query", "description": "Use true para nota de voz com kind=audio e Content-Type audio/ogg (Opus).", "schema": { "type": "boolean", "default": false } },
@@ -803,7 +1040,7 @@
           { "name": "duration_seconds", "in": "query", "description": "Duração real, em segundos, exigida somente para video_note=true.", "schema": { "type": "integer", "minimum": 1, "maximum": 60 } },
           { "name": "pack_name", "in": "query", "description": "Nome exigido para kind=sticker_pack. Envie um ZIP com tray.png de 252 × 252 e de 3 a 30 WebPs de 512 × 512 na raiz. caption pode descrever o pacote.", "schema": { "type": "string", "minLength": 1, "maxLength": 128 } }
         ],
-        "requestBody": { "required": true, "description": "Arquivo não vazio com até ZYLPHER_MEDIA_MAX_BYTES bytes.",
+        "requestBody": { "required": true, "description": "Arquivo não vazio com até ZYLPHER_MEDIA_MAX_BYTES bytes. Limite local de 16 MiB por padrão, configurável entre 1 byte e 100 MiB para o canal vinculado. O WhatsApp pode impor outros limites.",
           "content": { "image/jpeg": {}, "image/png": {}, "image/webp": {}, "audio/ogg": {}, "audio/mpeg": {}, "audio/mp4": {},
             "audio/aac": {}, "audio/amr": {}, "video/mp4": {}, "video/3gpp": {}, "application/zip": {}, "application/octet-stream": {}, "*/*": {} }
         },
@@ -816,7 +1053,7 @@
           "413": { "$ref": "#/components/responses/MediaTooLarge" },
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
-          "503": { "description": "Conversão de PNG ou JPEG indisponível (sticker_encoder_unavailable).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "description": "Conversão de figurinha (sticker_encoder_unavailable) ou prévia de vídeo HD (video_encoder_unavailable) indisponível.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
       }
@@ -889,7 +1126,7 @@
     },
     "responses": {
       "Session": { "description": "Estado da sessão.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
-      "MessageSent": { "description": "WhatsApp aceitou o envio.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResult" } } } },
+      "MessageSent": { "description": "WhatsApp aceitou o envio. Em hd=true confira status, pois partial confirma apenas a prévia SD.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResult" } } } },
       "BadRequest": { "description": "Entrada inválida (invalid_input), JSON inválido ou acima de 64 KiB (invalid_json) ou falha de leitura do corpo de mídia (invalid_body).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "Unauthorized": { "description": "Chave Bearer ausente ou inválida (unauthorized).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "NotFound": { "description": "Sessão ou anexo ausente (not_found), QR indisponível (qr_unavailable), armazenamento de anexos desativado (media_disabled) ou grupo inexistente ou sem participação da sessão (group_not_found).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
@@ -959,7 +1196,8 @@
           "name": { "type": "string" },
           "description": { "type": "string", "description": "Descrição do grupo, quando houver." },
           "participant_count": { "type": "integer", "minimum": 1, "description": "Total de participantes informado pelo WhatsApp, quando disponível." },
-          "only_admins_can_send": { "type": "boolean", "description": "Indica se apenas administradores podem enviar mensagens ao grupo." }
+          "only_admins_can_send": { "type": "boolean", "description": "Indica se apenas administradores podem enviar mensagens ao grupo." },
+          "disappearing_seconds": { "type": "integer", "minimum": 0, "description": "Prazo das mensagens temporárias informado pelo grupo em segundos. Zero indica desligado." }
         }
       },
       "CreateGroupRequest": {
@@ -1033,7 +1271,8 @@
           "id": { "type": "string" },
           "session": { "$ref": "#/components/schemas/SessionName" },
           "to": { "$ref": "#/components/schemas/Destination" },
-          "status": { "const": "sent" },
+          "status": { "type": "string", "enum": ["sent", "partial"], "description": "partial é exclusivo de hd=true e indica confirmação apenas da prévia SD. Nesse caso id identifica a prévia. Evite repetir o par." },
+          "hd_parent_id": { "type": "string", "description": "ID da prévia SD confirmada para hd=true. Em caso de sucesso completo, id identifica o arquivo original." },
           "timestamp": { "type": "string", "format": "date-time" }
         }
       },
@@ -1049,6 +1288,7 @@
           "text": { "type": "string", "description": "Texto da mensagem ou legenda do anexo, que pode ser vazia." },
           "timestamp": { "type": "string", "format": "date-time" },
           "media": { "$ref": "#/components/schemas/ReceivedMedia" },
+          "album": { "$ref": "#/components/schemas/ReceivedAlbum" },
           "media_error": { "type": "string", "enum": ["too_large", "download_failed", "no_store"] },
           "location": { "$ref": "#/components/schemas/ReceivedLocation" },
           "contacts": { "type": "array", "items": { "$ref": "#/components/schemas/ReceivedContactCard" } },
@@ -1056,6 +1296,8 @@
           "poll_vote": { "$ref": "#/components/schemas/ReceivedPollVote" },
           "reaction": { "$ref": "#/components/schemas/ReceivedReaction" },
           "video_note": { "$ref": "#/components/schemas/ReceivedVideoNote" },
+          "disappearing": { "type": "boolean", "description": "Em mensagens temporárias o webhook inclui apenas metadados, sem texto ou anexo." },
+          "expires_at": { "type": "string", "format": "date-time", "description": "Prazo calculado a partir do envio e da duração informada pelo canal, quando disponíveis." },
           "view_once": { "type": "boolean", "description": "Presente como true para visualização única. O evento contém apenas metadados da mensagem." },
           "sticker_pack": { "$ref": "#/components/schemas/ReceivedStickerPack" },
           "context": { "$ref": "#/components/schemas/TextMessageContext" }
@@ -1125,9 +1367,32 @@
           } }
         }
       },
+      "PollTally": {
+        "type": "object", "required": ["poll_id","question","options","max_selections","counts","voters","closed"],
+        "properties": {
+          "poll_id": { "type": "string" },
+          "counts": { "type": "array", "items": { "type": "integer" }, "description": "Votos na mesma ordem das opções." },
+          "voters": { "type": "integer", "description": "Eleitores distintos com pelo menos uma opção válida." },
+          "closed": { "type": "boolean" },
+          "close_at": { "type": "string", "format": "date-time" },
+          "question": { "type": "string" },
+          "options": { "type": "array", "items": { "type": "string" } },
+          "max_selections": { "type": "integer", "minimum": 0 },
+          "end_time": { "type": "integer", "format": "int64", "description": "Campo endTime recebido do canal, sem conversão de unidade." },
+          "hide_participant_name": { "type": "boolean", "description": "Indicação do canal de ocultação de nomes, sem garantia de anonimato." },
+          "allow_add_option": { "type": "boolean" }
+        }
+      },
       "ReceivedPoll": {
         "type": "object", "required": ["question", "options", "max_selections"],
-        "properties": { "question": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } }, "max_selections": { "type": "integer", "minimum": 0 } }
+        "properties": {
+          "question": { "type": "string" },
+          "options": { "type": "array", "items": { "type": "string" } },
+          "max_selections": { "type": "integer", "minimum": 0 },
+          "end_time": { "type": "integer", "format": "int64", "description": "Campo endTime recebido do canal, sem conversão de unidade." },
+          "hide_participant_name": { "type": "boolean", "description": "Indicação do canal de ocultação de nomes, sem garantia de anonimato." },
+          "allow_add_option": { "type": "boolean" }
+        }
       },
       "ReceivedPollVote": {
         "type": "object", "required": ["poll_id", "option_hashes", "timestamp_ms"],
@@ -1140,6 +1405,24 @@
           "emoji": { "type": "string", "description": "Emoji atual da reação. Uma string vazia indica remoção." }
         }
       },
+      "AlbumResult": {
+        "type": "object", "required": ["album_id", "status", "items"],
+        "properties": {
+          "album_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["sent", "partial"] },
+          "items": { "type": "array", "maxItems": 10, "items": { "$ref": "#/components/schemas/MessageResult" } }
+        }
+      },
+      "ReceivedAlbum": {
+        "type": "object", "required": ["id"],
+        "description": "ID da mensagem de abertura. Totais na abertura e índice nos anexos quando fornecido pelo WhatsApp. A entrega dos webhooks pode chegar fora de ordem.",
+        "properties": {
+          "id": { "type": "string" },
+          "expected_images": { "type": "integer", "minimum": 0 },
+          "expected_videos": { "type": "integer", "minimum": 0 },
+          "index": { "type": "integer" }
+        }
+      },
       "ReceivedMedia": {
         "type": "object",
         "required": ["id", "kind", "mime_type", "size", "sha256"],
@@ -1149,10 +1432,32 @@
           "mime_type": { "type": "string" },
           "size": { "type": "integer", "format": "int64", "minimum": 0 },
           "sha256": { "$ref": "#/components/schemas/SHA256" },
+          "width": { "type": "integer", "minimum": 1 },
+          "height": { "type": "integer", "minimum": 1 },
+          "duration_seconds": { "type": "integer", "minimum": 1 },
+          "hd_parent_id": { "type": "string", "description": "ID de origem quando o WhatsApp sinaliza a associação de uma cópia HD de imagem ou vídeo." },
           "voice": { "type": "boolean" },
           "animated": { "type": "boolean", "description": "Presente como true em figurinhas animadas." },
           "gif": { "type": "boolean", "description": "Presente como true em vídeos MP4 reproduzidos como GIF." },
           "file_name": { "type": "string" }
+        }
+      },
+      "StatusAudience": {
+        "type": "object", "required": ["mode", "listed_count"],
+        "properties": {
+          "mode": { "type": "string", "examples": ["contacts", "whitelist", "blacklist"] },
+          "listed_count": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "StatusUpdate": {
+        "type": "object", "required": ["id", "from", "kind", "timestamp", "expires_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string" },
+          "kind": { "type": "string", "enum": ["text", "image", "video", "audio"] },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "expires_at": { "type": "string", "format": "date-time", "description": "Limite local de acesso, no máximo 24 horas após a publicação." },
+          "text": { "type": "string", "description": "Texto ou legenda, disponível apenas na consulta." }
         }
       },
       "WebhookEvent": {
@@ -1168,6 +1473,7 @@
         "oneOf": [
           { "properties": { "event": { "const": "message.sent" }, "payload": { "$ref": "#/components/schemas/MessageResult" } } },
           { "properties": { "event": { "const": "message.received" }, "payload": { "$ref": "#/components/schemas/ReceivedMessage" } } },
+          { "properties": { "event": { "const": "status.received" }, "payload": { "$ref": "#/components/schemas/StatusUpdate", "not": { "required": ["text"] } } } },
           { "properties": { "event": { "const": "session.status" }, "payload": { "$ref": "#/components/schemas/Session" } } }
         ]
       },

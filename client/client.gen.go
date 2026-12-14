@@ -36,6 +36,11 @@ type SetChatArchivedRequest struct {
 	Chat     string `json:"chat"`
 }
 
+type SetDisappearingTimerRequest struct {
+	Chat    string `json:"chat"`
+	Seconds int64  `json:"seconds"`
+}
+
 type ListTextHistoryParams struct {
 	Cursor string
 	From   string
@@ -52,6 +57,24 @@ type ReceivedText struct {
 type TextHistoryPage struct {
 	Items      []ReceivedText `json:"items"`
 	NextCursor *string        `json:"next_cursor,omitempty"`
+}
+
+type PollTally struct {
+	AllowAddOption      *bool      `json:"allow_add_option,omitempty"`
+	CloseAt             *time.Time `json:"close_at,omitempty"`
+	Closed              bool       `json:"closed"`
+	Counts              []int64    `json:"counts"`
+	EndTime             *int64     `json:"end_time,omitempty"`
+	HideParticipantName *bool      `json:"hide_participant_name,omitempty"`
+	MaxSelections       int64      `json:"max_selections"`
+	Options             []string   `json:"options"`
+	PollID              string     `json:"poll_id"`
+	Question            string     `json:"question"`
+	Voters              int64      `json:"voters"`
+}
+
+type ClosePollTallyRequest struct {
+	CloseAt *string `json:"close_at,omitempty"`
 }
 
 type Contact struct {
@@ -76,11 +99,12 @@ type CreatedGroup struct {
 }
 
 type GroupDetails struct {
-	Description       *string `json:"description,omitempty"`
-	Jid               string  `json:"jid"`
-	Name              string  `json:"name"`
-	OnlyAdminsCanSend bool    `json:"only_admins_can_send"`
-	ParticipantCount  *int64  `json:"participant_count,omitempty"`
+	Description         *string `json:"description,omitempty"`
+	DisappearingSeconds *int64  `json:"disappearing_seconds,omitempty"`
+	Jid                 string  `json:"jid"`
+	Name                string  `json:"name"`
+	OnlyAdminsCanSend   bool    `json:"only_admins_can_send"`
+	ParticipantCount    *int64  `json:"participant_count,omitempty"`
 }
 
 type GroupInvite struct {
@@ -105,6 +129,25 @@ type GroupAdminRequest struct {
 	IsAdmin bool `json:"is_admin"`
 }
 
+type SendAlbumParams struct {
+	To string
+}
+
+type MessageResult struct {
+	HDParentID *string   `json:"hd_parent_id,omitempty"`
+	ID         string    `json:"id"`
+	Session    string    `json:"session"`
+	Status     string    `json:"status"`
+	Timestamp  time.Time `json:"timestamp"`
+	To         string    `json:"to"`
+}
+
+type AlbumResult struct {
+	AlbumID string          `json:"album_id"`
+	Items   []MessageResult `json:"items"`
+	Status  string          `json:"status"`
+}
+
 type ContactInput struct {
 	Name  string `json:"name"`
 	Phone string `json:"phone"`
@@ -115,14 +158,6 @@ type SendContactRequest struct {
 	Name     string         `json:"name,omitempty"`
 	Phone    string         `json:"phone,omitempty"`
 	To       string         `json:"to"`
-}
-
-type MessageResult struct {
-	ID        string    `json:"id"`
-	Session   string    `json:"session"`
-	Status    string    `json:"status"`
-	Timestamp time.Time `json:"timestamp"`
-	To        string    `json:"to"`
 }
 
 type EditTextRequest struct {
@@ -142,6 +177,8 @@ type SendLocationRequest struct {
 type SendMediaParams struct {
 	To              string
 	Kind            string
+	ViewOnce        bool
+	HD              bool
 	Caption         string
 	FileName        string
 	Voice           bool
@@ -239,6 +276,34 @@ type GetSessionQRResponse struct {
 	Session string `json:"session"`
 }
 
+type StatusUpdate struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	From      string    `json:"from"`
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Text      *string   `json:"text,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+type StatusAudience struct {
+	ListedCount int64  `json:"listed_count"`
+	Mode        string `json:"mode"`
+}
+
+type ReactToStatusRequest struct {
+	Emoji string `json:"emoji"`
+	From  string `json:"from"`
+}
+
+type ReplyToStatusRequest struct {
+	From string `json:"from"`
+	Text string `json:"text"`
+}
+
+type ViewStatusRequest struct {
+	From string `json:"from"`
+}
+
 // GetHealth Verificar se o servidor está ativo.
 func (c *Client) GetHealth(ctx context.Context) (GetHealthResponse, error) {
 	return readJSON[GetHealthResponse](c.request(ctx, "GET", "/health", 200, requestOptions{}))
@@ -279,6 +344,11 @@ func (c *Client) SetChatArchived(ctx context.Context, name string, body SetChatA
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/archive", url.PathEscape(name)), 204, body))
 }
 
+// SetDisappearingTimer Configurar mensagens temporárias no privado ou em grupo.
+func (c *Client) SetDisappearingTimer(ctx context.Context, name string, body SetDisappearingTimerRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/disappearing", url.PathEscape(name)), 204, body))
+}
+
 // ListTextHistory Consultar textos recebidos em uma conversa.
 func (c *Client) ListTextHistory(ctx context.Context, name string, jid string, params ListTextHistoryParams) (TextHistoryPage, error) {
 	query := url.Values{}
@@ -292,6 +362,16 @@ func (c *Client) ListTextHistory(ctx context.Context, name string, jid string, p
 		query.Set("to", params.To)
 	}
 	return readJSON[TextHistoryPage](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats/%s/messages", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{query: query}))
+}
+
+// GetPollTally Consultar a apuração local da enquete.
+func (c *Client) GetPollTally(ctx context.Context, name string, jid string, id string) (PollTally, error) {
+	return readJSON[PollTally](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats/%s/polls/%s", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(id)), 200, requestOptions{}))
+}
+
+// ClosePollTally Encerrar ou programar o encerramento da apuração local.
+func (c *Client) ClosePollTally(ctx context.Context, name string, jid string, id string, body ClosePollTallyRequest) (PollTally, error) {
+	return writeJSON[PollTally](ctx, c, "POST", fmt.Sprintf("/sessions/%s/chats/%s/polls/%s/close-tally", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(id)), 200, body)
 }
 
 // ListContacts Listar os contatos conhecidos pela sessão.
@@ -359,6 +439,13 @@ func (c *Client) DeleteMedia(ctx context.Context, name string, id string) error 
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/media/%s", url.PathEscape(name), url.PathEscape(id)), 204, requestOptions{}))
 }
 
+// SendAlbum Enviar um álbum de imagens e vídeos pela sessão vinculada.
+func (c *Client) SendAlbum(ctx context.Context, name string, params SendAlbumParams, contentType string, body io.Reader) (AlbumResult, error) {
+	query := url.Values{}
+	query.Set("to", params.To)
+	return readJSON[AlbumResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/album", url.PathEscape(name)), 200, requestOptions{query: query, contentType: contentType, body: body}))
+}
+
 // SendContact Enviar um ou mais cartões de contato.
 func (c *Client) SendContact(ctx context.Context, name string, body SendContactRequest) (MessageResult, error) {
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/contact", url.PathEscape(name)), 200, body)
@@ -379,6 +466,12 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 	query := url.Values{}
 	query.Set("to", params.To)
 	query.Set("kind", params.Kind)
+	if params.ViewOnce {
+		query.Set("view_once", fmt.Sprint(params.ViewOnce))
+	}
+	if params.HD {
+		query.Set("hd", fmt.Sprint(params.HD))
+	}
 	if params.Caption != "" {
 		query.Set("caption", params.Caption)
 	}
@@ -456,6 +549,31 @@ func (c *Client) GetSessionQR(ctx context.Context, name string) (GetSessionQRRes
 // StartSession Iniciar a sessão.
 func (c *Client) StartSession(ctx context.Context, name string) (Session, error) {
 	return readJSON[Session](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/start", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// ListStatuses Listar atualizações de Status recebidas.
+func (c *Client) ListStatuses(ctx context.Context, name string) ([]StatusUpdate, error) {
+	return readJSON[[]StatusUpdate](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/statuses", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// GetStatusAudience Consultar a configuração de audiência do Status.
+func (c *Client) GetStatusAudience(ctx context.Context, name string) (StatusAudience, error) {
+	return readJSON[StatusAudience](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/statuses/audience", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// ReactToStatus Reagir em privado a um Status.
+func (c *Client) ReactToStatus(ctx context.Context, name string, id string, body ReactToStatusRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/statuses/%s/reaction", url.PathEscape(name), url.PathEscape(id)), 204, body))
+}
+
+// ReplyToStatus Responder em privado ao autor de um Status.
+func (c *Client) ReplyToStatus(ctx context.Context, name string, id string, body ReplyToStatusRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/statuses/%s/reply", url.PathEscape(name), url.PathEscape(id)), 204, body))
+}
+
+// ViewStatus Enviar recibo de visualização de Status.
+func (c *Client) ViewStatus(ctx context.Context, name string, id string, body ViewStatusRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/statuses/%s/view", url.PathEscape(name), url.PathEscape(id)), 204, body))
 }
 
 // StopSession Parar a sessão.

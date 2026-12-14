@@ -134,6 +134,43 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, chats)
 }
 
+func (s *Server) handleDisappearingTimer(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Chat    string  `json:"chat"`
+		Seconds *uint32 `json:"seconds"`
+	}
+	if !decodeStrictJSON(w, r, &request) {
+		return
+	}
+	chat, err := engine.ParseChatJID(request.Chat)
+	if err != nil || request.Seconds == nil {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	switch *request.Seconds {
+	case 0, 86400, 604800, 7776000:
+	default:
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+	if err := s.engine.SetDisappearingTimer(r.Context(), session, chat.String(), *request.Seconds); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleSetChatArchived(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		Chat     string `json:"chat"`

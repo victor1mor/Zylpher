@@ -186,12 +186,65 @@ func (p *WhatsAppPool) SendMedia(ctx context.Context, session domain.Session, re
 	return client.SendMedia(ctx, session, request)
 }
 
+func (p *WhatsAppPool) SendAlbum(ctx context.Context, session domain.Session, to string, items []domain.MediaMessageRequest) (domain.AlbumResult, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.AlbumResult{}, domain.ErrSessionNotWorking
+	}
+	return client.SendAlbum(ctx, session, to, items)
+}
+
 func (p *WhatsAppPool) ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error) {
 	client := p.existing(session.Name)
 	if client == nil {
 		return nil, domain.ErrSessionNotWorking
 	}
 	return client.ListChats(ctx, session)
+}
+
+func (p *WhatsAppPool) ListStatuses(ctx context.Context, session domain.Session) ([]domain.StatusUpdate, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return nil, domain.ErrSessionNotWorking
+	}
+	return client.ListStatuses(ctx, session)
+}
+
+func (p *WhatsAppPool) GetStatusAudience(ctx context.Context, session domain.Session) (domain.StatusAudience, error) {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.StatusAudience{}, domain.ErrSessionNotWorking
+	}
+	return client.GetStatusAudience(ctx, session)
+}
+
+func (p *WhatsAppPool) InteractWithStatus(ctx context.Context, session domain.Session, request domain.StatusAction) error {
+	client := p.existing(session.Name)
+	if client == nil {
+		return domain.ErrSessionNotWorking
+	}
+	return client.InteractWithStatus(ctx, session, request)
+}
+
+func (p *WhatsAppPool) PollTally(ctx context.Context, session domain.Session, chat, id string, closeAtMS *int64) (domain.PollTally, error) {
+	w := p.existing(session.Name)
+	if w == nil {
+		return domain.PollTally{}, domain.ErrSessionNotWorking
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	device := w.client.Store.ID
+	if w.loggingOut || device == nil || !w.client.IsConnected() || !w.client.IsLoggedIn() {
+		return domain.PollTally{}, domain.ErrSessionNotWorking
+	}
+	if !w.recordTextHistory {
+		return domain.PollTally{}, domain.ErrHistoryDisabled
+	}
+	jid, err := ParseChatJID(chat)
+	if err != nil {
+		return domain.PollTally{}, err
+	}
+	return w.pollTally(ctx, *device, jid, id, closeAtMS)
 }
 
 func (p *WhatsAppPool) ListTextHistory(ctx context.Context, session domain.Session, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {

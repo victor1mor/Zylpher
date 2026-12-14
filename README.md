@@ -242,21 +242,25 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 | `ZYLPHER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. |
 | `ZYLPHER_WEBHOOK_URL` | vazio | URL opcional para os webhooks. |
 | `ZYLPHER_WEBHOOK_SECRET` | condicional | Obrigatoria quando o webhook estiver ativo. |
-| `ZYLPHER_HISTORY_ENABLED` | `false` | Use `true` para gravar novos textos recebidos pelo adaptador WhatsApp no SQLite da sessão. |
+| `ZYLPHER_HISTORY_ENABLED` | `false` | Use `true` para gravar textos recebidos e manter a apuração das enquetes observadas no SQLite da sessão. |
 | `ZYLPHER_HISTORY_SYNC_ENABLED` | `false` | Use `true` com o histórico ativado para importar textos recebidos nos lotes iniciais do WhatsApp. |
-| `ZYLPHER_HISTORY_TTL` | `0` | Prazo para os textos recebidos com o histórico ativado, como `720h`. `0` desliga a limpeza. Prazo mínimo de `1h`. |
-| `ZYLPHER_MEDIA_MAX_BYTES` | `16777216` | Maior anexo aceito, nos dois sentidos (1 a 104857600). |
+| `ZYLPHER_HISTORY_TTL` | `0` | Prazo de retenção de textos e enquetes, como `720h`. `0` desliga a limpeza. Prazo mínimo de `1h`. |
+| `ZYLPHER_MEDIA_MAX_BYTES` | `16777216` | Limite local por anexo recebido ou enviado e por soma dos arquivos de um álbum enviado. Aceita de 1 a 104857600 bytes. |
 | `ZYLPHER_MEDIA_TTL` | `24h` | Idade a partir da qual a limpeza remove anexos recebidos (minimo `1m`). |
 
-Os endereços padrão usam o bloco `7360–7369` do Zylpher. Em instalações
+Os endereços padrão usam as portas de `7360` a `7369` do Zylpher. Em instalações
 existentes, confira o endereço dos clientes da API, o valor de
 `ZYLPHER_ADDR` e a URL do receptor em `ZYLPHER_WEBHOOK_URL`.
 
 ## API
 
-O contrato [OpenAPI 3.1](openapi.json) descreve as rotas HTTP, os corpos e
-códigos de resposta e os eventos enviados ao receptor de webhooks. Importe
-o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
+O contrato [OpenAPI 3.1](openapi.json) descreve as 47 operações HTTP deste
+código e os eventos de webhook. Os binários da `v1.2.9` cobrem apenas parte
+dessas operações. Use o contrato da versão instalada na sua instância.
+
+Todas as rotas, inclusive `/health`, exigem `Authorization: Bearer`.
+Os corpos JSON têm limite de 64 KiB. Os nomes de sessão aceitam até
+64 caracteres alfanuméricos, `_` ou `-`.
 
 | Metodo | Rota | Descricao |
 | --- | --- | --- |
@@ -274,6 +278,9 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/numbers/check` | Consulta se um número internacional está cadastrado no WhatsApp. |
 | `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
 | `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
+| `POST` | `/sessions/{name}/chats/disappearing` | Define ou desativa o prazo das mensagens temporárias. |
+| `GET` | `/sessions/{name}/chats/{jid}/polls/{id}` | Consulta a apuração local de uma enquete. |
+| `POST` | `/sessions/{name}/chats/{jid}/polls/{id}/close-tally` | Encerra a apuração local agora ou em horário programado. |
 | `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
 | `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
 | `GET` | `/sessions/{name}/groups/{jid}` | Consulta detalhes de um grupo de que a sessão participa. |
@@ -295,9 +302,15 @@ o arquivo na ferramenta de sua preferência e use o endereço da sua instância.
 | `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
 | `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/messages/media` | Envia foto, audio (inclusive mensagem de voz), video ou documento. |
+| `POST` | `/sessions/{name}/messages/media` | Envia imagem, áudio, vídeo, documento, figurinha ou pacote. |
+| `POST` | `/sessions/{name}/messages/album` | Envia de 2 a 10 imagens ou vídeos em um álbum. |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
 | `DELETE` | `/sessions/{name}/media/{id}` | Apaga um anexo recebido depois de buscado. |
+| `GET` | `/sessions/{name}/statuses` | Lista os Status recebidos ainda disponíveis sem marcar visualização. |
+| `GET` | `/sessions/{name}/statuses/audience` | Consulta a configuração de audiência de Status. |
+| `POST` | `/sessions/{name}/statuses/{id}/view` | Envia um recibo de visualização. |
+| `POST` | `/sessions/{name}/statuses/{id}/reply` | Responde ao autor do Status em conversa privada. |
+| `POST` | `/sessions/{name}/statuses/{id}/reaction` | Envia ou retira uma reação em privado. |
 
 Para excluir uma sessão, use `DELETE /sessions/{name}` com a chave Bearer ou
 `DeleteSession` no cliente Go. A operação exige `STOPPED`, desvincula o
@@ -331,9 +344,12 @@ inclusive com webhooks desativados. Reiniciar preserva a lista.
 Desvincular ou excluir a sessão remove o catálogo. No cliente Go, use
 `ListChats`.
 
-Com `ZYLPHER_HISTORY_ENABLED=true`, novas mensagens de texto recebidas em
-conversas individuais e grupos são gravadas no SQLite da sessão, inclusive
-com webhooks desativados. Cada registro guarda o ID da mensagem, o JID da
+### Histórico opcional
+
+Com `ZYLPHER_HISTORY_ENABLED=true`, o SQLite da sessão guarda textos
+recebidos e a [apuração das enquetes](#apuração-local-de-enquetes) observadas
+em conversas individuais e grupos, inclusive com webhooks desativados.
+Cada registro de texto guarda o ID da mensagem, o JID da
 conversa, o remetente, o horário da mensagem e o texto. A gravação deduplica
 repetições e fica desligada por padrão. Desligar a opção interrompe a gravação.
 Com a retenção desligada, os registros existentes persistem até desvincular
@@ -369,8 +385,9 @@ emitidos antes do filtro continuam válidos em consultas sem período.
 [Validação do filtro por período](docs/cobertura.md#filtro-por-período-no-histórico).
 
 Com `ZYLPHER_HISTORY_ENABLED=true` e um prazo em `ZYLPHER_HISTORY_TTL`,
-o Zylpher remove do SQLite apenas textos com horário anterior a
-`agora - TTL`. Textos exatamente no limite são mantidos. A limpeza roda
+o Zylpher remove do SQLite os textos e as enquetes anteriores a
+`agora - TTL`. Para enquetes, vale o horário de criação e a remoção inclui
+os votos. Registros exatamente no limite são mantidos. A limpeza roda
 ao abrir o banco e a cada hora nos bancos que o Zylpher já abriu. Para
 uma sessão cujo banco esteja fechado, a limpeza espera a próxima abertura.
 Se uma limpeza falhar, o Zylpher registra um aviso e tenta novamente na
@@ -385,6 +402,32 @@ JID na rota de histórico e respeitam a deduplicação e o prazo de retenção
 da sessão. A importação grava só no histórico e ocorre sem emitir webhooks
 de mensagem recebida.
 [Validação da sincronização inicial](docs/cobertura.md#sincronização-inicial-de-textos-recebidos).
+
+### Mensagens temporárias
+
+Em `POST /sessions/{name}/chats/disappearing`, envie `chat` com o JID
+individual ou do grupo e `seconds` com `86400` (24 horas), `604800` (7 dias),
+`7776000` (90 dias) ou `0` para desativar. A alteração depende das permissões
+da conta e retorna `204` em caso de sucesso. O Zylpher mantém o prazo no
+SQLite da sessão para novos envios compatíveis.
+
+**Em conversa individual, o prazo anterior não é consultável.** O Zylpher
+só aplica um prazo observado ou configurado. Importa mudanças com prazo e
+horário explícitos de todos os lotes de sincronização, mesmo sem histórico.
+Em grupos, consulta o WhatsApp se ainda desconhecer a configuração.
+
+Sem indício de prazo no privado, o Zylpher envia normalmente e registra um aviso
+local sem identificadores uma vez por instância. Se a expiração for
+obrigatória, configure o prazo antes de enviar. Uma mensagem temporária
+recebida sem duração, em conversa sem prazo ativo conhecido, bloqueia os
+próximos envios com `409 conflict` até que o prazo seja observado ou configurado.
+
+Ao reconhecer uma mensagem temporária, o Zylpher emite apenas metadados
+com `disappearing: true` e `expires_at` quando disponível. O conteúdo fica
+fora do histórico, da apuração e da fila de webhooks. O anexo não é baixado.
+Mudar o prazo não apaga dados anteriores nem cópias já entregues.
+
+### Ações na conversa
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
 Envie o JID individual em `chat` e o booleano obrigatório `archived`
@@ -436,12 +479,44 @@ de que a sessão participa. O HTTP `200` traz o ID e o horário do envio.
 | Enquete | `question`, `options` com 2 a 12 textos distintos e `max_selections` opcional, com padrão 1 | `SendPoll` |
 | Voto | `poll_id`, `creator` com o JID recebido em `payload.from` e `options` com os rótulos exatos. Omita `creator` para uma enquete da própria conta e use `[]` para retirar o voto. | `SendPollVote` |
 
-Uma enquete recebida pelo dispositivo fornece a chave que permite votar. Se a
-chave estiver ausente no dispositivo, o voto retorna `404`. Para contar os
-votos recebidos pela integração, correlacione `poll_vote.poll_id` com o ID da
-enquete e compare `option_hashes` com o SHA-256 hexadecimal de cada rótulo em
-UTF-8. Use a seleção mais recente por remetente, conforme
-`poll_vote.timestamp_ms`. Uma seleção vazia retira o voto anterior.
+Uma enquete recebida fornece a chave para votar. Sem a chave no dispositivo,
+o voto retorna `404`. A criação rejeita campos JSON desconhecidos com `400`.
+
+### Apuração local de enquetes
+
+Com `ZYLPHER_HISTORY_ENABLED=true`, o Zylpher guarda no SQLite a pergunta,
+as opções e a última seleção por eleitor, identificado por um hash próprio
+da enquete. Trocar a seleção substitui o voto e `options: []` o retira.
+O total cobre apenas os eventos observados. Até 256 votos que chegarem
+antes da criação aguardam até 30 segundos em memória. O reinício descarta
+essa espera e preserva a apuração já gravada.
+
+Use o JID da conversa e o ID de criação da enquete nas duas rotas abaixo.
+Elas exigem sessão `WORKING` e histórico ativo (`409` caso contrário).
+Enquete ausente retorna `404`. Ambas rejeitam parâmetros de consulta.
+
+- `GET /sessions/{name}/chats/{jid}/polls/{id}` retorna `counts` na ordem
+  de `options`, `voters` com o total de eleitores com seleção válida,
+  `closed` e, quando definido, `close_at`.
+- `POST /sessions/{name}/chats/{jid}/polls/{id}/close-tally` aceita `{}`
+  para encerrar agora ou `close_at` com horário futuro em RFC 3339, fuso
+  explícito e até três casas fracionárias. O corte é local. Um voto anterior
+  ao corte pode atualizar a contagem se chegar atrasado. A votação continua
+  disponível no WhatsApp conforme as regras do canal.
+
+A apuração pode refletir edições do autor e opções adicionais recebidas
+quando o canal permitir. `allow_add_option`, `hide_participant_name` e
+`end_time` são informações do canal. A API não edita a enquete, não inclui
+novas opções nem ativa anonimato ou encerramento remoto.
+
+O Zylpher omite o webhook individual de voto quando os nomes estão ocultos
+ou a visibilidade é desconhecida. Se uma edição do autor não puder ser
+interpretada, essa proteção vale mesmo após o corte local. Com histórico
+ativo, a proteção persiste após reiniciar. Em enquetes públicas, `poll_vote.poll_id`
+aponta para a criação. Compare `option_hashes` com o SHA-256 hexadecimal dos
+rótulos em UTF-8 e use `poll_vote.timestamp_ms` para ordenar as seleções.
+
+### Presença, texto e grupos
 
 `POST /sessions/{name}/presence` requer uma sessão `WORKING`. Envie
 o JID individual em `chat` e use `state: "composing"` para exibir
@@ -541,9 +616,30 @@ HTTP `201` retorna `jid` e `name` do grupo criado. O campo
 WhatsApp informa esse resultado. Se a criação ficar sem confirmação,
 confira a listagem antes de repetir a chamada. No cliente Go, use `CreateGroup`.
 
-Todas as rotas, inclusive `/health`, exigem o header Bearer. Bodies JSON tem
-limite de 64 KiB e nomes de sessao aceitam ate 64 caracteres alfanumericos,
-`_` ou `-`.
+### Status
+
+Com a sessão `WORKING`, `GET /sessions/{name}/statuses` lista Status de
+texto, imagem, vídeo e áudio recebidos pelo dispositivo, sem marcar
+visualização. Cada sessão mantém até 256 registros em memória. Eles expiram
+24 horas após a publicação ou antes, se o canal informar prazo menor.
+Uma revogação observada oculta o Status. O reinício esvazia a lista.
+`text` pode conter o texto ou a legenda. O Zylpher não baixa a mídia.
+
+Use o `id` na rota e o `from` do mesmo registro no corpo JSON. Só é possível
+interagir com o autor observado naquela sessão. A ação aceita retorna `204`.
+A API retorna `404` se o Status estiver ausente, expirado ou revogado,
+ou se o autor divergir.
+
+- `POST /sessions/{name}/statuses/{id}/view` envia o recibo de visualização
+  explícito, sujeito às configurações de privacidade do WhatsApp.
+- `POST /sessions/{name}/statuses/{id}/reply` responde em privado com `text`.
+- `POST /sessions/{name}/statuses/{id}/reaction` envia `emoji` em privado.
+  Uma string vazia retira a reação.
+
+`GET /sessions/{name}/statuses/audience` consulta `mode` e `listed_count`.
+A contagem indica o tamanho da lista explícita, que pode ser de exclusão.
+Ela não mede o alcance. A API não altera a audiência nem publica Status de
+texto ou mídia.
 
 ### Sessão de teste da WhatsApp Business Cloud API
 
@@ -573,7 +669,7 @@ enquanto `/sessions` gerencia as sessões vinculadas por QR.
 
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 26
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 47
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go
@@ -588,7 +684,8 @@ if err != nil {
 fmt.Println(health.Status)
 ```
 
-`SendMedia` recebe um `io.Reader` e o Content-Type do arquivo. Leia e feche
+`SendMedia` recebe um `io.Reader` e o `Content-Type` do arquivo. `SendAlbum`
+recebe o corpo multipart e o `Content-Type` com o `boundary`. Leia e feche
 o `response.Body` retornado por `DownloadMedia`. Use o header
 `X-Zylpher-SHA256` para verificar os bytes. As respostas de erro HTTP são
 `*client.APIError`, com status, código e mensagem quando enviados pela API.
@@ -635,13 +732,18 @@ responder, confira a sessão persistida e a exclusão do anexo.
 go test -count=1 -v ./internal/api -run '^TestGeneratedClientAgainstService$/^after_restart$'
 ```
 
-## Midia
+## Mídia
 
-Desde a `v1.1.0`, o Zylpher recebe e envia foto, audio, video e documento.
+Na sessão vinculada por QR, `ZYLPHER_MEDIA_MAX_BYTES` limita os anexos
+nos dois sentidos. O padrão é 16 MiB e o máximo configurável é 100 MiB.
+O WhatsApp pode aplicar limites próprios. A sessão Cloud de teste só envia
+o template e não oferece upload de mídia.
 
-**Receber.** Com `ZYLPHER_WEBHOOK_URL` configurada, quando chega um anexo o Zylpher baixa e guarda em
-`<ZYLPHER_DATA_DIR>/media/<sessao>/` (pasta `0700`, arquivos `0600`) e manda o
-webhook `message.received` com `text` igual a legenda e o campo `media`:
+### Recebimento
+
+Com `ZYLPHER_WEBHOOK_URL` configurada, o Zylpher baixa anexos comuns em
+`<ZYLPHER_DATA_DIR>/media/<sessao>/` (pasta `0700`, arquivos `0600`).
+O webhook `message.received` traz a legenda em `text` e os dados em `media`.
 
 ```json
 {
@@ -655,22 +757,29 @@ webhook `message.received` com `text` igual a legenda e o campo `media`:
 ```
 
 `kind` identifica `image`, `audio`, `video`, `document` ou `sticker`.
-O campo `media.animated` identifica uma figurinha animada e `media.gif`
-identifica um MP4 reproduzido como GIF. O consumidor
-busca os bytes com `GET /sessions/{name}/media/{id}`, confere o
-`X-Zylpher-SHA256` e apaga com `DELETE`. Anexos que ainda estiverem no disco
-depois de `ZYLPHER_MEDIA_TTL` sao removidos na proxima limpeza, feita ao iniciar
-e a cada hora. O `GET` preserva o arquivo. Se o anexo nao puder ser guardado, o
-evento segue sem `media` e com `media_error`: `too_large`, `download_failed` ou
-`no_store`. Ha no maximo dois recebimentos simultaneos no processo. Se ambos
-estiverem ocupados, o evento segue com `download_failed`.
+`media.animated` identifica uma figurinha animada e `media.gif` identifica
+um MP4 reproduzido como GIF. Quando disponíveis, `width`, `height`,
+`duration_seconds` e `hd_parent_id` trazem as dimensões em pixels, a
+duração e o ID da versão de resolução padrão (SD) vinculada à mídia HD.
 
-Com o webhook desativado, o Zylpher deixa de baixar novos anexos. O envio de
-midia pela API continua disponivel.
+Baixe com `GET /sessions/{name}/media/{id}`, confira `X-Zylpher-SHA256`
+e apague com `DELETE`. O `GET` preserva o arquivo. A limpeza ocorre ao
+iniciar e a cada hora e remove anexos que atingiram `ZYLPHER_MEDIA_TTL`.
+Com o webhook desativado, o Zylpher deixa de baixar novos anexos e mantém
+o envio pela API disponível.
 
-**Enviar.** O corpo e o arquivo cru; o resto vai na URL. O parâmetro `to`
-aceita os mesmos destinos do envio de texto. Codifique o valor para uso na
-query string ao montar a URL a partir do webhook.
+Se o anexo não puder ser guardado, o evento segue sem `media` e traz
+`too_large`, `download_failed` ou `no_store` em `media_error`. Há até dois
+downloads simultâneos no processo. Com ambos ocupados, até dez itens de
+álbum podem aguardar vaga. Os demais seguem com `download_failed`.
+
+### Envio
+
+Em `POST /sessions/{name}/messages/media`, envie os bytes do arquivo no
+corpo e os parâmetros na URL. `to` aceita os mesmos destinos do envio de
+texto. Codifique os valores para a URL. **A validação agora é estrita.**
+Parâmetros desconhecidos, repetidos ou malformados retornam `400`.
+Booleanos aceitam apenas `true` ou `false`.
 
 No exemplo, defina `DESTINO` com o número autorizado, incluindo o DDI e
 usando apenas dígitos.
@@ -684,16 +793,44 @@ curl -X POST "http://localhost:7360/sessions/default/messages/media?to=$DESTINO&
 
 | `kind` | `Content-Type` aceito | Parametros opcionais |
 | --- | --- | --- |
-| `image` | `image/jpeg`, `image/png`, `image/webp` | `caption` |
-| `audio` | `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/amr` | `voice=true` (so `audio/ogg`, Opus) |
-| `video` | `video/mp4`, `video/3gpp` | `caption`. Para MP4 curto, `gif=true` envia um GIF nativo. Para vídeo circular, use MP4 quadrado com `video_note=true` e `duration_seconds` de 1 a 60. |
+| `image` | `image/jpeg`, `image/png`, `image/webp` | `caption`, `view_once=true` ou `hd=true` (só JPEG) |
+| `audio` | `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/amr` | `voice=true` para OGG/Opus. Só voz aceita `view_once=true`. |
+| `video` | `video/mp4`, `video/3gpp` | `caption` e `view_once=true` para vídeo comum. `gif=true` ou `hd=true` para MP4 curto compatível. Para vídeo circular, use MP4 quadrado com `video_note=true` e `duration_seconds` de 1 a 60. |
 | `document` | qualquer | `file_name`, `caption` |
 | `sticker` | `image/webp` de 512 × 512 e até 100 KiB se estático, ou 500 KiB se animado. Também aceita `image/png` e `image/jpeg` para conversão estática. | Detecção automática. |
 | `sticker_pack` | `application/zip` | `pack_name` obrigatório e `caption` opcional para a descrição. |
 
 Acima de `ZYLPHER_MEDIA_MAX_BYTES` a resposta é `413`. A legenda de imagem,
-vídeo comum, GIF ou documento tem até 1024 caracteres. Vídeo circular usa
-apenas o MP4 e a sua duração real.
+vídeo comum, GIF ou documento tem até 1024 caracteres. `file_name` aceita
+até 255 caracteres, sem caminho. Vídeo circular usa apenas o MP4 e a sua
+duração real.
+
+**Visualização única.** Use `view_once=true` em imagem, vídeo comum ou
+mensagem de voz. A API recusa combinações com HD, GIF, vídeo circular
+ou nome de arquivo. No recebimento, `view_once: true` acompanha apenas
+metadados. O Zylpher não baixa nem armazena o arquivo ou sua legenda.
+
+**JPEG em HD.** Use `kind=image&hd=true` com `Content-Type: image/jpeg`
+sem parâmetros e sem `file_name`. O lado maior deve ter de 1280 a 4096
+pixels e o menor pelo menos 720. Cada versão respeita o menor limite entre
+16 MiB e `ZYLPHER_MEDIA_MAX_BYTES`. O Zylpher gera uma cópia SD proporcional
+com 640 pixels no lado maior e vincula o JPEG original sem recodificá-lo.
+O vínculo não garante selo HD nem agrupamento na interface do WhatsApp.
+
+**MP4 em HD.** Use `kind=video&hd=true` com `Content-Type: video/mp4` puro.
+O perfil aceito é MP4 `isom` com `faststart`, sem fragmentação, uma única
+trilha H.264 de 1280 × 720 sem áudio, até 10 segundos e 300 quadros.
+O FFmpeg com `libx264` gera uma prévia de 640 × 360. A falta do conversor
+ou o esgotamento do seu prazo retorna `503 video_encoder_unavailable`.
+Aplicam-se os mesmos limites de bytes do JPEG HD. Não combine HD com
+GIF, vídeo circular, visualização única ou `file_name`.
+
+Confira `status` mesmo com HTTP `200`. Em `sent`, `id` identifica o arquivo
+original e `hd_parent_id` identifica a cópia SD. Em `partial`, apenas a SD
+foi confirmada, os dois campos apontam para ela e não há evento
+`message.sent`. Evite repetir a solicitação automaticamente.
+
+### Figurinhas e pacotes
 
 Para converter PNG ou JPEG, o processo precisa encontrar `ffmpeg` com
 `libwebp` no PATH. A imagem pode ter até 4096 pixels por lado. A conversão
@@ -704,6 +841,26 @@ O ZIP de um pacote leva `tray.png` (252 × 252, até 50 KiB) e de 3 a 30
 figurinhas WebP de 512 × 512 na raiz. Use nomes como `azul.webp` e
 `circulo-verde.webp`. Aplicam-se os mesmos limites de tamanho de cada
 figurinha e o limite geral do upload.
+
+### Álbuns
+
+Em `POST /sessions/{name}/messages/album`, use apenas `to` na URL e
+`multipart/form-data` com 2 a 10 partes chamadas `media`, na ordem desejada.
+Cada parte leva bytes de uma imagem ou vídeo comum, o `Content-Type` da
+tabela e, opcionalmente, `X-Zylpher-Caption` em uma linha UTF-8 com até
+1024 caracteres. A soma dos arquivos respeita `ZYLPHER_MEDIA_MAX_BYTES`.
+O limite do corpo completo inclui mais 64 KiB para o formato multipart.
+Exceder o limite de bytes dos arquivos ou do corpo retorna `413`.
+
+O HTTP `200` traz `album_id`, `status` e apenas os `items` confirmados.
+`sent` indica envio completo. `partial` indica que o WhatsApp aceitou a
+abertura do álbum, mas faltou confirmar um ou mais itens. Confira `items`
+antes de repetir para evitar duplicações. Cada item confirmado gera um
+`message.sent`.
+
+No recebimento, agrupe por `payload.album.id`. A abertura pode trazer
+`expected_images` e `expected_videos`. Os itens podem chegar fora de ordem.
+Use `album.index` quando disponível. O Zylpher numera a partir de zero.
 
 ## Webhooks
 
@@ -725,13 +882,18 @@ Eventos atuais:
 
 | Evento | Payload |
 | --- | --- |
-| `message.sent` | Resultado do envio: ID, sessao, destino, status e timestamp. |
-| `message.received` | ID, sessão, remetente, destinatário, texto, timestamp e `group_jid` quando recebido em grupo. Inclui `location`, `contacts`, `poll`, `poll_vote` ou `reaction` conforme a mensagem. Figurinhas WebP aparecem em `media` com `kind=sticker`. Pacotes de figurinhas trazem nome e itens em `sticker_pack`. Vídeos circulares trazem `video_note.duration_seconds`. Na visualização única, `view_once: true` acompanha apenas metadados, sem download ou armazenamento do anexo. |
-| `session.status` | Sessao completa depois de cada mudanca de estado persistida. |
+| `message.sent` | ID, sessão, destino, estado, horário e, em mídia HD, `hd_parent_id`. |
+| `message.received` | ID, sessão, remetente, destinatário, horário e `group_jid` em grupo. Conteúdo e metadados dependem do tipo de mensagem. |
+| `status.received` | Apenas `id`, `from`, `kind`, `timestamp` e `expires_at`. A fila não recebe texto, legenda ou arquivo do Status. |
+| `session.status` | Sessão completa depois de cada mudança de estado persistida. |
 
-O campo `text` é vazio em localização, contato, enquete, voto e reação. O histórico
-SQLite continua a gravar textos recebidos. Use o webhook para consumir os
-campos estruturados.
+Em `message.received`, `text` fica vazio para `location`, `contacts`, `poll`,
+`poll_vote` e `reaction`. Votos com visibilidade oculta ou desconhecida
+não geram evento individual. Figurinhas usam `media.kind=sticker` e pacotes
+trazem nome e itens em `sticker_pack`. Vídeos circulares trazem
+`video_note.duration_seconds`. `album` identifica os itens do mesmo álbum.
+`view_once` e `disappearing` indicam conteúdo protegido. Nesses casos,
+somente metadados entram na fila.
 
 Nas reações recebidas, `payload.reaction.message_id` aponta para a mensagem
 original. O `id` do evento identifica a reação recebida e `payload.from`
@@ -834,9 +996,9 @@ proxy reverso com TLS, autenticacao e rate limit. Enquanto a API permanecer
 local, um rate limiter no processo apenas adicionaria estado sem reduzir o
 risco real.
 
-No Debian, o diretorio de dados e restringido a `0700` e os bancos SQLite a
-`0600`. No Windows, `os.Chmod` nao substitui ACLs NTFS; mantenha os dados em um
-perfil privado e configure ACLs se outros usuarios tiverem acesso ao host.
+No Debian, o diretório de dados é restrito a `0700` e os bancos SQLite a
+`0600`. No Windows, `os.Chmod` não substitui ACLs NTFS. Mantenha os dados em
+um perfil privado e configure ACLs se outros usuários tiverem acesso ao host.
 
 ### Backup e restauracao
 
@@ -865,13 +1027,13 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 
 ## Limites conhecidos
 
-- O cliente WhatsApp nao e oficial; mudancas do protocolo podem interromper o
-  funcionamento ou causar restricoes na conta.
-- Texto e mídia (foto, áudio, vídeo, documento) desde a `v1.1.0`.
-  Chamadas e Status seguem no roadmap.
-- Cria grupos com um participante inicial e envia texto e mídia a grupos
-  de que a conta participa. A administração de participantes e convites
-  está prevista no roadmap.
+- O cliente WhatsApp não é oficial. Mudanças de protocolo podem interromper
+  o funcionamento ou causar restrições na conta.
+- A API não publica Status, não altera sua audiência e não oferece chamadas.
+- O envio de localização cobre um ponto fixo. O evento inicial de localização
+  ao vivo não comprova atualizações, expiração ou encerramento na sessão
+  vinculada. A transcrição nativa não chegou ao dispositivo vinculado nos
+  testes. A avaliação de um transcritor local fica no item 8 do roteiro.
 - Os anexos ficam em claro no disco até a exclusão pela API ou pela limpeza
   periódica. Proteja a pasta de dados como as credenciais.
 - Uma indisponibilidade prolongada do receptor pode aumentar a fila de
@@ -888,6 +1050,7 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 | Texto, mídia e origem no webhook de grupos | Publicados na `main`. `message.received` inclui `group_jid` para texto e mídia de grupo. [Commit do webhook](https://github.com/victor1mor/Zylpher/commit/d53b4338d84bbb6aa4e231a389fc1ea41a8ac376) |
 | Criação de grupos | Publicada na `main`. A prova retornou HTTP 201 e confirmou dois participantes pela API. A exibição no segundo aparelho aguarda confirmação. [Commit da criação](https://github.com/victor1mor/Zylpher/commit/e506263853d5a3b8325fbc2954c08a651b38ca7c) |
 | Detalhes de um grupo | Validados com duas contas no grupo de teste. |
+| Formatos do item 6 | A `main` inclui apuração de enquetes, temporárias, visualização única, álbuns, mídia HD e interações com Status. Consulte as [provas e restrições](docs/cobertura.md#lote-do-item-6). |
 | WhatsApp Business Cloud API | Template de teste disponível com configuração opcional. A Meta aceitou `hello_world` na última prova registrada. A confirmação da entrega está pendente. |
 
 ## Desempenho

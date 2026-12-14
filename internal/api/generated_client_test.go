@@ -227,6 +227,9 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	if err := sdk.SendChatPresence(ctx, name, client.SendChatPresenceRequest{Chat: "12345@lid", State: "composing"}); err != nil {
 		t.Fatalf("chat presence: %v", err)
 	}
+	if err := sdk.SetDisappearingTimer(ctx, name, client.SetDisappearingTimerRequest{Chat: "12345@lid", Seconds: 0}); err != nil {
+		t.Fatal(err)
+	}
 	if err := sdk.SetChatArchived(ctx, name, client.SetChatArchivedRequest{Chat: "12345@lid", Archived: false}); err != nil {
 		t.Fatalf("chat archive: %v", err)
 	}
@@ -259,6 +262,24 @@ func TestGeneratedClientAgainstAPI(t *testing.T) {
 	}
 	if _, err := sdk.SendPollVote(ctx, name, client.SendPollVoteRequest{To: group, PollID: poll.ID, Options: []string{"A"}}); err != nil {
 		t.Fatalf("send poll vote: %v", err)
+	}
+	_, err = sdk.GetPollTally(ctx, name, group, poll.ID)
+	requireClientError(t, err, http.StatusConflict, "history_disabled")
+	_, err = sdk.ClosePollTally(ctx, name, group, poll.ID, client.ClosePollTallyRequest{})
+	requireClientError(t, err, http.StatusConflict, "history_disabled")
+	if updates, err := sdk.ListStatuses(ctx, name); err != nil || updates == nil || len(updates) != 0 {
+		t.Fatalf("statuses = %v, err = %v", updates, err)
+	}
+	if privacy, err := sdk.GetStatusAudience(ctx, name); err != nil || privacy.Mode != "contacts" {
+		t.Fatalf("status audience = %v, err = %v", privacy, err)
+	}
+	requireClientError(t, sdk.ViewStatus(ctx, name, "STATUS", client.ViewStatusRequest{From: contactJID}), 404, "not_found")
+	requireClientError(t, sdk.ReplyToStatus(ctx, name, "STATUS", client.ReplyToStatusRequest{From: contactJID, Text: "ok"}), 404, "not_found")
+	requireClientError(t, sdk.ReactToStatus(ctx, name, "STATUS", client.ReactToStatusRequest{From: contactJID, Emoji: ""}), 404, "not_found")
+	const part = "--files\r\nContent-Disposition: form-data; name=\"media\"\r\nContent-Type: image/jpeg\r\n\r\njpeg\r\n"
+	album, err := sdk.SendAlbum(ctx, name, client.SendAlbumParams{To: group}, "multipart/form-data; boundary=files", strings.NewReader(part+part+"--files--\r\n"))
+	if err != nil || len(album.Items) != 2 || album.Status != "sent" || album.AlbumID == "" {
+		t.Fatalf("album = %+v, err = %v", album, err)
 	}
 	if sent, err := sdk.SendText(ctx, name, client.SendTextRequest{To: group, Text: "alerta"}); err != nil || sent.To != group {
 		t.Fatalf("group text = %+v, err = %v", sent, err)

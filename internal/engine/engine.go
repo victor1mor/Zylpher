@@ -18,7 +18,9 @@ type Engine interface {
 	RevokeMessage(ctx context.Context, session domain.Session, chat, id string) error
 	SendReaction(ctx context.Context, session domain.Session, request domain.ReactionRequest) error
 	SendFormatted(ctx context.Context, session domain.Session, request domain.FormattedMessageRequest) (domain.MessageResult, error)
+	PollTally(ctx context.Context, session domain.Session, chat, id string, closeAtMS *int64) (domain.PollTally, error)
 	SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error)
+	SendAlbum(ctx context.Context, session domain.Session, to string, items []domain.MediaMessageRequest) (domain.AlbumResult, error)
 	ListGroups(ctx context.Context, session domain.Session) ([]domain.Group, error)
 	GetGroup(ctx context.Context, session domain.Session, groupJID string) (domain.GroupDetails, error)
 	GetGroupInviteLink(ctx context.Context, session domain.Session, groupJID string) (string, error)
@@ -30,11 +32,15 @@ type Engine interface {
 	CreateGroup(ctx context.Context, session domain.Session, request domain.CreateGroupRequest) (domain.CreatedGroup, error)
 	ListContacts(ctx context.Context, session domain.Session) ([]domain.Contact, error)
 	ListChats(ctx context.Context, session domain.Session) ([]domain.Chat, error)
+	ListStatuses(ctx context.Context, session domain.Session) ([]domain.StatusUpdate, error)
+	GetStatusAudience(ctx context.Context, session domain.Session) (domain.StatusAudience, error)
+	InteractWithStatus(ctx context.Context, session domain.Session, request domain.StatusAction) error
 	ListTextHistory(ctx context.Context, session domain.Session, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error)
 	CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error)
 	MarkRead(ctx context.Context, session domain.Session, chat, id string) error
 	SendChatPresence(ctx context.Context, session domain.Session, chat, state string) error
 	SetChatArchived(ctx context.Context, session domain.Session, chat string, archived bool) error
+	SetDisappearingTimer(ctx context.Context, session domain.Session, chat string, seconds uint32) error
 }
 
 type StatusHandler func(ctx context.Context, name string, status domain.SessionStatus)

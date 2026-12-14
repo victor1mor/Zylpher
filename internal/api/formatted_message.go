@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -83,10 +85,12 @@ func contactCard(input contactInput) (domain.ContactCard, bool) {
 
 func (s *Server) handleSendPoll(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		To string `json:"to"`
-		domain.Poll
+		To            string   `json:"to"`
+		Question      string   `json:"question"`
+		Options       []string `json:"options"`
+		MaxSelections uint32   `json:"max_selections"`
 	}
-	if !decodeJSON(w, r, &request) {
+	if !decodeStrictJSON(w, r, &request) {
 		return
 	}
 	request.Question = strings.TrimSpace(request.Question)
@@ -101,7 +105,60 @@ func (s *Server) handleSendPoll(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
-	s.sendFormatted(w, r, domain.FormattedMessageRequest{To: request.To, Poll: &request.Poll})
+	s.sendFormatted(w, r, domain.FormattedMessageRequest{To: request.To, Poll: &domain.Poll{
+		Question: request.Question, Options: request.Options, MaxSelections: request.MaxSelections,
+	}})
+}
+
+func (s *Server) handlePollTally(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	chat, err := engine.ParseChatJID(r.PathValue("jid"))
+	id := r.PathValue("id")
+	if err != nil || !validMessageID(id) || r.URL.RawQuery != "" {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	var closeAt *int64
+	if r.Method == http.MethodPost {
+		var body *struct {
+			CloseAt json.RawMessage `json:"close_at"`
+		}
+		if !decodeStrictJSON(w, r, &body) {
+			return
+		}
+		if body == nil {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
+		closeAt = new(time.Now().UnixMilli())
+		if body.CloseAt != nil {
+			var value string
+			if json.Unmarshal(body.CloseAt, &value) != nil {
+				writeDomainError(w, domain.ErrInvalidInput)
+				return
+			}
+			closeAt, err = parseHistoryBound([]string{value})
+			if err != nil || *closeAt <= time.Now().UnixMilli() {
+				writeDomainError(w, domain.ErrInvalidInput)
+				return
+			}
+		}
+	}
+	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if session.Status != domain.SessionWorking {
+		writeDomainError(w, domain.ErrSessionNotWorking)
+		return
+	}
+	result, err := s.engine.PollTally(r.Context(), session, chat.String(), id, closeAt)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) handleSendPollVote(w http.ResponseWriter, r *http.Request) {

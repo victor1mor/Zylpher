@@ -64,6 +64,11 @@ func TestInitialTextHistorySync(t *testing.T) {
 	ephemeral := record("ephemeral", recent, &waE2E.Message{EphemeralMessage: &waE2E.FutureProofMessage{
 		Message: textMessage("wrapped text"),
 	}})
+	timed := record("timed", recent, &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+		Text: proto.String("timed text"), ContextInfo: &waE2E.ContextInfo{Expiration: proto.Uint32(86400)},
+	}})
+	timedWeb := record("timed-web", recent, textMessage("timed sync"))
+	timedWeb.Message.EphemeralDuration = proto.Uint32(86400)
 	groupText := record("group-id", recent, &waE2E.Message{
 		ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("received group text")},
 	})
@@ -78,7 +83,7 @@ func TestInitialTextHistorySync(t *testing.T) {
 		record("direct-id", recent, textMessage("received direct text")),
 		record("live-id", recent.Add(-time.Second), textMessage("duplicate from initial sync")),
 		record("expired", now.Add(-2*ttl), textMessage("too old")),
-		own, missingDate, edit, ephemeral,
+		own, missingDate, edit, ephemeral, timed, timedWeb,
 	), chat("status@broadcast", record("status", recent, textMessage("status text"))))
 	recentBatch := event(waHistorySync.HistorySync_RECENT, chat(group.String(), groupText, missingSender, image), chat(many.String(), messages...))
 
@@ -104,6 +109,14 @@ func TestInitialTextHistorySync(t *testing.T) {
 	noHistory := open(NewWhatsAppPoolWithTextHistory(dir, false, ttl, true), "no-history")
 	saveTestDevice(t, noHistory, owner)
 	noHistory.handleEvent(boot)
+	settings := chat(direct.String())
+	settings.EphemeralExpiration = proto.Uint32(604800)
+	settings.EphemeralSettingTimestamp = proto.Int64(recent.Unix())
+	noHistory.handleEvent(event(waHistorySync.HistorySync_FULL, nil, settings))
+	out := textMessage("test")
+	if err := noHistory.applyDisappearing(ctx, direct, out); err != nil || contentContext(out, false).GetExpiration() != 604800 {
+		t.Fatalf("timer not applied independently of text sync: %v", err)
+	}
 	var tables int
 	if err := noHistory.chatDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_schema WHERE name = 'zylpher_received_texts'").Scan(&tables); err != nil || tables != 0 {
 		t.Fatalf("sync with history disabled: tables = %d, err = %v", tables, err)

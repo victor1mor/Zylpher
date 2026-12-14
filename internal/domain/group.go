@@ -8,9 +8,10 @@ type Group struct {
 
 type GroupDetails struct {
 	Group
-	Description       string `json:"description,omitempty"`
-	ParticipantCount  int    `json:"participant_count,omitempty"`
-	OnlyAdminsCanSend bool   `json:"only_admins_can_send"`
+	Description         string `json:"description,omitempty"`
+	ParticipantCount    int    `json:"participant_count,omitempty"`
+	OnlyAdminsCanSend   bool   `json:"only_admins_can_send"`
+	DisappearingSeconds uint32 `json:"disappearing_seconds"`
 }
 
 type GroupParticipant struct {

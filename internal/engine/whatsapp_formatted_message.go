@@ -15,7 +15,9 @@ import (
 )
 
 func (w *WhatsApp) SendFormatted(ctx context.Context, session domain.Session, request domain.FormattedMessageRequest) (domain.MessageResult, error) {
-	return w.sendPayload(ctx, session, request.To, func(chat types.JID) (*waE2E.Message, error) {
+	var device, destination types.JID
+	var payload *waE2E.Message
+	result, err := w.sendPayload(ctx, session, request.To, func(chat types.JID) (*waE2E.Message, error) {
 		switch {
 		case request.Location != nil:
 			location := request.Location
@@ -25,15 +27,32 @@ func (w *WhatsApp) SendFormatted(ctx context.Context, session domain.Session, re
 			}}, nil
 		case len(request.Contacts) > 0:
 			return contactMessage(request.Contacts), nil
-		case request.Poll != nil:
-			poll := request.Poll
-			return w.client.BuildPollCreation(poll.Question, poll.Options, int(poll.MaxSelections)), nil
-		case request.Vote != nil:
-			return w.buildPollVote(ctx, chat, *request.Vote)
-		default:
+		}
+		device, destination = w.client.Store.GetJID(), chat
+		if poll := request.Poll; poll != nil {
+			payload = w.client.BuildPollCreation(poll.Question, poll.Options, int(poll.MaxSelections))
+			return payload, nil
+		}
+		if request.Vote == nil {
 			return nil, domain.ErrInvalidInput
 		}
+		var err error
+		payload, err = w.buildPollVote(ctx, chat, *request.Vote)
+		return payload, err
 	})
+	if err == nil && payload != nil && !isDisappearing(payload) && (request.Poll != nil || w.recordTextHistory) {
+		info := types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: destination, Sender: device.ToNonAD(), IsFromMe: true},
+			ID:            result.ID, Timestamp: result.Timestamp,
+		}
+		var vote *domain.PollVote
+		if request.Vote != nil {
+			selection := &waE2E.PollVoteMessage{SelectedOptions: whatsmeow.HashPollOptions(request.Vote.Options)}
+			vote = receivedPollVote(payload.GetPollUpdateMessage(), selection, result.Timestamp.UnixMilli())
+		}
+		w.observePoll(device, info, result.ID, request.Poll, vote, "")
+	}
+	return result, err
 }
 
 func contactMessage(cards []domain.ContactCard) *waE2E.Message {
@@ -163,7 +182,10 @@ func receivedPoll(message *waE2E.Message) *domain.Poll {
 			for _, option := range poll.GetOptions() {
 				options = append(options, option.GetOptionName())
 			}
-			return &domain.Poll{Question: poll.GetName(), Options: options, MaxSelections: poll.GetSelectableOptionsCount()}
+			return &domain.Poll{
+				Question: poll.GetName(), Options: options, MaxSelections: poll.GetSelectableOptionsCount(),
+				EndTime: poll.GetEndTime(), HideParticipantName: poll.GetHideParticipantName(), AllowAddOption: poll.GetAllowAddOption(),
+			}
 		}
 	}
 	return nil

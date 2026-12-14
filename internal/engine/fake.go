@@ -257,6 +257,22 @@ func (f *Fake) ListChats(ctx context.Context, _ domain.Session) ([]domain.Chat, 
 	return []domain.Chat{}, ctx.Err()
 }
 
+func (f *Fake) ListStatuses(ctx context.Context, _ domain.Session) ([]domain.StatusUpdate, error) {
+	return []domain.StatusUpdate{}, ctx.Err()
+}
+
+func (f *Fake) GetStatusAudience(ctx context.Context, _ domain.Session) (domain.StatusAudience, error) {
+	return domain.StatusAudience{Mode: "contacts"}, ctx.Err()
+}
+
+func (f *Fake) InteractWithStatus(context.Context, domain.Session, domain.StatusAction) error {
+	return domain.ErrNotFound
+}
+
+func (f *Fake) PollTally(context.Context, domain.Session, string, string, *int64) (domain.PollTally, error) {
+	return domain.PollTally{}, domain.ErrHistoryDisabled
+}
+
 func (f *Fake) ListTextHistory(context.Context, domain.Session, string, domain.TextHistoryPeriod, *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	return nil, nil, domain.ErrHistoryDisabled
 }
@@ -270,6 +286,10 @@ func (f *Fake) MarkRead(ctx context.Context, _ domain.Session, _, _ string) erro
 }
 
 func (f *Fake) SendChatPresence(ctx context.Context, _ domain.Session, _, _ string) error {
+	return ctx.Err()
+}
+
+func (f *Fake) SetDisappearingTimer(ctx context.Context, _ domain.Session, _ string, _ uint32) error {
 	return ctx.Err()
 }
 
@@ -291,6 +311,24 @@ func (f *Fake) SendReaction(ctx context.Context, _ domain.Session, _ domain.Reac
 
 func (f *Fake) SendFormatted(ctx context.Context, session domain.Session, request domain.FormattedMessageRequest) (domain.MessageResult, error) {
 	return f.SendText(ctx, session, domain.TextMessageRequest{To: request.To, Text: "formatted"})
+}
+
+func (f *Fake) SendAlbum(ctx context.Context, session domain.Session, to string, items []domain.MediaMessageRequest) (domain.AlbumResult, error) {
+	parent, err := f.SendText(ctx, session, domain.TextMessageRequest{To: to, Text: "album"})
+	if err != nil {
+		return domain.AlbumResult{}, err
+	}
+	result := domain.AlbumResult{AlbumID: parent.ID, Status: "sent", Items: []domain.MessageResult{}}
+	for _, item := range items {
+		item.To = to
+		sent, err := f.SendMedia(ctx, session, item)
+		if err != nil {
+			result.Status = "partial"
+			break
+		}
+		result.Items = append(result.Items, sent)
+	}
+	return result, nil
 }
 
 func (f *Fake) SendMedia(ctx context.Context, session domain.Session, request domain.MediaMessageRequest) (domain.MessageResult, error) {

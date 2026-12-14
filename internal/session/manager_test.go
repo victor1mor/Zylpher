@@ -333,6 +333,10 @@ func (failingEngine) SendText(context.Context, domain.Session, domain.TextMessag
 	return domain.MessageResult{}, nil
 }
 
+func (failingEngine) SendAlbum(context.Context, domain.Session, string, []domain.MediaMessageRequest) (domain.AlbumResult, error) {
+	return domain.AlbumResult{}, nil
+}
+
 func (failingEngine) SendMedia(context.Context, domain.Session, domain.MediaMessageRequest) (domain.MessageResult, error) {
 	return domain.MessageResult{}, nil
 }
@@ -381,6 +385,22 @@ func (failingEngine) ListChats(context.Context, domain.Session) ([]domain.Chat, 
 	return nil, nil
 }
 
+func (failingEngine) ListStatuses(context.Context, domain.Session) ([]domain.StatusUpdate, error) {
+	return nil, nil
+}
+
+func (failingEngine) GetStatusAudience(context.Context, domain.Session) (domain.StatusAudience, error) {
+	return domain.StatusAudience{}, domain.ErrRemoteFailure
+}
+
+func (failingEngine) InteractWithStatus(context.Context, domain.Session, domain.StatusAction) error {
+	return domain.ErrRemoteFailure
+}
+
+func (failingEngine) PollTally(context.Context, domain.Session, string, string, *int64) (domain.PollTally, error) {
+	return domain.PollTally{}, domain.ErrHistoryDisabled
+}
+
 func (failingEngine) ListTextHistory(context.Context, domain.Session, string, domain.TextHistoryPeriod, *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	return nil, nil, domain.ErrHistoryDisabled
 }
@@ -394,6 +414,10 @@ func (failingEngine) MarkRead(context.Context, domain.Session, string, string) e
 }
 
 func (failingEngine) SendChatPresence(context.Context, domain.Session, string, string) error {
+	return nil
+}
+
+func (failingEngine) SetDisappearingTimer(context.Context, domain.Session, string, uint32) error {
 	return nil
 }
 

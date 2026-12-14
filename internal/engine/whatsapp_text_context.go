@@ -46,7 +46,9 @@ func buildTextMessage(request domain.TextMessageRequest, recipient types.JID) *w
 func receivedTextContext(message *waE2E.ExtendedTextMessage, text string) *domain.TextContext {
 	info := message.GetContextInfo()
 	metadata := domain.TextContext{Mentions: info.GetMentionedJID(), MentionAll: info.GetNonJIDMentions()&mentionAllFlag != 0}
-	if id := info.GetStanzaID(); id != "" {
+	quoted := info.GetQuotedMessage()
+	if id := info.GetStanzaID(); id != "" && info.GetRemoteJID() != types.StatusBroadcastJID.String() &&
+		!isDisappearing(quoted) && quoted.GetStatusMentionMessage() == nil && quoted.GetGroupStatusMentionMessage() == nil {
 		metadata.ReplyTo = &domain.QuotedText{ID: id, Text: receivedTextBody(info.GetQuotedMessage()), Sender: info.GetParticipant()}
 	}
 	if count := info.GetForwardingScore(); info.GetIsForwarded() || count != 0 {

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -15,7 +16,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -77,6 +80,130 @@ func TestSendMediaFlow(t *testing.T) {
 	res = sendMedia(t, router, "to=5511999999999&kind=video&video_note=true&duration_seconds=2", "video/mp4", []byte("mp4"))
 	if res.Code != http.StatusOK || eng.last.GIF || eng.last.VideoNoteSeconds != 2 {
 		t.Fatalf("video note: status %d, engine %#v", res.Code, eng.last)
+	}
+}
+
+func TestMediaHDJPEG(t *testing.T) {
+	const query = "to=12345%40lid&kind=image&hd=true"
+	encode := func(width, height int) []byte {
+		t.Helper()
+		var data bytes.Buffer
+		if err := jpeg.Encode(&data, image.NewGray(image.Rect(0, 0, width, height)), nil); err != nil {
+			t.Fatal(err)
+		}
+		return data.Bytes()
+	}
+	router, _, eng := newMediaRouter(t, 1<<20)
+	input := encode(1280, 720)
+	for _, tc := range []struct {
+		data          []byte
+		width, height int
+	}{{input, 640, 360}, {encode(720, 1280), 360, 640}} {
+		original := bytes.Clone(tc.data)
+		res := sendMedia(t, router, query+"&caption=teste", "image/jpeg", tc.data)
+		preview, err := jpeg.Decode(bytes.NewReader(eng.last.SDPreview))
+		if res.Code != 200 || err != nil || preview.Bounds().Dx() != tc.width || preview.Bounds().Dy() != tc.height ||
+			!bytes.Equal(eng.last.Data, original) || eng.last.Caption != "teste" {
+			t.Fatalf("HD input: response %d, preview error %v", res.Code, err)
+		}
+	}
+	for _, tc := range []struct {
+		params, mime string
+		data         []byte
+	}{
+		{query + "&view_once=true", "image/jpeg", input},
+		{query + "&hd=false", "image/jpeg", input},
+		{query + "&file_name=name.jpg", "image/jpeg", input},
+		{query, "image/jpeg; q=high", input},
+		{query, "image/png", input},
+		{query, "image/jpeg", []byte("not jpeg")},
+		{query, "image/jpeg", input[:len(input)-2]},
+		{query, "image/jpeg", encode(1279, 720)},
+		{query, "image/jpeg", encode(4097, 720)},
+		{query, "image/jpeg", encode(1280, 719)},
+		{"to=12345%40lid&kind=video&hd=true", "video/mp4", input},
+	} {
+		eng.last = domain.MediaMessageRequest{}
+		if res := sendMedia(t, router, tc.params, tc.mime, tc.data); res.Code != 400 || eng.last.Data != nil {
+			t.Fatalf("%s %s: status %d, sent %t", tc.params, tc.mime, res.Code, eng.last.Data != nil)
+		}
+	}
+	router, _, _ = newMediaRouter(t, int64(len(input)-1))
+	if res := sendMedia(t, router, query, "image/jpeg", input); res.Code != 413 {
+		t.Fatalf("oversized HD JPEG: status %d", res.Code)
+	}
+}
+
+func TestMediaHDVideo(t *testing.T) {
+	const query = "to=12345%40lid&kind=video&hd=true"
+	router, _, eng := newMediaRouter(t, 1<<20)
+	if res := sendMedia(t, router, query, "video/mp4", []byte("invalid")); res.Code != 400 {
+		t.Fatalf("invalid MP4: %d", res.Code)
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("FFmpeg required for HD video")
+	}
+	video := func(size, rate, duration, codec string, audio bool) []byte {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "test.mp4")
+		args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=" + size + ":r=" + rate}
+		if audio {
+			args = append(args, "-f", "lavfi", "-i", "anullsrc")
+		}
+		args = append(args, "-t", duration, "-c:v", codec, "-threads", "1", "-movflags", "+faststart", file)
+		if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+			if bytes.Contains(out, []byte("Unknown encoder 'libx264'")) {
+				t.Skip("FFmpeg without libx264")
+			}
+			t.Fatalf("synthetic video: %v, %s", err, out)
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	input := video("1280x720", "24", "2", "libx264", false)
+	original := bytes.Clone(input)
+	res := sendMedia(t, router, query+"&caption=teste", "video/mp4", input)
+	if res.Code != 200 || !bytes.Equal(original, eng.last.Data) || eng.last.HDVideoSeconds != 2 || eng.last.Caption != "teste" {
+		t.Fatalf("HD video: HTTP %d %s", res.Code, res.Body)
+	}
+	check := exec.Command("ffmpeg", "-v", "error", "-xerror", "-protocol_whitelist", "pipe", "-f", "mov", "-i", "pipe:0",
+		"-vf", "crop=w='if(eq(iw,640)*eq(ih,360),iw,0)':h=ih", "-f", "null", "-")
+	check.Stdin = bytes.NewReader(eng.last.SDPreview)
+	if out, err := check.CombinedOutput(); err != nil {
+		t.Fatalf("SD preview: %v %s", err, out)
+	}
+	shortHeader := bytes.Clone(input)
+	_, rest := mp4Box(shortHeader, "ftyp")
+	movie, _ := mp4Box(rest, "moov")
+	header, _ := mp4Box(movie, "mvhd")
+	binary.BigEndian.PutUint32(header[16:], binary.BigEndian.Uint32(header[12:])) // Claims 1s, actually 2s.
+	for _, tc := range []struct {
+		name, options string
+		data          []byte
+	}{
+		{"view once", "&view_once=true", input}, {"GIF", "&gif=true", input}, {"note", "&video_note=true&duration_seconds=2", input},
+		{"truncated", "", input[:len(input)-1]},
+		{"other codec", "", video("1280x720", "2", "1", "mpeg4", false)},
+		{"audio", "", video("1280x720", "2", "1", "libx264", true)},
+		{"dimensions", "", video("640x360", "2", "1", "libx264", false)},
+		{"duration", "", video("1280x720", "1", "11", "libx264", false)},
+		{"misleading duration", "", shortHeader},
+		{"frame limit", "", video("1280x720", "31", "10", "libx264", false)},
+	} {
+		eng.last = domain.MediaMessageRequest{}
+		if res := sendMedia(t, router, query+tc.options, "video/mp4", tc.data); res.Code != 400 || eng.last.Data != nil {
+			t.Errorf("%s: HTTP %d, sent %t", tc.name, res.Code, eng.last.Data != nil)
+		}
+	}
+	if _, _, err := sdVideo(context.Background(), input, 1); err != domain.ErrTooLarge {
+		t.Fatalf("SD bound: %v", err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if res := sendMedia(t, router, query, "video/mp4", input); res.Code != 503 || !strings.Contains(res.Body.String(), "video_encoder_unavailable") {
+		t.Fatalf("missing FFmpeg: %d", res.Code)
 	}
 }
 

@@ -16,21 +16,24 @@ type ReactionRequest struct {
 }
 
 type MessageResult struct {
-	ID        string    `json:"id"`
-	Session   string    `json:"session"`
-	To        string    `json:"to"`
-	Status    string    `json:"status"`
-	Timestamp time.Time `json:"timestamp"`
+	ID         string    `json:"id"`
+	Session    string    `json:"session"`
+	To         string    `json:"to"`
+	Status     string    `json:"status"`
+	Timestamp  time.Time `json:"timestamp"`
+	HDParentID string    `json:"hd_parent_id,omitempty"`
 }
 
 type ReceivedMessage struct {
-	ID        string    `json:"id"`
-	Session   string    `json:"session"`
-	From      string    `json:"from"`
-	To        string    `json:"to"`
-	GroupJID  string    `json:"group_jid,omitempty"`
-	Text      string    `json:"text"`
-	Timestamp time.Time `json:"timestamp"`
+	ID           string     `json:"id"`
+	Session      string     `json:"session"`
+	From         string     `json:"from"`
+	To           string     `json:"to"`
+	GroupJID     string     `json:"group_jid,omitempty"`
+	Disappearing bool       `json:"disappearing,omitempty"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	Text         string     `json:"text"`
+	Timestamp    time.Time  `json:"timestamp"`
 	// Media is set when the message carries an attachment. Text then holds the caption, if any.
 	// The bytes stay in the local media store until the consumer fetches and deletes them.
 	Media *ReceivedMedia `json:"media,omitempty"`
@@ -45,6 +48,7 @@ type ReceivedMessage struct {
 	Context     *TextContext         `json:"context,omitempty"`
 	VideoNote   *ReceivedVideoNote   `json:"video_note,omitempty"`
 	ViewOnce    bool                 `json:"view_once,omitempty"`
+	Album       *ReceivedAlbum       `json:"album,omitempty"`
 	StickerPack *ReceivedStickerPack `json:"sticker_pack,omitempty"`
 }
 
@@ -88,15 +92,34 @@ func (k MediaKind) Valid() bool {
 
 // ReceivedMedia describes a stored attachment. Fetch it with GET /sessions/{name}/media/{id}.
 type ReceivedMedia struct {
-	ID       string    `json:"id"`
-	Kind     MediaKind `json:"kind"`
-	MimeType string    `json:"mime_type"`
-	Size     int64     `json:"size"`
-	SHA256   string    `json:"sha256"`
-	Voice    bool      `json:"voice,omitempty"`
-	Animated bool      `json:"animated,omitempty"`
-	GIF      bool      `json:"gif,omitempty"`
-	FileName string    `json:"file_name,omitempty"`
+	ID              string    `json:"id"`
+	Kind            MediaKind `json:"kind"`
+	MimeType        string    `json:"mime_type"`
+	Size            int64     `json:"size"`
+	SHA256          string    `json:"sha256"`
+	Voice           bool      `json:"voice,omitempty"`
+	Animated        bool      `json:"animated,omitempty"`
+	GIF             bool      `json:"gif,omitempty"`
+	FileName        string    `json:"file_name,omitempty"`
+	Width           uint32    `json:"width,omitempty"`
+	Height          uint32    `json:"height,omitempty"`
+	DurationSeconds uint32    `json:"duration_seconds,omitempty"`
+	HDParentID      string    `json:"hd_parent_id,omitempty"`
+}
+
+const MaxAlbumItems = 10
+
+type ReceivedAlbum struct {
+	ID             string `json:"id"`
+	ExpectedImages uint32 `json:"expected_images,omitempty"`
+	ExpectedVideos uint32 `json:"expected_videos,omitempty"`
+	Index          *int32 `json:"index,omitempty"`
+}
+
+type AlbumResult struct {
+	AlbumID string          `json:"album_id"`
+	Status  string          `json:"status"`
+	Items   []MessageResult `json:"items"`
 }
 
 // MediaMessageRequest is an outgoing attachment. Voice sends audio as a voice note (OGG/Opus).
@@ -107,6 +130,9 @@ type MediaMessageRequest struct {
 	Caption          string
 	FileName         string
 	Voice            bool
+	ViewOnce         bool
+	SDPreview        []byte
+	HDVideoSeconds   uint32 // Only the fixed 1280x720 HD and 640x360 SD video pair.
 	Animated         bool
 	GIF              bool
 	VideoNoteSeconds uint32
