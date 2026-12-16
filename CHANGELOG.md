@@ -1,6 +1,6 @@
 # Changelog do Zylpher
 
-## Em desenvolvimento
+## v1.3.0 — 16/12/2026
 
 ### Alterações incompatíveis
 
