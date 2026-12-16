@@ -1112,6 +1112,10 @@ func sendError(err error) error {
 		return domain.ErrGroupNotFound
 	case errors.Is(err, whatsmeow.ErrMessageTimedOut), errors.Is(err, context.DeadlineExceeded):
 		return domain.ErrSendTimedOut
+	case errors.Is(err, whatsmeow.ErrRecipientNotOnWhatsApp):
+		// WhatsApp has no account for this exact number, e.g. a Brazilian mobile
+		// registered before the ninth digit and dialed with it.
+		return domain.ErrRecipientNotOnWhatsApp
 	case errors.Is(err, whatsmeow.ErrServerReturnedError):
 		return domain.ErrRemoteFailure
 	default:

@@ -261,3 +261,28 @@ func TestOpenAPIContract(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAPIDocumentsRecipientNotOnWhatsApp(t *testing.T) {
+	var spec struct {
+		Paths map[string]map[string]json.RawMessage
+	}
+	var op struct {
+		Responses map[string]struct {
+			Ref string `json:"$ref"`
+		}
+	}
+	data, err := os.ReadFile("../../openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(spec.Paths["/sessions/{name}/messages/text"]["post"], &op); err != nil {
+		t.Fatal(err)
+	}
+	got := op.Responses["422"].Ref
+	if got != "#/components/responses/RecipientNotOnWhatsApp" {
+		t.Fatalf("text send 422 = %q", got)
+	}
+}

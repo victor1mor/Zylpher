@@ -53,6 +53,9 @@ func writeError(w http.ResponseWriter, status int, code string, message string) 
 }
 
 func writeDomainError(w http.ResponseWriter, err error) {
+	if recorder, ok := w.(errorRecorder); ok {
+		recorder.recordError(err)
+	}
 	switch {
 	case errors.Is(err, domain.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
@@ -76,6 +79,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusGatewayTimeout, "send_timeout", "message send timed out")
 	case errors.Is(err, domain.ErrTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, "media_too_large", "media exceeds the configured limit")
+	case errors.Is(err, domain.ErrRecipientNotOnWhatsApp):
+		writeError(w, http.StatusUnprocessableEntity, "recipient_not_on_whatsapp", "recipient is not on WhatsApp; check the number")
 	case errors.Is(err, domain.ErrRemoteFailure):
 		writeError(w, http.StatusBadGateway, "remote_failure", "remote message delivery failed")
 	case errors.Is(err, domain.ErrLogoutFailed):

@@ -300,6 +300,8 @@ func TestSendTextMapsEngineErrors(t *testing.T) {
 		{domain.ErrSendTimedOut, http.StatusGatewayTimeout, "send_timeout"},
 		{domain.ErrRemoteFailure, http.StatusBadGateway, "remote_failure"},
 		{domain.ErrGroupNotFound, http.StatusNotFound, "group_not_found"},
+		// A Brazilian mobile registered without the ninth digit, dialed with it.
+		{fmt.Errorf("send WhatsApp text: %w", domain.ErrRecipientNotOnWhatsApp), http.StatusUnprocessableEntity, "recipient_not_on_whatsapp"},
 	} {
 		t.Run(tt.wantCode, func(t *testing.T) {
 			manager := session.NewManager()

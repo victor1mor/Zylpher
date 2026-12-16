@@ -89,5 +89,5 @@ func NewRouterWithCloud(log *slog.Logger, sessions *session.Manager, eng engine.
 	mux.HandleFunc("POST /sessions/{name}/messages/album", server.handleSendAlbum)
 	mux.HandleFunc("GET /sessions/{name}/media/{id}", server.handleGetMedia)
 	mux.HandleFunc("DELETE /sessions/{name}/media/{id}", server.handleDeleteMedia)
-	return mux
+	return server.logServerErrors(mux)
 }
