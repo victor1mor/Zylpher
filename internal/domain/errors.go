@@ -10,6 +10,7 @@ var (
 	ErrHistoryDisabled          = errors.New("text history is disabled")
 	ErrSendTimedOut             = errors.New("message send timed out")
 	ErrRemoteFailure            = errors.New("remote message delivery failed")
+	ErrRecipientNotOnWhatsApp   = errors.New("recipient is not on WhatsApp")
 	ErrLogoutFailed             = errors.New("WhatsApp logout failed")
 	ErrTooLarge                 = errors.New("media too large")
 	ErrGroupNotFound            = errors.New("group not found or session is not a participant")

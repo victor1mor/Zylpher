@@ -380,6 +380,8 @@ func TestSendError(t *testing.T) {
 		{whatsmeow.ErrRecipientADJID, domain.ErrInvalidInput},
 		{whatsmeow.ErrMessageTimedOut, domain.ErrSendTimedOut},
 		{whatsmeow.ErrServerReturnedError, domain.ErrRemoteFailure},
+		// Same wrapping whatsmeow uses when the server has no LID for the phone number.
+		{fmt.Errorf("%w: no LID found for 5511987654321@s.whatsapp.net from server", whatsmeow.ErrRecipientNotOnWhatsApp), domain.ErrRecipientNotOnWhatsApp},
 		{context.DeadlineExceeded, domain.ErrSendTimedOut},
 		{fmt.Errorf("failed to get group members: %w", whatsmeow.ErrNotInGroup), domain.ErrGroupNotFound},
 		{fmt.Errorf("failed to get group members: %w", whatsmeow.ErrGroupNotFound), domain.ErrGroupNotFound},

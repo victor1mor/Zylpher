@@ -230,6 +230,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -257,6 +258,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -284,6 +286,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -384,6 +387,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -684,6 +688,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -835,6 +840,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -869,6 +875,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -947,6 +954,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -977,6 +985,7 @@
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -1016,6 +1025,7 @@
           "409": { "$ref": "#/components/responses/Conflict" },
           "413": { "$ref": "#/components/responses/MediaTooLarge" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "504": { "$ref": "#/components/responses/SendTimeout" }
         }
@@ -1052,6 +1062,7 @@
           "409": { "$ref": "#/components/responses/Conflict" },
           "413": { "$ref": "#/components/responses/MediaTooLarge" },
           "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
           "502": { "$ref": "#/components/responses/RemoteFailure" },
           "503": { "description": "Conversão de figurinha (sticker_encoder_unavailable) ou prévia de vídeo HD (video_encoder_unavailable) indisponível.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "504": { "$ref": "#/components/responses/SendTimeout" }
@@ -1133,6 +1144,7 @@
       "Conflict": { "description": "Sessão já existente ou em andamento (conflict), ou envio ou consulta sem sessão WORKING (session_not_working).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "MediaTooLarge": { "description": "Arquivo maior que ZYLPHER_MEDIA_MAX_BYTES (media_too_large).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "InternalError": { "description": "Falha interna (internal_error ou encode_error).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "RecipientNotOnWhatsApp": { "description": "O número não tem conta no WhatsApp (recipient_not_on_whatsapp). Celular brasileiro pode estar cadastrado sem o nono dígito.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "RemoteFailure": { "description": "Falha de envio no WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "SendTimeout": { "description": "Prazo de envio excedido (send_timeout).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
     },

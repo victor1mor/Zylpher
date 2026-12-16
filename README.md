@@ -239,7 +239,7 @@ go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
 | `ZYLPHER_ADDR` | `127.0.0.1:7360` | Endereco do servidor HTTP. |
 | `ZYLPHER_API_KEY` | obrigatoria | Chave enviada como `Authorization: Bearer`. |
 | `ZYLPHER_DATA_DIR` | `data` | Pasta dos dados de sessão, mídia e fila de webhooks. |
-| `ZYLPHER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. |
+| `ZYLPHER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. Respostas `500` saem como `ERROR` e os outros `5xx` como `WARN`, com o número mascarado. |
 | `ZYLPHER_WEBHOOK_URL` | vazio | URL opcional para os webhooks. |
 | `ZYLPHER_WEBHOOK_SECRET` | condicional | Obrigatoria quando o webhook estiver ativo. |
 | `ZYLPHER_HISTORY_ENABLED` | `false` | Use `true` para gravar textos recebidos e manter a apuração das enquetes observadas no SQLite da sessão. |
@@ -255,62 +255,73 @@ existentes, confira o endereço dos clientes da API, o valor de
 ## API
 
 O contrato [OpenAPI 3.1](openapi.json) descreve as 47 operações HTTP deste
-código e os eventos de webhook. Os binários da `v1.2.9` cobrem apenas parte
-dessas operações. Use o contrato da versão instalada na sua instância.
+código e os eventos de webhook. A coluna **Versão** da tabela abaixo diz onde
+cada rota está:
+
+- `v1.2.9`: a rota existe na última versão publicada.
+- só no `main`: a rota existe no código, mas ainda não saiu em nenhuma versão.
+  Na `v1.2.9`, chamá-la retorna `404` ou `405`.
+
+Use o contrato da versão instalada na sua instância.
 
 Todas as rotas, inclusive `/health`, exigem `Authorization: Bearer`.
 Os corpos JSON têm limite de 64 KiB. Os nomes de sessão aceitam até
 64 caracteres alfanuméricos, `_` ou `-`.
 
-| Metodo | Rota | Descricao |
-| --- | --- | --- |
-| `GET` | `/health` | Verifica se o servidor esta ativo. |
-| `GET` | `/metrics` | Expoe as metricas da fila de webhooks no formato Prometheus. |
-| `GET` | `/sessions` | Lista as sessoes. |
-| `GET` | `/sessions/{name}` | Consulta uma sessao e atualiza seu estado real. |
-| `GET` | `/sessions/{name}/qr` | Retorna o QR textual atual durante o pareamento. |
-| `POST` | `/sessions` | Cria uma sessao. |
-| `POST` | `/sessions/{name}/start` | Inicia uma sessao. |
-| `POST` | `/sessions/{name}/stop` | Para uma sessao. |
-| `POST` | `/sessions/{name}/logout` | Desvincula o aparelho, para a sessão e exige novo pareamento no próximo início. |
-| `DELETE` | `/sessions/{name}` | Exclui uma sessão em `STOPPED` e seus dados locais. |
-| `GET` | `/sessions/{name}/contacts` | Lista os contatos conhecidos pelo dispositivo vinculado à sessão. |
-| `POST` | `/sessions/{name}/numbers/check` | Consulta se um número internacional está cadastrado no WhatsApp. |
-| `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. |
-| `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. |
-| `POST` | `/sessions/{name}/chats/disappearing` | Define ou desativa o prazo das mensagens temporárias. |
-| `GET` | `/sessions/{name}/chats/{jid}/polls/{id}` | Consulta a apuração local de uma enquete. |
-| `POST` | `/sessions/{name}/chats/{jid}/polls/{id}/close-tally` | Encerra a apuração local agora ou em horário programado. |
-| `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. |
-| `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. |
-| `GET` | `/sessions/{name}/groups/{jid}` | Consulta detalhes de um grupo de que a sessão participa. |
-| `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. |
-| `GET` | `/sessions/{name}/groups/{jid}/invite` | Consulta o link atual de convite do grupo. |
-| `POST` | `/sessions/{name}/groups/{jid}/invite/revoke` | Revoga o convite atual e devolve um link novo. |
-| `POST` | `/sessions/{name}/groups/{jid}/participants` | Adiciona um participante pelo JID individual. |
-| `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. |
-| `DELETE` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Remove um participante pelo JID individual. |
-| `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. |
-| `POST` | `/sessions/{name}/messages/template` | Envia `hello_world` pela sessão Cloud de teste. |
-| `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` no privado ou em grupo. |
-| `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria no privado ou em grupo pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/messages/reaction` | Reage a uma mensagem recebida no privado ou em grupo pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/messages/location` | Envia um ponto fixo no mapa. |
-| `POST` | `/sessions/{name}/messages/contact` | Envia um vCard com `name` e `phone`, ou vários vCards com `contacts`. Cada telefone inclui o DDI. |
-| `POST` | `/sessions/{name}/messages/poll` | Cria uma enquete de texto. |
-| `POST` | `/sessions/{name}/messages/poll/vote` | Registra, substitui ou retira o voto da sessão. |
-| `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. |
-| `POST` | `/sessions/{name}/messages/media` | Envia imagem, áudio, vídeo, documento, figurinha ou pacote. |
-| `POST` | `/sessions/{name}/messages/album` | Envia de 2 a 10 imagens ou vídeos em um álbum. |
-| `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. |
-| `DELETE` | `/sessions/{name}/media/{id}` | Apaga um anexo recebido depois de buscado. |
-| `GET` | `/sessions/{name}/statuses` | Lista os Status recebidos ainda disponíveis sem marcar visualização. |
-| `GET` | `/sessions/{name}/statuses/audience` | Consulta a configuração de audiência de Status. |
-| `POST` | `/sessions/{name}/statuses/{id}/view` | Envia um recibo de visualização. |
-| `POST` | `/sessions/{name}/statuses/{id}/reply` | Responde ao autor do Status em conversa privada. |
-| `POST` | `/sessions/{name}/statuses/{id}/reaction` | Envia ou retira uma reação em privado. |
+| Metodo | Rota | Descricao | Versão |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Verifica se o servidor esta ativo. | `v1.2.9` |
+| `GET` | `/metrics` | Expoe as metricas da fila de webhooks no formato Prometheus. | `v1.2.9` |
+| `GET` | `/sessions` | Lista as sessoes. | `v1.2.9` |
+| `GET` | `/sessions/{name}` | Consulta uma sessao e atualiza seu estado real. | `v1.2.9` |
+| `GET` | `/sessions/{name}/qr` | Retorna o QR textual atual durante o pareamento. | `v1.2.9` |
+| `POST` | `/sessions` | Cria uma sessao. | `v1.2.9` |
+| `POST` | `/sessions/{name}/start` | Inicia uma sessao. | `v1.2.9` |
+| `POST` | `/sessions/{name}/stop` | Para uma sessao. | `v1.2.9` |
+| `POST` | `/sessions/{name}/logout` | Desvincula o aparelho, para a sessão e exige novo pareamento no próximo início. | só no `main` |
+| `DELETE` | `/sessions/{name}` | Exclui uma sessão em `STOPPED` e seus dados locais. | só no `main` |
+| `GET` | `/sessions/{name}/contacts` | Lista os contatos conhecidos pelo dispositivo vinculado à sessão. | só no `main` |
+| `POST` | `/sessions/{name}/numbers/check` | Consulta se um número internacional está cadastrado no WhatsApp. | só no `main` |
+| `GET` | `/sessions/{name}/chats` | Lista as conversas observadas pela sessão. | só no `main` |
+| `GET` | `/sessions/{name}/chats/{jid}/messages` | Consulta os textos recebidos de uma conversa, com paginação por cursor. | só no `main` |
+| `POST` | `/sessions/{name}/chats/disappearing` | Define ou desativa o prazo das mensagens temporárias. | só no `main` |
+| `GET` | `/sessions/{name}/chats/{jid}/polls/{id}` | Consulta a apuração local de uma enquete. | só no `main` |
+| `POST` | `/sessions/{name}/chats/{jid}/polls/{id}/close-tally` | Encerra a apuração local agora ou em horário programado. | só no `main` |
+| `GET` | `/sessions/{name}/groups` | Lista os grupos de que a sessão participa, só com JID e nome. | só no `main` |
+| `POST` | `/sessions/{name}/groups` | Cria um grupo com um participante inicial. | só no `main` |
+| `GET` | `/sessions/{name}/groups/{jid}` | Consulta detalhes de um grupo de que a sessão participa. | só no `main` |
+| `GET` | `/sessions/{name}/groups/{jid}/participants` | Lista os JIDs e os indicadores de administrador dos participantes. | só no `main` |
+| `GET` | `/sessions/{name}/groups/{jid}/invite` | Consulta o link atual de convite do grupo. | só no `main` |
+| `POST` | `/sessions/{name}/groups/{jid}/invite/revoke` | Revoga o convite atual e devolve um link novo. | só no `main` |
+| `POST` | `/sessions/{name}/groups/{jid}/participants` | Adiciona um participante pelo JID individual. | só no `main` |
+| `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. | só no `main` |
+| `DELETE` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Remove um participante pelo JID individual. | só no `main` |
+| `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. | `v1.2.9` |
+| `POST` | `/sessions/{name}/messages/template` | Envia `hello_world` pela sessão Cloud de teste. | só no `main` |
+| `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` no privado ou em grupo. | só no `main` |
+| `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria no privado ou em grupo pela sessão `WORKING`. | só no `main` |
+| `POST` | `/sessions/{name}/messages/reaction` | Reage a uma mensagem recebida no privado ou em grupo pela sessão `WORKING`. | só no `main` |
+| `POST` | `/sessions/{name}/messages/location` | Envia um ponto fixo no mapa. | só no `main` |
+| `POST` | `/sessions/{name}/messages/contact` | Envia um vCard com `name` e `phone`, ou vários vCards com `contacts`. Cada telefone inclui o DDI. | só no `main` |
+| `POST` | `/sessions/{name}/messages/poll` | Cria uma enquete de texto. | só no `main` |
+| `POST` | `/sessions/{name}/messages/poll/vote` | Registra, substitui ou retira o voto da sessão. | só no `main` |
+| `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. | só no `main` |
+| `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. | só no `main` |
+| `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. | só no `main` |
+| `POST` | `/sessions/{name}/messages/media` | Envia imagem, áudio, vídeo, documento, figurinha ou pacote. | `v1.2.9` |
+| `POST` | `/sessions/{name}/messages/album` | Envia de 2 a 10 imagens ou vídeos em um álbum. | só no `main` |
+| `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. | `v1.2.9` |
+| `DELETE` | `/sessions/{name}/media/{id}` | Apaga um anexo recebido depois de buscado. | `v1.2.9` |
+| `GET` | `/sessions/{name}/statuses` | Lista os Status recebidos ainda disponíveis sem marcar visualização. | só no `main` |
+| `GET` | `/sessions/{name}/statuses/audience` | Consulta a configuração de audiência de Status. | só no `main` |
+| `POST` | `/sessions/{name}/statuses/{id}/view` | Envia um recibo de visualização. | só no `main` |
+| `POST` | `/sessions/{name}/statuses/{id}/reply` | Responde ao autor do Status em conversa privada. | só no `main` |
+| `POST` | `/sessions/{name}/statuses/{id}/reaction` | Envia ou retira uma reação em privado. | só no `main` |
+
+Se o destino não tiver conta no WhatsApp, as rotas de envio retornam
+`422 recipient_not_on_whatsapp`. Isso acontece com celular brasileiro
+cadastrado antes do nono dígito: envie o número sem o `9` (12 dígitos com o
+DDI). Na `v1.2.9`, esse caso ainda retorna `500 internal_error`.
 
 Para excluir uma sessão, use `DELETE /sessions/{name}` com a chave Bearer ou
 `DeleteSession` no cliente Go. A operação exige `STOPPED`, desvincula o
