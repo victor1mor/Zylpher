@@ -220,7 +220,7 @@ jobs:
               $env:ZYLPHER_WEBHOOK_SECRET = 'published-binary-test-secret'
               $receiver = Start-ReleaseBinary 'zylpher-webhook-receiver'
               $processes += $receiver
-              $null = Wait-Endpoint $receiver 'http://127.0.0.1:18441/ready' 204
+              $null = Wait-Endpoint $receiver 'http://127.0.0.1:7361/ready' 204
               if (-not (Test-Path -LiteralPath (Join-Path $work 'zylpher-webhook-receiver/events.db') -PathType Leaf)) {
                   throw 'O receptor não criou events.db.'
               }
