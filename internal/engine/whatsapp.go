@@ -282,30 +282,33 @@ func (w *WhatsApp) Disconnect(ctx context.Context, _ domain.Session) error {
 		return err
 	}
 	w.mu.Lock()
-	cancelSocket := w.releaseSocketLocked()
+	w.releaseSocketLocked()
 	if w.pairCancel != nil {
 		w.pairCancel()
 		w.pairCancel = nil
 	}
 	w.qrCode = ""
 	w.client.Disconnect()
-	// Received messages may still be in progress. Give them time, unless a new Connect comes first.
-	time.AfterFunc(connectionTimeout, cancelSocket)
 	w.mu.Unlock()
 	return nil
 }
 
-// releaseSocketLocked returns the function that ends whatsmeow's reconnections, to call after
-// disconnecting. Before the first login no message is in progress, so a pending dial is aborted
-// right away instead of holding the disconnect.
+// releaseSocketLocked ends whatsmeow's reconnections and must precede a disconnect. While the
+// session is down, a pending dial holds the client's socket lock, so it is aborted right away.
+// On a live connection, received messages may still be in progress: they get some time, unless
+// a new Connect or the returned cancel comes first.
 func (w *WhatsApp) releaseSocketLocked() context.CancelFunc {
+	// The client keeps its logged-in flag after a drop and its IsConnected waits for the dial.
+	down := w.reconnecting || !w.client.IsLoggedIn()
 	w.released, w.reconnecting = true, false
 	cancel := w.cancelSocket
 	if cancel == nil {
 		return func() {}
 	}
-	if w.pairCancel == nil && w.client.Store.ID != nil && !w.client.IsLoggedIn() {
+	if down && w.pairCancel == nil && w.client.Store.ID != nil {
 		cancel()
+	} else {
+		time.AfterFunc(connectionTimeout, cancel)
 	}
 	return cancel
 }

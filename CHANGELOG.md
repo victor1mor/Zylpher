@@ -7,17 +7,19 @@
 - Uma sessão que estava ativa agora volta sozinha quando a rede volta, mesmo
   que o programa tenha subido sem rede. Antes, ela virava `FAILED` na primeira
   tentativa e só voltava com um `start` manual.
-- Enquanto não conecta, a sessão fica em `STARTING` e tenta de novo depois de
-  2, 4, 8, 16 e 32 segundos, e então a cada minuto.
+- Enquanto não conecta, a sessão fica em `STARTING`. Quando o programa sobe e
+  a conexão não abre, ele tenta de novo depois de 2, 4, 8, 16 e 32 segundos, e
+  então a cada minuto.
 - Com o programa já no ar, a espera entre tentativas também para de crescer em
   um minuto enquanto a conexão não abre. Se a conexão abre e o WhatsApp recusa
   o login por instabilidade, a espera cresce 2 segundos por tentativa, sem esse
   limite, até o login voltar.
-- Consultar uma sessão durante uma queda não grava mais `STOPPED`. Antes, se o
-  programa reiniciasse em seguida, a sessão não voltava sozinha.
 - Aparelho desvinculado ou desconexão permanente encerra as tentativas e a
   sessão vira `FAILED`. `stop`, `logout` e o encerramento do programa também
-  cancelam as tentativas.
+  cancelam as tentativas, sem esperar uma conexão que não responde.
+- Se o aparelho foi desvinculado no celular, um novo `start` sozinho falha. Peça
+  `logout` e depois `start` para parear de novo. Reiniciar o programa e pedir
+  `start` também serve.
 - A API abre sem esperar a reconexão. Por isso, ao reiniciar, uma sessão ativa
   aparece em `STARTING` até conectar e envia os eventos `session.status` de
   `STARTING` e `WORKING`. O formato da API e dos webhooks não mudou.

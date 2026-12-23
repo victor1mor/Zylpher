@@ -23,10 +23,10 @@ import (
 	"github.com/victor1mor/Zylpher/internal/webhook"
 )
 
-// startReconnections brings the active sessions back in background. The returned function cancels
-// the attempts and waits for them, so the engine can be closed.
-func startReconnections(ctx context.Context, log *slog.Logger, sessions *session.Manager) (end func()) {
-	ctx, cancel := context.WithCancel(ctx)
+// startReconnections brings the active sessions back in background until the returned function
+// is called. It cancels the attempts and waits for them, so the engine can be closed.
+func startReconnections(log *slog.Logger, sessions *session.Manager) (end func()) {
+	ctx, cancel := context.WithCancel(context.Background())
 	if err := sessions.ReconnectActive(ctx); err != nil {
 		log.Warn("failed to reconnect active sessions", "error", err)
 	}
@@ -134,7 +134,7 @@ func main() {
 		}
 	})
 	// Sessions come back in background, so the API opens even without network.
-	defer startReconnections(ctx, log, sessions)()
+	defer startReconnections(log, sessions)()
 
 	server := &http.Server{
 		Addr:              cfg.Addr,

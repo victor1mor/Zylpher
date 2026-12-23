@@ -178,6 +178,8 @@ func TestAPIOpensWhileNetworkIsSilent(t *testing.T) {
 			t.Fatalf("shutdown: %v", err)
 		}
 	case <-time.After(10 * time.Second):
+		_ = child.Process.Kill()
+		<-exited
 		t.Fatal("shutdown waited for the attempt")
 	}
 	saved, err := sessions.Load(t.Context())
@@ -211,9 +213,18 @@ func TestEndingReconnectionsWaitsForEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	end := startReconnections(t.Context(), slog.New(slog.DiscardHandler), sessions)
+	end := startReconnections(slog.New(slog.DiscardHandler), sessions)
 	<-eng.started
-	end()
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		end()
+	}()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ending the reconnections did not cancel the attempt")
+	}
 	if !eng.released.Load() {
 		t.Fatal("shutdown went on while an attempt was using the engine")
 	}
