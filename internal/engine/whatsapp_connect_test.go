@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -118,4 +119,99 @@ func TestAutoReconnectDelayIsLimited(t *testing.T) {
 	if delay := time.Duration(w.client.AutoReconnectErrors) * autoReconnectStep; delay != autoReconnectMaxDelay {
 		t.Fatalf("next delay = %s, want %s", delay, autoReconnectMaxDelay)
 	}
+}
+
+// The first attempt can open the socket, fail to log in and leave whatsmeow reconnecting.
+// If that goes on during the next attempt, the good connection may be born in the old context
+// and die with it, with nobody left to reconnect.
+func TestConnectEndsPreviousReconnectionBeforeDialing(t *testing.T) {
+	type socketKey struct{}
+	oldDial := make(chan struct{})
+	reconnection := make(chan struct{})
+	var previous context.Context
+	w := newOfflineWhatsApp(t, true, func(request *http.Request) (*http.Response, error) {
+		if request.Context().Value(socketKey{}) != nil {
+			close(oldDial)
+			<-request.Context().Done()
+			return nil, request.Context().Err()
+		}
+		if previous.Err() == nil {
+			t.Error("a new attempt started while the previous reconnection was alive")
+		}
+		return noNetwork(request)
+	})
+	previous, cancel := context.WithCancel(context.WithValue(context.Background(), socketKey{}, true))
+	t.Cleanup(cancel)
+	w.cancelSocket = cancel
+	go func() {
+		defer close(reconnection)
+		w.client.DangerousInternals().AutoReconnect(previous)
+	}()
+	<-oldDial
+
+	done := make(chan error, 1)
+	go func() { done <- w.Connect(t.Context(), domain.Session{Name: "default"}) }()
+	for name, ended := range map[string]func() bool{
+		"previous reconnection": func() bool { <-reconnection; return true },
+		"new attempt":           func() bool { return <-done != nil },
+	} {
+		result := make(chan bool, 1)
+		go func() { result <- ended() }()
+		select {
+		case ok := <-result:
+			if !ok {
+				t.Fatalf("%s succeeded without network", name)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s did not end", name)
+		}
+	}
+}
+
+func TestStatusKeepsDroppedSessionActive(t *testing.T) {
+	status := func(w *WhatsApp) domain.SessionStatus {
+		t.Helper()
+		got, err := w.Status(t.Context(), domain.Session{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for name, end := range map[string]func(*WhatsApp){
+		"stop":                 func(w *WhatsApp) { _ = w.Disconnect(t.Context(), domain.Session{}) },
+		"permanent disconnect": func(w *WhatsApp) { w.handleEvent(&events.LoggedOut{}) },
+	} {
+		w := newOfflineWhatsApp(t, true, noNetwork)
+		w.handleEvent(&events.Disconnected{})
+		if got := status(w); got != domain.SessionStarting {
+			t.Fatalf("status during a drop = %s, want %s", got, domain.SessionStarting)
+		}
+		end(w)
+		if got := status(w); got != domain.SessionStopped {
+			t.Fatalf("status after %s = %s, want %s", name, got, domain.SessionStopped)
+		}
+	}
+	// An unpaired device is not reconnected, so the caller can ask for a new QR code.
+	w := newOfflineWhatsApp(t, false, noNetwork)
+	w.handleEvent(&events.Disconnected{})
+	if got := status(w); got != domain.SessionStopped {
+		t.Fatalf("unpaired status = %s, want %s", got, domain.SessionStopped)
+	}
+}
+
+func TestConnectLimitsSilentDial(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newOfflineWhatsApp(t, true, func(request *http.Request) (*http.Response, error) {
+			<-request.Context().Done()
+			return nil, request.Context().Err()
+		})
+		start := time.Now()
+		err := w.Connect(t.Context(), domain.Session{Name: "default"})
+		if !errors.Is(err, errConnectionTimeout) || errors.Is(err, ErrCannotReconnect) {
+			t.Fatalf("Connect error = %v, want %v", err, errConnectionTimeout)
+		}
+		if waited := time.Since(start); waited != connectionTimeout {
+			t.Fatalf("Connect waited %s, want %s", waited, connectionTimeout)
+		}
+	})
 }

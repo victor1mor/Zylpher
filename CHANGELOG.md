@@ -8,8 +8,13 @@
   que o programa tenha subido sem rede. Antes, ela virava `FAILED` na primeira
   tentativa e só voltava com um `start` manual.
 - Enquanto não conecta, a sessão fica em `STARTING` e tenta de novo depois de
-  2, 4, 8, 16 e 32 segundos, e então a cada minuto. O mesmo limite de um
-  minuto vale para quedas de rede com o programa já no ar.
+  2, 4, 8, 16 e 32 segundos, e então a cada minuto.
+- Com o programa já no ar, a espera entre tentativas também para de crescer em
+  um minuto enquanto a conexão não abre. Se a conexão abre e o WhatsApp recusa
+  o login por instabilidade, a espera cresce 2 segundos por tentativa, sem esse
+  limite, até o login voltar.
+- Consultar uma sessão durante uma queda não grava mais `STOPPED`. Antes, se o
+  programa reiniciasse em seguida, a sessão não voltava sozinha.
 - Aparelho desvinculado ou desconexão permanente encerra as tentativas e a
   sessão vira `FAILED`. `stop`, `logout` e o encerramento do programa também
   cancelam as tentativas.

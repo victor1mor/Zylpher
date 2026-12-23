@@ -24,15 +24,22 @@ type networkEngine struct {
 	connectErr error
 	logoutErr  error
 	attempts   []time.Time
+	linger     time.Duration
+	connecting int
+	overlapped bool
 }
 
 func (e *networkEngine) Connect(ctx context.Context, session domain.Session) error {
 	e.mu.Lock()
 	e.attempts = append(e.attempts, time.Now())
-	online, hang, connectErr := e.online, e.hang, e.connectErr
+	online, hang, connectErr, linger := e.online, e.hang, e.connectErr, e.linger
+	e.connecting++
+	e.overlapped = e.overlapped || e.connecting > 1
 	e.mu.Unlock()
+	defer e.set(func(e *networkEngine) { e.connecting-- })
 	if hang {
 		<-ctx.Done()
+		time.Sleep(linger)
 		return ctx.Err()
 	}
 	if connectErr != nil {
@@ -285,4 +292,28 @@ func TestManagerShutdownKeepsSessionForNextBoot(t *testing.T) {
 			wantStatus(t, next, store, domain.SessionWorking)
 		})
 	}
+}
+
+func TestManagerStartWaitsForLastAttempt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// Releasing the engine takes a second after the attempt is canceled.
+		eng := &networkEngine{Fake: engine.NewFake(), hang: true, linger: time.Second}
+		manager, _ := bootManager(t, eng, domain.SessionWorking)
+		_ = manager.ReconnectActive(ctx)
+		time.Sleep(3 * time.Second)
+		if err := manager.ApplyEngineStatus(ctx, "default", domain.SessionFailed); err != nil {
+			t.Fatal(err)
+		}
+		eng.set(func(e *networkEngine) { e.online, e.hang = true, false })
+		if session, err := manager.Start(ctx, "default"); err != nil || session.Status != domain.SessionWorking {
+			t.Fatalf("Start = %s, %v", session.Status, err)
+		}
+		eng.set(func(e *networkEngine) {
+			if e.overlapped {
+				t.Error("Start used the engine before the last attempt released it")
+			}
+		})
+	})
 }

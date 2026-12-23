@@ -3,10 +3,12 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +24,7 @@ import (
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
 	"github.com/victor1mor/Zylpher/internal/media"
+	"github.com/victor1mor/Zylpher/internal/session"
 	"github.com/victor1mor/Zylpher/internal/storage"
 	"github.com/victor1mor/Zylpher/internal/webhook"
 )
@@ -148,7 +152,7 @@ func TestAPIOpensWhileNetworkIsSilent(t *testing.T) {
 	}
 
 	address := "http://" + proxy.Addr().String()
-	sdk, _ := startDeleteProof(t, dir, "HTTPS_PROXY="+address, "https_proxy="+address, "NO_PROXY=", "no_proxy=")
+	sdk, child := startProof(t, dir, "HTTPS_PROXY="+address, "https_proxy="+address, "NO_PROXY=", "no_proxy=")
 	select {
 	case line := <-requests:
 		if !strings.HasPrefix(line, "CONNECT ") {
@@ -161,9 +165,70 @@ func TestAPIOpensWhileNetworkIsSilent(t *testing.T) {
 	if err != nil || string(session.Status) != string(domain.SessionStarting) {
 		t.Fatalf("session = %+v, error = %v, want %s", session, err, domain.SessionStarting)
 	}
+
+	// Shutting down during the attempt is quick and keeps the session active for the next start.
+	if err := interrupt(child.Process); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- child.Wait() }()
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shutdown waited for the attempt")
+	}
+	saved, err := sessions.Load(t.Context())
+	if err != nil || saved["default"].Status != domain.SessionStarting {
+		t.Fatalf("saved session = %+v, error = %v, want %s", saved["default"], err, domain.SessionStarting)
+	}
 }
 
-func startDeleteProof(t *testing.T, dir string, env ...string) (*client.Client, func()) {
+// slowEngine takes a while to let go of a canceled attempt.
+type slowEngine struct {
+	*engine.Fake
+	started  chan struct{}
+	released atomic.Bool
+}
+
+func (e *slowEngine) Connect(ctx context.Context, _ domain.Session) error {
+	close(e.started)
+	<-ctx.Done()
+	time.Sleep(100 * time.Millisecond)
+	e.released.Store(true)
+	return ctx.Err()
+}
+
+func TestEndingReconnectionsWaitsForEngine(t *testing.T) {
+	store := storage.NewFileSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
+	if err := store.Save(t.Context(), []domain.Session{{Name: "default", Status: domain.SessionWorking}}); err != nil {
+		t.Fatal(err)
+	}
+	eng := &slowEngine{Fake: engine.NewFake(), started: make(chan struct{})}
+	sessions, err := session.NewManagerWithStoreAndEngine(t.Context(), store, eng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := startReconnections(t.Context(), slog.New(slog.DiscardHandler), sessions)
+	<-eng.started
+	end()
+	if !eng.released.Load() {
+		t.Fatal("shutdown went on while an attempt was using the engine")
+	}
+}
+
+func startDeleteProof(t *testing.T, dir string) (*client.Client, func()) {
+	t.Helper()
+	sdk, cmd := startProof(t, dir)
+	return sdk, func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}
+}
+
+func startProof(t *testing.T, dir string, env ...string) (*client.Client, *exec.Cmd) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -176,6 +241,7 @@ func startDeleteProof(t *testing.T, dir string, env ...string) (*client.Client, 
 	cmd.Env = append(os.Environ(), "ZYLPHER_DELETE_PROOF_CHILD=1", "ZYLPHER_ADDR="+addr, "ZYLPHER_DATA_DIR="+dir,
 		"ZYLPHER_API_KEY="+key, "ZYLPHER_WEBHOOK_URL=", "ZYLPHER_WEBHOOK_SECRET=", "ZYLPHER_MEDIA_MAX_BYTES=64", "ZYLPHER_MEDIA_TTL=1h")
 	cmd.Env = append(cmd.Env, env...)
+	allowInterrupt(cmd)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
 	if err := cmd.Start(); err != nil {
@@ -193,7 +259,7 @@ func startDeleteProof(t *testing.T, dir string, env ...string) (*client.Client, 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := sdk.GetHealth(t.Context()); err == nil {
-			return sdk, stop
+			return sdk, cmd
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
