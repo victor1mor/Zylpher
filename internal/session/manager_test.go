@@ -161,6 +161,7 @@ func TestManagerReconnectsOnlyPersistedActiveSessions(t *testing.T) {
 	if err := manager.ReconnectActive(ctx); err != nil {
 		t.Fatal(err)
 	}
+	manager.WaitReconnections()
 	if status, _ := fake.Status(ctx, domain.Session{Name: "active"}); status != domain.SessionWorking {
 		t.Fatalf("active status = %s", status)
 	}
@@ -202,6 +203,7 @@ func TestManagerReconnectsActiveSessionsConcurrently(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+	manager.WaitReconnections()
 }
 
 type parallelReconnectEngine struct {

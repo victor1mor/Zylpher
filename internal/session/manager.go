@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -13,6 +14,17 @@ import (
 	"github.com/victor1mor/Zylpher/internal/engine"
 	"github.com/victor1mor/Zylpher/internal/storage"
 )
+
+const (
+	reconnectMinDelay = 2 * time.Second
+	reconnectMaxDelay = time.Minute
+)
+
+// reconnection is the background work that brings back one session active before a restart.
+type reconnection struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
 
 type Manager struct {
 	mu           sync.RWMutex
@@ -24,6 +36,9 @@ type Manager struct {
 	store        *storage.FileSessionStore
 	engine       engine.Engine
 	eventHandler domain.EventHandler
+
+	reconnectCtx  context.Context
+	reconnections map[string]*reconnection
 }
 
 func NewManager() *Manager {
@@ -37,7 +52,7 @@ func NewManagerWithEngine(eng engine.Engine) *Manager {
 	return &Manager{
 		sessions: make(map[string]domain.Session), manualStops: make(map[string]bool),
 		loggingOut: make(map[string]bool), deleting: make(map[string]bool), sending: make(map[string]int),
-		engine: eng,
+		engine: eng, reconnections: make(map[string]*reconnection),
 	}
 }
 
@@ -113,7 +128,8 @@ func (m *Manager) Refresh(ctx context.Context, name string) (domain.Session, err
 	if !exists {
 		return domain.Session{}, domain.ErrNotFound
 	}
-	if m.manualStops[name] || m.loggingOut[name] {
+	// Between reconnection attempts the engine reports STOPPED, which is not the session's state.
+	if m.manualStops[name] || m.loggingOut[name] || m.reconnections[name] != nil {
 		return session, nil
 	}
 	status, err := m.engine.Status(ctx, session)
@@ -170,61 +186,136 @@ func (m *Manager) Start(ctx context.Context, name string) (domain.Session, error
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	session, exists := m.sessions[name]
-	if !exists {
-		return domain.Session{}, domain.ErrNotFound
+	for {
+		session, exists := m.sessions[name]
+		if !exists {
+			return domain.Session{}, domain.ErrNotFound
+		}
+		if m.loggingOut[name] || session.Status == domain.SessionStarting || session.Status == domain.SessionWorking {
+			return domain.Session{}, domain.ErrConflict
+		}
+		if m.reconnections[name] == nil {
+			return m.connectLocked(ctx, session)
+		}
+		// The session just failed for good. Let its last attempt release the engine first.
+		m.haltReconnectionLocked(name)
 	}
-	if m.loggingOut[name] || session.Status == domain.SessionStarting || session.Status == domain.SessionWorking {
-		return domain.Session{}, domain.ErrConflict
-	}
-	return m.connectLocked(ctx, session)
 }
 
+// ReconnectActive starts bringing back every session that was active and returns without waiting.
+// Attempts continue until the session connects, fails for good, is stopped or ctx is canceled.
 func (m *Manager) ReconnectActive(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	m.mu.RLock()
-	sessions := m.sortedSessionsLocked()
-	m.mu.RUnlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	failures := make(chan error, len(sessions))
-	var connections sync.WaitGroup
-	for _, session := range sessions {
-		if session.Status != domain.SessionStarting && session.Status != domain.SessionWorking {
+	m.reconnectCtx = ctx
+	var failures []error
+	for _, session := range m.sortedSessionsLocked() {
+		switch session.Status {
+		case domain.SessionWorking:
+			if _, err := m.setStatusLocked(ctx, session, domain.SessionStarting); err != nil {
+				failures = append(failures, fmt.Errorf("mark session %q as starting: %w", session.Name, err))
+			}
+		case domain.SessionStarting:
+		default:
 			continue
 		}
-		connections.Add(1)
-		go func() {
-			defer connections.Done()
-			if err := m.reconnect(ctx, session); err != nil {
-				failures <- fmt.Errorf("reconnect session %q: %w", session.Name, err)
-			}
-		}()
+		m.startReconnectionLocked(session)
 	}
-	connections.Wait()
-	close(failures)
-	var joined []error
-	for err := range failures {
-		joined = append(joined, err)
-	}
-	return errors.Join(joined...)
+	return errors.Join(failures...)
 }
 
-func (m *Manager) reconnect(ctx context.Context, session domain.Session) error {
+// WaitReconnections waits until no session is being brought back.
+// While offline that only happens after the ReconnectActive context is canceled.
+func (m *Manager) WaitReconnections() {
+	m.mu.RLock()
+	pending := make([]*reconnection, 0, len(m.reconnections))
+	for _, r := range m.reconnections {
+		pending = append(pending, r)
+	}
+	m.mu.RUnlock()
+	for _, r := range pending {
+		<-r.done
+	}
+}
+
+func (m *Manager) startReconnectionLocked(session domain.Session) {
+	if m.reconnectCtx == nil || m.reconnections[session.Name] != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(m.reconnectCtx)
+	r := &reconnection{cancel: cancel, done: make(chan struct{})}
+	m.reconnections[session.Name] = r
+	go func() {
+		defer close(r.done)
+		defer cancel()
+		m.reconnect(ctx, session)
+		m.mu.Lock()
+		delete(m.reconnections, session.Name)
+		m.mu.Unlock()
+	}()
+}
+
+// haltReconnectionLocked cancels the attempts of a session and waits for them to release the engine.
+// It unlocks the manager while waiting, so callers must read the session again.
+func (m *Manager) haltReconnectionLocked(name string) {
+	for r := m.reconnections[name]; r != nil; r = m.reconnections[name] {
+		r.cancel()
+		m.mu.Unlock()
+		<-r.done
+		m.mu.Lock()
+	}
+}
+
+func (m *Manager) reconnect(ctx context.Context, session domain.Session) {
+	delay := reconnectMinDelay
+	for attempt := 1; ; attempt++ {
+		status, err := m.tryConnect(ctx, session)
+		if ctx.Err() != nil {
+			return
+		}
+		switch {
+		case err == nil:
+			if attempt > 1 {
+				slog.Info("WhatsApp session reconnected", "session", session.Name, "attempts", attempt)
+			}
+			m.finishReconnection(ctx, session.Name, status)
+			return
+		case errors.Is(err, engine.ErrCannotReconnect):
+			slog.Warn("WhatsApp session cannot reconnect", "session", session.Name, "error", err)
+			m.finishReconnection(ctx, session.Name, domain.SessionFailed)
+			return
+		case attempt == 1:
+			slog.Warn("WhatsApp session is offline, retrying in background", "session", session.Name, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, reconnectMaxDelay)
+	}
+}
+
+func (m *Manager) tryConnect(ctx context.Context, session domain.Session) (domain.SessionStatus, error) {
 	if err := m.engine.Connect(ctx, session); err != nil {
-		_ = m.ApplyEngineStatus(context.WithoutCancel(ctx), session.Name, domain.SessionFailed)
-		return err
+		return "", err
 	}
 	status, err := m.engine.Status(ctx, session)
-	if err != nil || (status != domain.SessionStarting && status != domain.SessionWorking) {
-		_ = m.ApplyEngineStatus(context.WithoutCancel(ctx), session.Name, domain.SessionFailed)
-		if err != nil {
-			return err
-		}
-		return errors.New("engine did not reach WORKING")
+	if err == nil && status != domain.SessionStarting && status != domain.SessionWorking {
+		err = errors.New("engine did not reach WORKING")
 	}
-	return m.ApplyEngineStatus(context.WithoutCancel(ctx), session.Name, status)
+	return status, err
+}
+
+// finishReconnection records the outcome unless the attempt was canceled in the meantime.
+func (m *Manager) finishReconnection(ctx context.Context, name string, status domain.SessionStatus) {
+	if err := m.ApplyEngineStatus(ctx, name, status); err != nil && ctx.Err() == nil {
+		slog.Warn("failed to persist reconnected session", "session", name, "error", err)
+	}
 }
 
 func (m *Manager) ApplyEngineStatus(ctx context.Context, name string, status domain.SessionStatus) error {
@@ -237,11 +328,18 @@ func (m *Manager) ApplyEngineStatus(ctx context.Context, name string, status dom
 	if !exists {
 		return domain.ErrNotFound
 	}
-	if m.manualStops[name] || m.loggingOut[name] || session.Status == status {
+	if m.manualStops[name] || m.loggingOut[name] {
 		return nil
 	}
-	_, err := m.setStatusLocked(ctx, session, status)
-	return err
+	if session.Status != status {
+		if _, err := m.setStatusLocked(ctx, session, status); err != nil {
+			return err
+		}
+	}
+	if r := m.reconnections[name]; r != nil && status == domain.SessionFailed {
+		r.cancel()
+	}
+	return nil
 }
 
 func (m *Manager) connectLocked(ctx context.Context, session domain.Session) (domain.Session, error) {
@@ -252,7 +350,8 @@ func (m *Manager) connectLocked(ctx context.Context, session domain.Session) (do
 	delete(m.manualStops, session.Name)
 
 	// ponytail: global manager lock during connection; use per-session locks in Phase 5.
-	if err := m.engine.Connect(ctx, starting); err != nil {
+	// A requested start goes on even if the HTTP caller disconnects.
+	if err := m.engine.Connect(context.WithoutCancel(ctx), starting); err != nil {
 		failed, persistErr := m.setStatusLocked(context.WithoutCancel(ctx), starting, domain.SessionFailed)
 		if persistErr != nil {
 			return domain.Session{}, persistErr
@@ -290,6 +389,7 @@ func (m *Manager) Stop(ctx context.Context, name string) (domain.Session, error)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.haltReconnectionLocked(name)
 	session, exists := m.sessions[name]
 	if !exists {
 		return domain.Session{}, domain.ErrNotFound
@@ -334,6 +434,8 @@ func (m *Manager) Logout(ctx context.Context, name string) (domain.Session, erro
 		return domain.Session{}, domain.ErrConflict
 	}
 	m.loggingOut[name] = true
+	m.haltReconnectionLocked(name)
+	session = m.sessions[name]
 	m.mu.Unlock()
 
 	err = m.engine.Logout(ctx, session)
@@ -342,6 +444,10 @@ func (m *Manager) Logout(ctx context.Context, name string) (domain.Session, erro
 	defer m.mu.Unlock()
 	delete(m.loggingOut, name)
 	if err != nil {
+		// Still linked: a failed logout leaves the session as it was, so keep bringing it back.
+		if current := m.sessions[name]; current.Status == domain.SessionStarting {
+			m.startReconnectionLocked(current)
+		}
 		return domain.Session{}, err
 	}
 	if session.Status != domain.SessionStopped {

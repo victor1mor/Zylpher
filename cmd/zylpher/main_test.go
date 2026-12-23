@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"database/sql"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
 	"github.com/victor1mor/Zylpher/internal/media"
+	"github.com/victor1mor/Zylpher/internal/storage"
 	"github.com/victor1mor/Zylpher/internal/webhook"
 )
 
@@ -120,7 +123,47 @@ func TestDeleteSessionAfterRestart(t *testing.T) {
 	}
 }
 
-func startDeleteProof(t *testing.T, dir string) (*client.Client, func()) {
+func TestAPIOpensWhileNetworkIsSilent(t *testing.T) {
+	// The proxy accepts connections and never answers, so nothing reaches WhatsApp.
+	proxy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+	requests := make(chan string, 1)
+	go func() {
+		conn, err := proxy.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		requests <- line
+		<-t.Context().Done()
+	}()
+	dir := t.TempDir()
+	sessions := storage.NewFileSessionStore(filepath.Join(dir, "sessions.json"))
+	if err := sessions.Save(t.Context(), []domain.Session{{Name: "default", Status: domain.SessionWorking}}); err != nil {
+		t.Fatal(err)
+	}
+
+	address := "http://" + proxy.Addr().String()
+	sdk, _ := startDeleteProof(t, dir, "HTTPS_PROXY="+address, "https_proxy="+address, "NO_PROXY=", "no_proxy=")
+	select {
+	case line := <-requests:
+		if !strings.HasPrefix(line, "CONNECT ") {
+			t.Fatalf("unexpected proxy request %q", line)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session was not reconnected")
+	}
+	session, err := sdk.GetSession(t.Context(), "default")
+	if err != nil || string(session.Status) != string(domain.SessionStarting) {
+		t.Fatalf("session = %+v, error = %v, want %s", session, err, domain.SessionStarting)
+	}
+}
+
+func startDeleteProof(t *testing.T, dir string, env ...string) (*client.Client, func()) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -132,6 +175,7 @@ func startDeleteProof(t *testing.T, dir string) (*client.Client, func()) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestDeleteSessionAfterRestart$")
 	cmd.Env = append(os.Environ(), "ZYLPHER_DELETE_PROOF_CHILD=1", "ZYLPHER_ADDR="+addr, "ZYLPHER_DATA_DIR="+dir,
 		"ZYLPHER_API_KEY="+key, "ZYLPHER_WEBHOOK_URL=", "ZYLPHER_WEBHOOK_SECRET=", "ZYLPHER_MEDIA_MAX_BYTES=64", "ZYLPHER_MEDIA_TTL=1h")
+	cmd.Env = append(cmd.Env, env...)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
 	if err := cmd.Start(); err != nil {

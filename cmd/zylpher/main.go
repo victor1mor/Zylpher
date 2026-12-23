@@ -119,11 +119,14 @@ func main() {
 			log.Warn("failed to persist engine status", "session", name, "error", err)
 		}
 	})
-	reconnectCtx, reconnectCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	if err := sessions.ReconnectActive(reconnectCtx); err != nil {
+	// Sessions come back in background, so the API opens even without network.
+	if err := sessions.ReconnectActive(ctx); err != nil {
 		log.Warn("failed to reconnect active sessions", "error", err)
 	}
-	reconnectCancel()
+	defer func() {
+		stop()
+		sessions.WaitReconnections()
+	}()
 
 	server := &http.Server{
 		Addr:              cfg.Addr,

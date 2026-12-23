@@ -2,11 +2,16 @@ package engine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 )
 
+// ErrCannotReconnect marks a Connect failure that trying again will not fix, such as an unlinked device.
+var ErrCannotReconnect = errors.New("session cannot reconnect on its own")
+
 type Engine interface {
+	// Connect gives up when ctx is canceled. An open connection does not depend on ctx.
 	Connect(ctx context.Context, session domain.Session) error
 	Disconnect(ctx context.Context, session domain.Session) error
 	Logout(ctx context.Context, session domain.Session) error

@@ -47,6 +47,9 @@ type WhatsApp struct {
 	loggingOut bool
 	incoming   sync.WaitGroup
 
+	cancelSocket context.CancelFunc
+	ended        chan struct{}
+
 	statusCtx    context.Context
 	cancelStatus context.CancelFunc
 
@@ -62,7 +65,14 @@ type WhatsApp struct {
 	syncTextHistory   bool
 }
 
-const connectionTimeout = 30 * time.Second
+const (
+	connectionTimeout = 30 * time.Second
+	// whatsmeow waits this much longer after each failed reconnection, with no limit of its own.
+	autoReconnectStep     = 2 * time.Second
+	autoReconnectMaxDelay = time.Minute
+)
+
+var errConnectionTimeout = errors.New("WhatsApp connection timeout")
 
 var configureWhatsApp sync.Once
 
@@ -120,6 +130,13 @@ func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, h
 		client: whatsmeow.NewClient(device, nil), container: container, chatDB: db,
 		statusCtx: statusCtx, cancelStatus: cancelStatus, recordTextHistory: recordTextHistory,
 		historyTTL: historyTTL, syncTextHistory: recordTextHistory && syncInitial,
+		ended: make(chan struct{}, 1),
+	}
+	// InitialAutoReconnect stays off: Connect would report success while offline, and the
+	// session manager already retries the first connection.
+	whatsapp.client.AutoReconnectHook = func(error) bool {
+		whatsapp.client.AutoReconnectErrors = min(whatsapp.client.AutoReconnectErrors, int(autoReconnectMaxDelay/autoReconnectStep))
+		return true
 	}
 	if historyRetentionEnabled {
 		if _, err := whatsapp.sweepTextHistory(ctx, time.Now().Add(-historyTTL)); err != nil {
@@ -145,18 +162,90 @@ func (w *WhatsApp) Connect(ctx context.Context, session domain.Session) error {
 	w.session = session.Name
 	if w.client.Store.ID == nil {
 		w.clearStatusesLocked()
-		err := w.startPairingLocked()
+		err := w.startPairingLocked(ctx)
 		w.mu.Unlock()
+		if err != nil {
+			// An abandoned QR channel keeps listening and would disconnect the next attempt.
+			// Event dispatch can hold the handler list while waiting for w.mu, so reset it unlocked.
+			w.client.RemoveEventHandlers()
+			w.client.AddEventHandler(w.handleEvent)
+		}
 		return err
 	}
 	w.mu.Unlock()
-	if err := w.client.Connect(); err != nil {
+	select {
+	case <-w.ended:
+	default:
+	}
+	cancelSocket, err := w.openSocket(ctx)
+	if err != nil {
 		return fmt.Errorf("connect WhatsApp: %w", err)
 	}
-	if !w.client.WaitForConnection(connectionTimeout) {
-		return errors.New("WhatsApp connection timeout")
+	w.mu.Lock()
+	w.keepSocketLocked(cancelSocket)
+	w.mu.Unlock()
+	return w.waitForLogin(ctx)
+}
+
+// openSocket connects to WhatsApp. Canceling ctx or taking too long aborts the attempt.
+// Once open, the socket and whatsmeow's own reconnections last until the returned cancel,
+// which is nil when the socket was already open.
+func (w *WhatsApp) openSocket(ctx context.Context) (context.CancelFunc, error) {
+	socketCtx, cancel := context.WithCancel(context.Background())
+	detach := context.AfterFunc(ctx, cancel)
+	timeout := time.AfterFunc(connectionTimeout, cancel)
+	err := w.client.ConnectContext(socketCtx)
+	timedOut, canceled := !timeout.Stop(), !detach()
+	if err == nil && !timedOut && !canceled {
+		return cancel, nil
 	}
-	return nil
+	cancel()
+	if err == nil {
+		w.client.Disconnect()
+	}
+	switch {
+	case canceled:
+		return nil, ctx.Err()
+	case errors.Is(err, whatsmeow.ErrAlreadyConnected):
+		return nil, nil
+	case timedOut:
+		return nil, errConnectionTimeout
+	case errors.Is(err, waStore.ErrDeviceDeleted):
+		return nil, fmt.Errorf("%w: %w", ErrCannotReconnect, err)
+	}
+	return nil, err
+}
+
+func (w *WhatsApp) keepSocketLocked(cancel context.CancelFunc) {
+	if cancel == nil {
+		return
+	}
+	if w.cancelSocket != nil {
+		time.AfterFunc(connectionTimeout, w.cancelSocket)
+	}
+	w.cancelSocket = cancel
+}
+
+func (w *WhatsApp) waitForLogin(ctx context.Context) error {
+	connected := make(chan bool, 1)
+	go func() { connected <- w.client.WaitForConnection(connectionTimeout) }()
+	select {
+	case ok := <-connected:
+		if ok {
+			return nil
+		}
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	// whatsmeow stops waiting right before it reports a permanent disconnect.
+	select {
+	case <-w.ended:
+		return ErrCannotReconnect
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Second):
+		return errConnectionTimeout
+	}
 }
 
 func (w *WhatsApp) SetEventHandler(handler domain.EventHandler) {
@@ -176,14 +265,32 @@ func (w *WhatsApp) Disconnect(ctx context.Context, _ domain.Session) error {
 		return err
 	}
 	w.mu.Lock()
+	cancelSocket := w.releaseSocketLocked()
 	if w.pairCancel != nil {
 		w.pairCancel()
 		w.pairCancel = nil
 	}
 	w.qrCode = ""
 	w.client.Disconnect()
+	// Received messages may still be in progress; give them time before ending the socket context.
+	time.AfterFunc(connectionTimeout, cancelSocket)
 	w.mu.Unlock()
 	return nil
+}
+
+// releaseSocketLocked returns the function that ends whatsmeow's reconnections, to call after
+// disconnecting. Before the first login no message is in progress, so a pending dial is aborted
+// right away instead of holding the disconnect.
+func (w *WhatsApp) releaseSocketLocked() context.CancelFunc {
+	cancel := w.cancelSocket
+	w.cancelSocket = nil
+	if cancel == nil {
+		return func() {}
+	}
+	if w.pairCancel == nil && w.client.Store.ID != nil && !w.client.IsLoggedIn() {
+		cancel()
+	}
+	return cancel
 }
 
 func (w *WhatsApp) Logout(ctx context.Context, session domain.Session) (err error) {
@@ -944,6 +1051,10 @@ func (w *WhatsApp) handleEvent(event any) {
 	case *events.Disconnected:
 		w.emitStatus(domain.SessionStarting)
 	case events.PermanentDisconnect:
+		select {
+		case w.ended <- struct{}{}:
+		default:
+		}
 		w.emitStatus(domain.SessionFailed)
 	}
 }
@@ -1162,6 +1273,7 @@ func (w *WhatsApp) Close() error {
 	w.mu.Lock()
 	w.loggingOut = true
 	w.clearStatusesLocked()
+	cancelSocket := w.releaseSocketLocked()
 	if w.pairCancel != nil {
 		w.pairCancel()
 	}
@@ -1169,6 +1281,7 @@ func (w *WhatsApp) Close() error {
 	w.mu.Unlock()
 	w.client.Disconnect()
 	w.incoming.Wait()
+	cancelSocket()
 	w.pollMu.Lock()
 	for _, vote := range w.pendingPollVotes {
 		vote.timer.Stop()
@@ -1178,7 +1291,7 @@ func (w *WhatsApp) Close() error {
 	return w.container.Close()
 }
 
-func (w *WhatsApp) startPairingLocked() error {
+func (w *WhatsApp) startPairingLocked(ctx context.Context) error {
 	if w.pairCancel != nil {
 		return nil
 	}
@@ -1188,10 +1301,12 @@ func (w *WhatsApp) startPairingLocked() error {
 		cancel()
 		return fmt.Errorf("create QR channel: %w", err)
 	}
-	if err := w.client.Connect(); err != nil {
+	cancelSocket, err := w.openSocket(ctx)
+	if err != nil {
 		cancel()
 		return fmt.Errorf("connect for pairing: %w", err)
 	}
+	w.keepSocketLocked(cancelSocket)
 	w.pairCancel = cancel
 	go w.cacheQRCodes(pairCtx, qrChannel)
 	return nil

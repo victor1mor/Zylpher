@@ -71,7 +71,7 @@ func (p *WhatsAppPool) SetEventHandler(handler domain.EventHandler) {
 func (p *WhatsAppPool) Connect(ctx context.Context, session domain.Session) error {
 	client, err := p.client(ctx, session.Name)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrCannotReconnect, err)
 	}
 	return client.Connect(ctx, session)
 }

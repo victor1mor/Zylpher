@@ -1,5 +1,24 @@
 # Changelog do Zylpher
 
+## Não publicado
+
+### Correções
+
+- Uma sessão que estava ativa agora volta sozinha quando a rede volta, mesmo
+  que o programa tenha subido sem rede. Antes, ela virava `FAILED` na primeira
+  tentativa e só voltava com um `start` manual.
+- Enquanto não conecta, a sessão fica em `STARTING` e tenta de novo depois de
+  2, 4, 8, 16 e 32 segundos, e então a cada minuto. O mesmo limite de um
+  minuto vale para quedas de rede com o programa já no ar.
+- Aparelho desvinculado ou desconexão permanente encerra as tentativas e a
+  sessão vira `FAILED`. `stop`, `logout` e o encerramento do programa também
+  cancelam as tentativas.
+- A API abre sem esperar a reconexão. Por isso, ao reiniciar, uma sessão ativa
+  aparece em `STARTING` até conectar e envia os eventos `session.status` de
+  `STARTING` e `WORKING`. O formato da API e dos webhooks não mudou.
+- Uma sessão que a versão anterior já deixou em `FAILED` ou `STOPPED` precisa
+  de um `start` manual, uma única vez.
+
 ## v1.3.0 — 16/12/2026
 
 ### Alterações incompatíveis
