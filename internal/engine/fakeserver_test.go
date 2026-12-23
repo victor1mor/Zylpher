@@ -29,6 +29,7 @@ import (
 	"go.mau.fi/whatsmeow/socket"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"go.mau.fi/whatsmeow/util/gcmutil"
 	"go.mau.fi/whatsmeow/util/keys"
 	"google.golang.org/protobuf/proto"
@@ -65,9 +66,9 @@ type fakeServer struct {
 
 	mu    sync.Mutex
 	dials int
-	// silent holds every dial until its context ends.
-	silent bool
-	peers  map[*fakePeer]bool
+	// silent holds every dial until its context ends. refuse fails them right away.
+	silent, refuse bool
+	peers          map[*fakePeer]bool
 }
 
 type fakePeer struct {
@@ -114,8 +115,11 @@ func newFakeServer(t *testing.T) *fakeServer {
 func (s *fakeServer) dial(ctx context.Context, _, _ string) (net.Conn, error) {
 	s.mu.Lock()
 	s.dials++
-	silent := s.silent
+	silent, refuse := s.silent, s.refuse
 	s.mu.Unlock()
+	if refuse {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
+	}
 	if silent {
 		select {
 		case <-ctx.Done():
@@ -139,21 +143,36 @@ func (s *fakeServer) dialed() int {
 	return s.dials
 }
 
+// send delivers a node on every connection.
+func (s *fakeServer) send(node waBinary.Node) {
+	for _, peer := range s.connections() {
+		peer.send(node)
+	}
+}
+
 // drop closes every connection, after a stream error when code is not empty.
 func (s *fakeServer) drop(code string) {
+	if code != "" {
+		s.send(streamError(code))
+		time.Sleep(50 * time.Millisecond)
+	}
+	for _, peer := range s.connections() {
+		_ = peer.conn.CloseNow()
+	}
+}
+
+func (s *fakeServer) connections() []*fakePeer {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	peers := make([]*fakePeer, 0, len(s.peers))
 	for peer := range s.peers {
 		peers = append(peers, peer)
 	}
-	s.mu.Unlock()
-	for _, peer := range peers {
-		if code != "" {
-			peer.send(waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": code}})
-			time.Sleep(50 * time.Millisecond)
-		}
-		_ = peer.conn.CloseNow()
-	}
+	return peers
+}
+
+func streamError(code string) waBinary.Node {
+	return waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": code}}
 }
 
 // newWhatsApp returns a client paired with a synthetic device that can only reach the server.
@@ -337,7 +356,7 @@ func TestReleaseAbortsSilentDialAfterDrop(t *testing.T) {
 			waitUntil(t, "the drop is reported", func() bool {
 				w.mu.Lock()
 				defer w.mu.Unlock()
-				return w.reconnecting
+				return w.down
 			})
 			done := make(chan error, 1)
 			go func() { done <- release(w) }()
@@ -443,10 +462,68 @@ func TestRemovedDevicePairsAgainAfterLogoutOrRestart(t *testing.T) {
 	}
 }
 
+func TestNewPairingForgetsAnEarlierRefusal(t *testing.T) {
+	server := newFakeServer(t)
+	w, err := NewWhatsApp(t.Context(), filepath.Join(t.TempDir(), "whatsapp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Close() })
+	server.route(w)
+	w.handleEvent(&events.ClientOutdated{})
+	if err := w.Connect(t.Context(), domain.Session{Name: "default"}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "a QR code", func() bool {
+		_, ready, _ := w.QRCode(t.Context(), domain.Session{})
+		return ready
+	})
+	server.drop("")
+	waitUntil(t, "the pairing ends and a new start is possible", func() bool {
+		status, _ := w.Status(t.Context(), domain.Session{})
+		return status == domain.SessionStopped
+	})
+}
+
 func TestPackageCannotReachTheRealNetwork(t *testing.T) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	_, err := transport.DialContext(t.Context(), "tcp", "web.whatsapp.com:443")
 	if err == nil || !strings.Contains(err.Error(), "must not reach") {
 		t.Fatalf("dial = %v, want a refusal", err)
+	}
+}
+
+// The exported names below let the engine_test package drive the session manager over this server.
+type FakeServer = fakeServer
+
+var NewFakeServer = newFakeServer
+
+func (s *fakeServer) SetSilent(silent bool) { s.set(func(s *fakeServer) { s.silent = silent }) }
+func (s *fakeServer) SetRefuse(refuse bool) { s.set(func(s *fakeServer) { s.refuse = refuse }) }
+func (s *fakeServer) Dialed() int           { return s.dialed() }
+func (s *fakeServer) Drop()                 { s.drop("") }
+func (s *fakeServer) SendStreamError(code string) {
+	s.send(streamError(code))
+}
+
+// Fail answers like a refused login and ends the connection.
+func (s *fakeServer) Fail(reason string) {
+	s.send(waBinary.Node{Tag: "failure", Attrs: waBinary.Attrs{"reason": reason}})
+	time.Sleep(50 * time.Millisecond)
+	s.drop("")
+}
+
+// Client returns the pool's client for name, routed to the server and, when pair is set, given a
+// synthetic device.
+func (s *fakeServer) Client(t *testing.T, pool *WhatsAppPool, name string, pair bool) {
+	t.Helper()
+	w, err := pool.client(t.Context(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pair {
+		s.pair(t, w)
+	} else {
+		s.route(w)
 	}
 }

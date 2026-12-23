@@ -187,9 +187,21 @@ func TestStatusKeepsDroppedSessionActive(t *testing.T) {
 			t.Fatalf("status during a drop = %s, want %s", got, domain.SessionStarting)
 		}
 		end(w)
-		if got := status(w); got != domain.SessionStopped {
-			t.Fatalf("status after %s = %s, want %s", name, got, domain.SessionStopped)
+		// After a permanent disconnect the manager keeps FAILED; the engine must not report STOPPED,
+		// which would be saved over a session nobody stopped.
+		want := domain.SessionStopped
+		if name == "permanent disconnect" {
+			want = domain.SessionStarting
 		}
+		if got := status(w); got != want {
+			t.Fatalf("status after %s = %s, want %s", name, got, want)
+		}
+	}
+	// Right after the scan there is no login yet, and the restart of the stream may fail.
+	scanned := newOfflineWhatsApp(t, false, noNetwork)
+	scanned.handleEvent(&events.PairSuccess{})
+	if got := status(scanned); got != domain.SessionStarting {
+		t.Fatalf("status after the scan = %s, want %s", got, domain.SessionStarting)
 	}
 	// An unpaired device is not reconnected, so the caller can ask for a new QR code.
 	w := newOfflineWhatsApp(t, false, noNetwork)

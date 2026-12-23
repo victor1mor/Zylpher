@@ -129,7 +129,8 @@ func (m *Manager) Refresh(ctx context.Context, name string) (domain.Session, err
 		return domain.Session{}, domain.ErrNotFound
 	}
 	// Between reconnection attempts the engine reports STOPPED, which is not the session's state.
-	if m.manualStops[name] || m.loggingOut[name] || m.reconnections[name] != nil {
+	// A failure stays until the session is started or stopped, whatever the engine says.
+	if m.manualStops[name] || m.loggingOut[name] || m.reconnections[name] != nil || session.Status == domain.SessionFailed {
 		return session, nil
 	}
 	status, err := m.engine.Status(ctx, session)

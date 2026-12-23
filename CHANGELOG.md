@@ -14,6 +14,11 @@
   um minuto enquanto a conexão não abre. Se a conexão abre e o WhatsApp recusa
   o login por instabilidade, a espera cresce 2 segundos por tentativa, sem esse
   limite, até o login voltar.
+- Consultar uma sessão já pareada não apaga mais o estado dela. Durante uma
+  queda ela continua `STARTING`, e uma sessão em `FAILED` continua `FAILED`.
+  Antes, a consulta podia responder `WORKING` com a rede fora, ou gravar
+  `STOPPED`, e a sessão não voltava no próximo início. No pareamento nada
+  mudou: quando o QR vence, é a consulta que grava `STOPPED`.
 - Aparelho desvinculado ou desconexão permanente encerra as tentativas e a
   sessão vira `FAILED`. `stop`, `logout` e o encerramento do programa também
   cancelam as tentativas, sem esperar uma conexão que não responde.
