@@ -49,6 +49,9 @@ func (f *Fake) Logout(ctx context.Context, session domain.Session) error {
 	return f.Disconnect(ctx, session)
 }
 
+// Linked is always true: the fake engine has no pairing step.
+func (f *Fake) Linked(string) bool { return true }
+
 func (f *Fake) Status(ctx context.Context, session domain.Session) (domain.SessionStatus, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err

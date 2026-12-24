@@ -20,6 +20,11 @@ const (
 	reconnectMaxDelay = time.Minute
 )
 
+// How often the linked active sessions are checked, and how long after it was last seen working
+// the manager takes a session over. The limit is just under three checks, so an offline session
+// gets at least a minute to come back on its own. Variables so tests can shorten them.
+var WatchInterval, StuckLimit = 30 * time.Second, 85 * time.Second
+
 // reconnection is the background work that brings back one session active before a restart.
 type reconnection struct {
 	cancel context.CancelFunc
@@ -39,6 +44,7 @@ type Manager struct {
 
 	reconnectCtx  context.Context
 	reconnections map[string]*reconnection
+	watched       chan struct{} // closed when the watcher ends
 }
 
 func NewManager() *Manager {
@@ -213,6 +219,10 @@ func (m *Manager) ReconnectActive(ctx context.Context) error {
 	defer m.mu.Unlock()
 
 	m.reconnectCtx = ctx
+	if m.watched == nil {
+		m.watched = make(chan struct{})
+		go m.watch(ctx, m.watched)
+	}
 	var failures []error
 	for _, session := range m.sortedSessionsLocked() {
 		switch session.Status {
@@ -233,6 +243,13 @@ func (m *Manager) ReconnectActive(ctx context.Context) error {
 // While offline that only happens after the ReconnectActive context is canceled.
 func (m *Manager) WaitReconnections() {
 	m.mu.RLock()
+	ctx, watched := m.reconnectCtx, m.watched
+	m.mu.RUnlock()
+	// The watcher uses the engine and starts attempts, so it has to end first.
+	if ctx != nil && ctx.Err() != nil {
+		<-watched
+	}
+	m.mu.RLock()
 	pending := make([]*reconnection, 0, len(m.reconnections))
 	for _, r := range m.reconnections {
 		pending = append(pending, r)
@@ -240,6 +257,57 @@ func (m *Manager) WaitReconnections() {
 	m.mu.RUnlock()
 	for _, r := range pending {
 		<-r.done
+	}
+}
+
+// watch brings the saved status of the linked active sessions back to the truth. A status report
+// can be lost or arrive out of order, and whatsmeow can give up without reporting.
+func (m *Manager) watch(ctx context.Context, done chan<- struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(WatchInterval)
+	// fine holds, for each linked session, the last check that did not find it offline.
+	fine := make(map[string]time.Time)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		sessions, _ := m.List(ctx)
+		for _, session := range sessions {
+			m.check(ctx, session, fine)
+		}
+	}
+}
+
+// check asks the engine without holding the manager, which must not wait for a busy client.
+func (m *Manager) check(ctx context.Context, seen domain.Session, fine map[string]time.Time) {
+	name := seen.Name
+	if seen.Status != domain.SessionWorking && seen.Status != domain.SessionStarting || !m.engine.Linked(name) {
+		// A session linked again later, such as by a new pairing, gets the whole limit.
+		delete(fine, name)
+		return
+	}
+	status, err := m.engine.Status(ctx, seen)
+	// Nobody stopped the session, so STOPPED is never saved here.
+	if err != nil || status == domain.SessionStopped {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// The answer is stale if the session changed while the engine was asked.
+	if ctx.Err() != nil || m.sessions[name] != seen || m.manualStops[name] || m.loggingOut[name] || m.reconnections[name] != nil {
+		return
+	}
+	if status == domain.SessionWorking || fine[name].IsZero() {
+		fine[name] = time.Now()
+	}
+	if status != seen.Status {
+		if _, err := m.setStatusLocked(ctx, seen, status); err != nil {
+			slog.Warn("failed to persist engine status", "session", name, "error", err)
+		}
+	} else if status == domain.SessionStarting && time.Since(fine[name]) >= StuckLimit {
+		m.startReconnectionLocked(seen)
 	}
 }
 
@@ -292,6 +360,8 @@ func (m *Manager) reconnect(ctx context.Context, session domain.Session) {
 		case attempt == 1:
 			slog.Warn("WhatsApp session is offline, retrying in background", "session", session.Name, "error", err)
 		}
+		// Saving STARTING may have failed before, so record it again while offline.
+		m.finishReconnection(ctx, session.Name, domain.SessionStarting)
 		select {
 		case <-ctx.Done():
 			return

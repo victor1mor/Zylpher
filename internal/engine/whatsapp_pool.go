@@ -130,6 +130,11 @@ func (p *WhatsAppPool) Status(ctx context.Context, session domain.Session) (doma
 	return client.Status(ctx, session)
 }
 
+func (p *WhatsAppPool) Linked(name string) bool {
+	client := p.existing(name)
+	return client != nil && client.Linked(name)
+}
+
 func (p *WhatsAppPool) QRCode(ctx context.Context, session domain.Session) (string, bool, error) {
 	client := p.existing(session.Name)
 	if client == nil {

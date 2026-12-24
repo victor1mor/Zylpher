@@ -130,6 +130,9 @@ o estado da sessão. Em `STARTING`, repita o comando do QR. Em `STOPPED` ou
 `FAILED`, solicite `start` de novo. Depois do pareamento, a consulta abaixo
 deve retornar `WORKING`.
 
+Se o aparelho foi desvinculado no celular, a sessão fica em `FAILED` e um
+`start` sozinho falha. Peça `logout` antes do `start` para parear de novo.
+
 ```bash
 curl -fsS -H "$auth" "$base/sessions/default"
 ```

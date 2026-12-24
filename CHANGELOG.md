@@ -10,10 +10,13 @@
 - Enquanto não conecta, a sessão fica em `STARTING`. Quando o programa sobe e
   a conexão não abre, ele tenta de novo depois de 2, 4, 8, 16 e 32 segundos, e
   então a cada minuto.
-- Com o programa já no ar, a espera entre tentativas também para de crescer em
-  um minuto enquanto a conexão não abre. Se a conexão abre e o WhatsApp recusa
-  o login por instabilidade, a espera cresce 2 segundos por tentativa, sem esse
-  limite, até o login voltar.
+- Com o programa já no ar, quem tenta primeiro é o whatsmeow. Se a sessão
+  seguir sem conexão, o Zylpher assume as tentativas depois de um a dois
+  minutos, com a mesma espera de até um minuto entre elas.
+- A cada 30 segundos o programa confere sozinho as sessões pareadas e ativas, e
+  corrige o estado gravado. Antes, uma falha ao gravar `sessions.json`, avisos
+  fora de ordem ou uma troca de conexão pedida pelo WhatsApp que falhava podiam
+  deixar a sessão presa em `STARTING`, sem enviar, até alguém agir.
 - Consultar uma sessão já pareada não apaga mais o estado dela. Durante uma
   queda ela continua `STARTING`, e uma sessão em `FAILED` continua `FAILED`.
   Antes, a consulta podia responder `WORKING` com a rede fora, ou gravar

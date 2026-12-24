@@ -323,6 +323,8 @@ func (failingEngine) Disconnect(context.Context, domain.Session) error {
 	return nil
 }
 
+func (failingEngine) Linked(string) bool { return false }
+
 func (failingEngine) Status(context.Context, domain.Session) (domain.SessionStatus, error) {
 	return domain.SessionStopped, nil
 }

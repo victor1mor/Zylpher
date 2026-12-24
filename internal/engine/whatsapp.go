@@ -414,6 +414,13 @@ func (w *WhatsApp) Status(ctx context.Context, _ domain.Session) (domain.Session
 	return domain.SessionStopped, nil
 }
 
+// Linked is false while pairing, so nothing done for a linked session can start a new QR code.
+func (w *WhatsApp) Linked(string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.linked && !w.released
+}
+
 func (w *WhatsApp) QRCode(ctx context.Context, _ domain.Session) (string, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return "", false, err

@@ -17,6 +17,8 @@ type Engine interface {
 	Logout(ctx context.Context, session domain.Session) error
 	DeleteCredentials(name string) error
 	Status(ctx context.Context, session domain.Session) (domain.SessionStatus, error)
+	// Linked reports whether the engine holds a connection, up or down, for a paired device.
+	Linked(name string) bool
 	QRCode(ctx context.Context, session domain.Session) (string, bool, error)
 	SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error)
 	EditText(ctx context.Context, session domain.Session, chat, id, text string) error

@@ -66,9 +66,13 @@ type fakeServer struct {
 
 	mu    sync.Mutex
 	dials int
-	// silent holds every dial until its context ends. refuse fails them right away.
+	// silent holds every dial until its context ends or silent is lifted. refuse fails them
+	// right away.
 	silent, refuse bool
-	peers          map[*fakePeer]bool
+	lifted         chan struct{}
+	// trying and peak count the connection attempts in progress, now and at most.
+	trying, peak int
+	peers        map[*fakePeer]bool
 }
 
 type fakePeer struct {
@@ -78,7 +82,10 @@ type fakePeer struct {
 
 func newFakeServer(t *testing.T) *fakeServer {
 	t.Helper()
-	server := &fakeServer{static: keys.NewKeyPair(), closed: make(chan struct{}), peers: make(map[*fakePeer]bool)}
+	server := &fakeServer{
+		static: keys.NewKeyPair(), closed: make(chan struct{}), lifted: make(chan struct{}),
+		peers: make(map[*fakePeer]bool),
+	}
 	intermediate := keys.NewKeyPair()
 	certificate := func(serial, issuer uint32, key, signer *keys.KeyPair) *waCert.CertChain_NoiseCertificate {
 		details, err := proto.Marshal(&waCert.CertChain_NoiseCertificate_Details{
@@ -115,7 +122,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 func (s *fakeServer) dial(ctx context.Context, _, _ string) (net.Conn, error) {
 	s.mu.Lock()
 	s.dials++
-	silent, refuse := s.silent, s.refuse
+	silent, refuse, lifted := s.silent, s.refuse, s.lifted
 	s.mu.Unlock()
 	if refuse {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
@@ -126,6 +133,8 @@ func (s *fakeServer) dial(ctx context.Context, _, _ string) (net.Conn, error) {
 			return nil, ctx.Err()
 		case <-s.closed:
 			return nil, net.ErrClosed
+		case <-lifted:
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
 		}
 	}
 	return new(net.Dialer).DialContext(ctx, "tcp", s.addr)
@@ -207,9 +216,24 @@ func (s *fakeServer) pair(t *testing.T, w *WhatsApp) {
 
 // route sends a client to the server. An unpaired device dials with the pre-login client.
 func (s *fakeServer) route(w *WhatsApp) {
-	client := &http.Client{Transport: &http.Transport{DialContext: s.dial, DialTLSContext: s.dial}}
+	client := &http.Client{Transport: s.count(&http.Transport{DialContext: s.dial, DialTLSContext: s.dial})}
 	w.client.SetWebsocketHTTPClient(client)
 	w.client.SetPreLoginHTTPClient(client)
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(request *http.Request) (*http.Response, error) { return f(request) }
+
+func (s *fakeServer) count(next http.RoundTripper) http.RoundTripper {
+	return roundTripper(func(request *http.Request) (*http.Response, error) {
+		s.set(func(s *fakeServer) {
+			s.trying++
+			s.peak = max(s.peak, s.trying)
+		})
+		defer s.set(func(s *fakeServer) { s.trying-- })
+		return next.RoundTrip(request)
+	})
 }
 
 func (s *fakeServer) connect(t *testing.T) *WhatsApp {
@@ -498,12 +522,33 @@ type FakeServer = fakeServer
 
 var NewFakeServer = newFakeServer
 
-func (s *fakeServer) SetSilent(silent bool) { s.set(func(s *fakeServer) { s.silent = silent }) }
+func (s *fakeServer) SetSilent(silent bool) {
+	s.set(func(s *fakeServer) {
+		if s.silent && !silent {
+			close(s.lifted)
+			s.lifted = make(chan struct{})
+		}
+		s.silent = silent
+	})
+}
 func (s *fakeServer) SetRefuse(refuse bool) { s.set(func(s *fakeServer) { s.refuse = refuse }) }
 func (s *fakeServer) Dialed() int           { return s.dialed() }
 func (s *fakeServer) Drop()                 { s.drop("") }
 func (s *fakeServer) SendStreamError(code string) {
 	s.send(streamError(code))
+}
+
+// PeakAttempts is the largest number of connection attempts that were in progress at once.
+func (s *fakeServer) PeakAttempts() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.peak
+}
+
+// LateDisconnected delivers whatsmeow's "disconnected" event after the session is already back,
+// which happens when the goroutine that carries it runs late.
+func (s *fakeServer) LateDisconnected(pool *WhatsAppPool, name string) {
+	pool.existing(name).handleEvent(&events.Disconnected{})
 }
 
 // Fail answers like a refused login and ends the connection.
