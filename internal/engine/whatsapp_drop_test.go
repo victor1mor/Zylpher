@@ -27,11 +27,12 @@ func TestSendSurvivesDrop(t *testing.T) {
 				t.Fatal(err)
 			}
 			server.set(func(s *fakeServer) { s.unanswered = 1 })
-			sent := make(chan error, 1)
-			go func() {
+			send := func() error {
 				_, err := w.SendText(t.Context(), domain.Session{Name: "default"}, domain.TextMessageRequest{To: "300000000000@lid", Text: "oi"})
-				sent <- err
-			}()
+				return err
+			}
+			sent := make(chan error, 1)
+			go func() { sent <- send() }()
 			waitUntil(t, "the message and its privacy token reach the server", func() bool {
 				server.mu.Lock()
 				defer server.mu.Unlock()
@@ -40,6 +41,8 @@ func TestSendSurvivesDrop(t *testing.T) {
 			start := time.Now()
 			server.drop("")
 			waitUntil(t, "the client notices the drop", func() bool { return !w.client.IsConnected() })
+			// Dialing at once can replace the socket before the client reports that it dropped.
+			time.Sleep(200 * time.Millisecond)
 			if offline {
 				server.SetRefuse(true)
 				if err := w.client.Connect(); err == nil {
@@ -61,6 +64,14 @@ func TestSendSurvivesDrop(t *testing.T) {
 			}
 			if got := server.messages(); len(got) != 2 || got[0] != got[1] {
 				t.Fatalf("messages at the server = %v, want the same one twice", got)
+			}
+			// A "disconnected" handler that waited for the send would run only now, after the login.
+			time.Sleep(200 * time.Millisecond)
+			if status, err := w.Status(t.Context(), domain.Session{}); err != nil || status != domain.SessionWorking {
+				t.Fatalf("status after the send = %s, %v, want %s", status, err, domain.SessionWorking)
+			}
+			if err := send(); err != nil {
+				t.Fatalf("next SendText: %v", err)
 			}
 		})
 	}
@@ -184,6 +195,28 @@ func TestConnectedAfterStopIsNotWorking(t *testing.T) {
 	case status := <-reports:
 		t.Fatalf("reported %s after the socket was given up", status)
 	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// A report waiting its turn says the status of when it goes out, not of the event behind it.
+func TestQueuedReportSaysTheStatusOfThatMoment(t *testing.T) {
+	w := newFakeServer(t).connect(t)
+	reports := make(chan domain.SessionStatus, 10)
+	w.SetStatusHandler(func(_ context.Context, _ string, status domain.SessionStatus) { reports <- status })
+	w.reporting.Lock()
+	w.handleEvent(&events.Disconnected{})
+	time.Sleep(100 * time.Millisecond) // the report is queued before the login is back
+	w.handleEvent(&events.Connected{})
+	w.reporting.Unlock()
+	for range 2 {
+		select {
+		case status := <-reports:
+			if status != domain.SessionWorking {
+				t.Fatalf("reported %s, want %s", status, domain.SessionWorking)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a report is missing")
+		}
 	}
 }
 

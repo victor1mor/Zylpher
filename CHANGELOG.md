@@ -32,8 +32,9 @@
   `start` também serve.
 - Um envio que espera a confirmação quando a conexão cai é repetido, como a
   mesma mensagem, se a conexão voltar em até 5 segundos. Se não voltar, o
-  pedido falha, mas a mensagem pode ter chegado: confira antes de enviar de
-  novo.
+  pedido falha. Se é o WhatsApp que pede a troca de conexão (código 515), o
+  pedido pode falhar na hora. Nos dois casos a mensagem pode ter chegado:
+  confira antes de enviar de novo.
 - A API abre sem esperar a reconexão. Por isso, ao reiniciar, uma sessão ativa
   aparece em `STARTING` até conectar e envia os eventos `session.status` de
   `STARTING` e `WORKING`. O formato da API e dos webhooks não mudou.
