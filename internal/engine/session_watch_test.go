@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,27 +68,55 @@ func TestWatchSavesStatusAfterFailedWrite(t *testing.T) {
 	p.waitSaved(domain.SessionWorking)
 }
 
-// The Zylpher reports each status in its own goroutine, so "dropped" can arrive after "back".
-func TestWatchCorrectsStatusReportedLate(t *testing.T) {
+// A save that loses a race can leave STARTING on a good connection.
+func TestWatchCorrectsStaleStarting(t *testing.T) {
 	quickWatch(t, time.Hour)
 	server := engine.NewFakeServer(t)
 	p := working(t, server, t.TempDir())
-	back, late := make(chan struct{}), make(chan struct{})
+	if err := p.manager.ApplyEngineStatus(t.Context(), sessionName, domain.SessionStarting); err != nil {
+		t.Fatal(err)
+	}
+	p.waitSaved(domain.SessionWorking)
+	if got := server.Dialed(); got != 1 {
+		t.Fatalf("dials = %d, want 1: a good connection was replaced", got)
+	}
+}
+
+// Reports go out one at a time and say the status of that moment, so a slow "dropped" report
+// cannot land over "back". The watcher is left at its real pace, out of the way.
+func TestSlowReportDoesNotOverwriteANewerStatus(t *testing.T) {
+	server := engine.NewFakeServer(t)
+	p := working(t, server, t.TempDir())
+	entered, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	reports := make(chan domain.SessionStatus, 10)
 	p.onStatus(func(status domain.SessionStatus, apply func() error) {
-		if status == domain.SessionStarting {
-			<-back
-			defer close(late)
+		if !held.Swap(true) {
+			close(entered)
+			<-release
 		}
 		_ = apply()
-		if status == domain.SessionWorking {
-			close(back)
-		}
+		reports <- status
 	})
 	server.Drop()
-	<-late
-	p.waitSaved(domain.SessionWorking)
-	if got := server.Dialed(); got != 2 {
-		t.Fatalf("dials = %d, want 2: a good connection was replaced", got)
+	<-entered
+	p.wait("the engine is back", func() bool {
+		status, _ := p.pool.Status(t.Context(), domain.Session{Name: sessionName})
+		return status == domain.SessionWorking
+	})
+	time.Sleep(200 * time.Millisecond)
+	close(release)
+	var last domain.SessionStatus
+	for range 2 {
+		select {
+		case last = <-reports:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a report is missing")
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	if last != domain.SessionWorking || p.saved() != domain.SessionWorking {
+		t.Fatalf("last report = %s, saved = %s, want %s", last, p.saved(), domain.SessionWorking)
 	}
 }
 
@@ -266,8 +295,10 @@ func TestLateDisconnectedKeepsRefusedSessionFailed(t *testing.T) {
 			})
 			server.LateDisconnected(p.pool, sessionName)
 			time.Sleep(200 * time.Millisecond)
-			if len(reports) != 0 {
-				t.Fatalf("reported %s over FAILED", <-reports)
+			for len(reports) != 0 {
+				if got := <-reports; got != domain.SessionFailed {
+					t.Fatalf("reported %s over FAILED", got)
+				}
 			}
 			engineSays, err := p.pool.Status(t.Context(), domain.Session{Name: sessionName})
 			if err != nil || engineSays != domain.SessionFailed || p.saved() != domain.SessionFailed {

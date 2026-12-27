@@ -420,3 +420,35 @@ func TestReconnectionKeepsLoginThatArrivedAfterTheAnswer(t *testing.T) {
 		}
 	})
 }
+
+// refusedWhileGivingUp refuses the device just as the manager gives the attempt up.
+type refusedWhileGivingUp struct {
+	*engine.Fake
+	tries int
+}
+
+func (e *refusedWhileGivingUp) Connect(context.Context, domain.Session) error {
+	e.tries++
+	return errors.New("connection timeout")
+}
+
+func (e *refusedWhileGivingUp) Status(context.Context, domain.Session) (domain.SessionStatus, error) {
+	return domain.SessionFailed, nil
+}
+
+func TestReconnectionKeepsRefusalThatArrivedWhileGivingUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		eng := &refusedWhileGivingUp{Fake: engine.NewFake()}
+		manager, store := bootManager(t, eng, domain.SessionStarting)
+		if err := manager.ReconnectActive(ctx); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Hour)
+		wantStatus(t, manager, store, domain.SessionFailed)
+		if eng.tries != 1 {
+			t.Fatalf("attempts = %d, want 1: a refused session was dialed again", eng.tries)
+		}
+	})
+}

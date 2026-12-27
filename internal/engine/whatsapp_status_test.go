@@ -102,9 +102,12 @@ func TestStatusUpdates(t *testing.T) {
 	info.ID = "NEW"
 	receive(textMessage("sensitive"))
 	w.handleEvent(&events.LoggedOut{})
-	if len(w.statusUpdates) != 0 || w.statusExpiry != nil {
-		t.Fatal("remote logout retained the previous account's statuses")
-	}
+	// The cleanup runs apart from the event, which must not wait for the client's lock.
+	waitUntil(t, "the previous account's statuses are dropped on a remote logout", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return len(w.statusUpdates) == 0 && w.statusExpiry == nil
+	})
 	request = domain.StatusAction{ID: "STATUS", From: author.String(), Action: "reply", Text: "response"}
 	reply := statusResponse(w.client, author, request).GetExtendedTextMessage()
 	ref := reply.GetContextInfo()

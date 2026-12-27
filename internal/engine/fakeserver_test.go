@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,6 +73,12 @@ type fakeServer struct {
 	// mute opens connections and never answers their login.
 	mute   bool
 	lifted chan struct{}
+	// answers, when set, holds the answer to every question until it is closed.
+	answers chan struct{}
+	// unanswered messages are received and not acknowledged; received keeps the ID of each one.
+	unanswered int
+	tokens     int // privacy tokens answered
+	received   []string
 	// trying and peak count the connection attempts in progress, now and at most.
 	trying, peak int
 	peers        map[*fakePeer]bool
@@ -352,13 +359,77 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 		if data, err = waBinary.Unpack(data); err != nil {
 			continue
 		}
-		if node, err := waBinary.Unmarshal(data); err == nil && node.Tag == "iq" {
+		node, err := waBinary.Unmarshal(data)
+		if err != nil {
+			continue
+		}
+		switch node.Tag {
+		case "message":
+			if s.receive(fmt.Sprint(node.Attrs["id"])) {
+				peer.send(waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
+					"id": node.Attrs["id"], "class": "message", "from": types.ServerJID,
+					"t": strconv.FormatInt(time.Now().Unix(), 10),
+				}})
+			}
+		case "iq":
+			s.mu.Lock()
+			answers := s.answers
+			s.mu.Unlock()
+			if answers != nil {
+				select {
+				case <-answers:
+				case <-s.closed:
+					return
+				}
+			}
+			content := waBinary.Node{Tag: "count", Attrs: waBinary.Attrs{"value": "100"}}
+			if node.Attrs["xmlns"] == "usync" {
+				content = deviceLists(*node)
+			}
 			peer.send(waBinary.Node{
 				Tag: "iq", Attrs: waBinary.Attrs{"id": node.Attrs["id"], "type": "result", "from": types.ServerJID},
-				Content: []waBinary.Node{{Tag: "count", Attrs: waBinary.Attrs{"value": "100"}}},
+				Content: []waBinary.Node{content},
 			})
+			if node.Attrs["xmlns"] == "privacy" {
+				s.mu.Lock()
+				s.tokens++
+				s.mu.Unlock()
+			}
 		}
 	}
+}
+
+// receive records a message and reports whether to acknowledge it.
+func (s *fakeServer) receive(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.received = append(s.received, id)
+	if s.unanswered > 0 {
+		s.unanswered--
+		return false
+	}
+	return true
+}
+
+func (s *fakeServer) messages() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.received)
+}
+
+// deviceLists answers that every user asked about has a single device.
+func deviceLists(query waBinary.Node) waBinary.Node {
+	usync := query.GetChildByTag("usync")
+	list := usync.GetChildByTag("list")
+	var users []waBinary.Node
+	for _, user := range list.GetChildren() {
+		users = append(users, waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": user.Attrs["jid"]}, Content: []waBinary.Node{{
+			Tag: "devices", Content: []waBinary.Node{{
+				Tag: "device-list", Content: []waBinary.Node{{Tag: "device", Attrs: waBinary.Attrs{"id": "0"}}},
+			}},
+		}}})
+	}
+	return waBinary.Node{Tag: "usync", Content: []waBinary.Node{{Tag: "list", Content: users}}}
 }
 
 func waitUntil(t *testing.T, what string, condition func() bool) {
@@ -385,7 +456,7 @@ func TestReleaseAbortsSilentDialAfterDrop(t *testing.T) {
 			waitUntil(t, "the drop is reported", func() bool {
 				w.mu.Lock()
 				defer w.mu.Unlock()
-				return !w.online
+				return !w.online.Load()
 			})
 			done := make(chan error, 1)
 			go func() { done <- release(w) }()

@@ -18,6 +18,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/socket"
 	waStore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -379,6 +380,9 @@ func TestSendError(t *testing.T) {
 		want error
 	}{
 		{whatsmeow.ErrNotConnected, domain.ErrSessionNotWorking},
+		// The first write found the socket closed; the repeat after a drop may follow a delivery.
+		{fmt.Errorf("failed to send message node: %w", socket.ErrSocketClosed), domain.ErrSessionNotWorking},
+		{socket.ErrSocketClosed, socket.ErrSocketClosed},
 		{whatsmeow.ErrRecipientADJID, domain.ErrInvalidInput},
 		{whatsmeow.ErrMessageTimedOut, domain.ErrSendTimedOut},
 		{whatsmeow.ErrServerReturnedError, domain.ErrRemoteFailure},
