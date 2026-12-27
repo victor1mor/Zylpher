@@ -308,6 +308,8 @@ func (m *Manager) check(ctx context.Context, seen domain.Session, fine map[strin
 		}
 	} else if status == domain.SessionStarting && time.Since(fine[name]) >= StuckLimit {
 		m.startReconnectionLocked(seen)
+		// The limit counts again after the attempt.
+		delete(fine, name)
 	}
 }
 
@@ -360,8 +362,14 @@ func (m *Manager) reconnect(ctx context.Context, session domain.Session) {
 		case attempt == 1:
 			slog.Warn("WhatsApp session is offline, retrying in background", "session", session.Name, "error", err)
 		}
-		// Saving STARTING may have failed before, so record it again while offline.
+		// Record STARTING first, as saving it may have failed before, and only then ask: a login or
+		// a refusal that arrived while the attempt was giving up must not stay overwritten.
 		m.finishReconnection(ctx, session.Name, domain.SessionStarting)
+		now, err := m.engine.Status(ctx, session)
+		if err == nil && (now == domain.SessionWorking || now == domain.SessionFailed) {
+			m.finishReconnection(ctx, session.Name, now)
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return

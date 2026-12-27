@@ -126,6 +126,7 @@ func TestQueryKeepsFailedSession(t *testing.T) {
 			p := working(t, server, t.TempDir())
 			server.Fail(reason)
 			p.waitSaved(domain.SessionFailed)
+			server.Drop()
 			p.check(domain.SessionFailed)
 			started, err := p.manager.Start(t.Context(), sessionName)
 			if err != nil || started.Status != domain.SessionWorking {

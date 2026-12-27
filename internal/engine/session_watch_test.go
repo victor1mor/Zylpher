@@ -196,3 +196,143 @@ func TestWatchRespectsStopDuringTakeover(t *testing.T) {
 		t.Fatal("linked after stop")
 	}
 }
+
+// whatsmeow keeps its logged-in flag after a drop, so a new socket is not a login. Nothing says
+// WORKING until WhatsApp confirms it.
+func TestTakeoverDoesNotTrustTheOldLogin(t *testing.T) {
+	quickWatch(t, stuck)
+	server := engine.NewFakeServer(t)
+	p := working(t, server, t.TempDir())
+	server.SetMute(true)
+	server.Drop()
+	p.wait("the manager takes over", func() bool { return server.Dialed() == 3 })
+	time.Sleep(3 * stuck)
+	p.check(domain.SessionStarting)
+	server.SetMute(false)
+	server.Drop()
+	p.waitSaved(domain.SessionWorking)
+}
+
+// "Connected" can arrive after its connection is gone. Believing it hid the outage and made stop
+// wait for a silent dial.
+func TestLateConnectedIsNotBelieved(t *testing.T) {
+	quickWatch(t, time.Hour)
+	server := engine.NewFakeServer(t)
+	p := working(t, server, t.TempDir())
+	server.SetRefuse(true)
+	server.Drop()
+	p.waitSaved(domain.SessionStarting)
+	server.LateConnected(p.pool, sessionName)
+	time.Sleep(200 * time.Millisecond)
+	if saved, got := p.saved(), p.query(); got != domain.SessionStarting || saved != got {
+		t.Errorf("after a late connected: query = %s, saved = %s, want %s", got, saved, domain.SessionStarting)
+	}
+	dials := server.Dialed()
+	server.SetRefuse(false)
+	server.SetSilent(true)
+	p.wait("a silent dial", func() bool { return server.Dialed() > dials })
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.manager.Stop(context.Background(), sessionName)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		server.SetSilent(false)
+		<-done
+		t.Fatal("stop waited for the silent dial")
+	}
+}
+
+// A removed or refused device stays FAILED, whatever arrives late.
+func TestLateDisconnectedKeepsRefusedSessionFailed(t *testing.T) {
+	for _, reason := range []string{"401", "402"} {
+		t.Run(reason, func(t *testing.T) {
+			quickWatch(t, stuck)
+			server := engine.NewFakeServer(t)
+			p := working(t, server, t.TempDir())
+			server.Fail(reason)
+			p.waitSaved(domain.SessionFailed)
+			// whatsmeow deletes a removed device right after it reports the refusal.
+			time.Sleep(200 * time.Millisecond)
+			reports := make(chan domain.SessionStatus, 10)
+			p.onStatus(func(status domain.SessionStatus, apply func() error) {
+				_ = apply()
+				reports <- status
+			})
+			server.LateDisconnected(p.pool, sessionName)
+			time.Sleep(200 * time.Millisecond)
+			if len(reports) != 0 {
+				t.Fatalf("reported %s over FAILED", <-reports)
+			}
+			engineSays, err := p.pool.Status(t.Context(), domain.Session{Name: sessionName})
+			if err != nil || engineSays != domain.SessionFailed || p.saved() != domain.SessionFailed {
+				t.Fatalf("engine = %s, %v, saved = %s, want %s", engineSays, err, p.saved(), domain.SessionFailed)
+			}
+			// A report applied out of order leaves STARTING saved. The watcher puts FAILED back.
+			dials := server.Dialed()
+			if err := p.manager.ApplyEngineStatus(t.Context(), sessionName, domain.SessionStarting); err != nil {
+				t.Fatal(err)
+			}
+			p.waitSaved(domain.SessionFailed)
+			time.Sleep(3 * stuck)
+			if server.Dialed() != dials {
+				t.Fatalf("dials = %d, want %d: a refused session was dialed again", server.Dialed(), dials)
+			}
+		})
+	}
+}
+
+// After code 515 there is no "disconnected" event, and the single new dial may hang.
+func TestStopDoesNotWaitForSilentRestartOfTheStream(t *testing.T) {
+	server := engine.NewFakeServer(t)
+	p := working(t, server, t.TempDir())
+	server.SetSilent(true)
+	server.SendStreamError("515")
+	p.wait("the new dial", func() bool { return server.Dialed() == 2 })
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.manager.Stop(context.Background(), sessionName)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		server.SetSilent(false)
+		<-done
+		t.Fatal("stop waited for the silent dial")
+	}
+}
+
+// An old "connected" can also arrive with the next connection already open and not logged in yet.
+func TestLateConnectedDoesNotVouchForTheNextConnection(t *testing.T) {
+	quickWatch(t, time.Hour)
+	server := engine.NewFakeServer(t)
+	p := working(t, server, t.TempDir())
+	server.SetMute(true)
+	server.Drop()
+	p.wait("the next connection", func() bool { return server.Dialed() == 2 })
+	p.waitSaved(domain.SessionStarting)
+	time.Sleep(500 * time.Millisecond)
+	reports := make(chan domain.SessionStatus, 10)
+	p.onStatus(func(status domain.SessionStatus, apply func() error) {
+		_ = apply()
+		reports <- status
+	})
+	server.LateConnected(p.pool, sessionName)
+	time.Sleep(200 * time.Millisecond)
+	if len(reports) != 0 {
+		t.Fatalf("reported %s before the login", <-reports)
+	}
+	// The saved state comes first: a query corrects it.
+	if saved, got := p.saved(), p.query(); got != domain.SessionStarting || saved != got {
+		t.Fatalf("after a late connected: query = %s, saved = %s, want %s", got, saved, domain.SessionStarting)
+	}
+}

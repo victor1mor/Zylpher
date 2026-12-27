@@ -182,16 +182,16 @@ func TestStatusKeepsDroppedSessionActive(t *testing.T) {
 		"permanent disconnect": func(w *WhatsApp) { w.handleEvent(&events.LoggedOut{}) },
 	} {
 		w := newOfflineWhatsApp(t, true, noNetwork)
+		w.handleEvent(&events.PairSuccess{}) // the socket belongs to a paired device
 		w.handleEvent(&events.Disconnected{})
 		if got := status(w); got != domain.SessionStarting {
 			t.Fatalf("status during a drop = %s, want %s", got, domain.SessionStarting)
 		}
 		end(w)
-		// After a permanent disconnect the manager keeps FAILED; the engine must not report STOPPED,
-		// which would be saved over a session nobody stopped.
+		// STOPPED would be saved over a session nobody stopped.
 		want := domain.SessionStopped
 		if name == "permanent disconnect" {
-			want = domain.SessionStarting
+			want = domain.SessionFailed
 		}
 		if got := status(w); got != want {
 			t.Fatalf("status after %s = %s, want %s", name, got, want)

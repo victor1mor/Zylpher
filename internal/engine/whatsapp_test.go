@@ -359,14 +359,16 @@ func TestWhatsAppMapsConnectionEvents(t *testing.T) {
 	statuses := make(chan domain.SessionStatus, 1)
 	client.SetStatusHandler(func(_ context.Context, _ string, status domain.SessionStatus) { statuses <- status })
 
-	for event, want := range map[any]domain.SessionStatus{
-		&events.Connected{}:    domain.SessionWorking,
-		&events.Disconnected{}: domain.SessionStarting,
-		&events.LoggedOut{}:    domain.SessionFailed,
+	for _, step := range []struct {
+		event any
+		want  domain.SessionStatus
+	}{
+		{&events.Disconnected{}, domain.SessionStarting},
+		{&events.LoggedOut{}, domain.SessionFailed},
 	} {
-		client.handleEvent(event)
-		if got := <-statuses; got != want {
-			t.Fatalf("status = %s, want %s", got, want)
+		client.handleEvent(step.event)
+		if got := <-statuses; got != step.want {
+			t.Fatalf("status = %s, want %s", got, step.want)
 		}
 	}
 }

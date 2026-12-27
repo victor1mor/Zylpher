@@ -23,8 +23,10 @@
   `STOPPED`, e a sessão não voltava no próximo início. No pareamento nada
   mudou: quando o QR vence, é a consulta que grava `STOPPED`.
 - Aparelho desvinculado ou desconexão permanente encerra as tentativas e a
-  sessão vira `FAILED`. `stop`, `logout` e o encerramento do programa também
-  cancelam as tentativas, sem esperar uma conexão que não responde.
+  sessão vira `FAILED`. `stop` e o encerramento do programa cancelam as
+  tentativas sem esperar uma conexão que não responde. O `logout` também as
+  cancela, mas precisa falar com o WhatsApp: durante uma queda, ele espera a
+  conexão por até 30 segundos e falha.
 - Se o aparelho foi desvinculado no celular, um novo `start` sozinho falha. Peça
   `logout` e depois `start` para parear de novo. Reiniciar o programa e pedir
   `start` também serve.

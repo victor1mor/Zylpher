@@ -69,7 +69,9 @@ type fakeServer struct {
 	// silent holds every dial until its context ends or silent is lifted. refuse fails them
 	// right away.
 	silent, refuse bool
-	lifted         chan struct{}
+	// mute opens connections and never answers their login.
+	mute   bool
+	lifted chan struct{}
 	// trying and peak count the connection attempts in progress, now and at most.
 	trying, peak int
 	peers        map[*fakePeer]bool
@@ -209,7 +211,10 @@ func (s *fakeServer) pair(t *testing.T, w *WhatsApp) {
 	if err := device.Save(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// A client is made again to see the pairing, with the hooks of the production one.
+	old := w.client
 	w.client = whatsmeow.NewClient(device, nil)
+	w.client.AutoReconnectHook, w.client.GetClientPayload = old.AutoReconnectHook, old.GetClientPayload
 	w.client.AddEventHandler(w.handleEvent)
 	s.route(w)
 }
@@ -336,7 +341,7 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 			Tag: "iq", Attrs: waBinary.Attrs{"id": "pair", "type": "set", "from": types.ServerJID},
 			Content: []waBinary.Node{{Tag: "pair-device", Content: []waBinary.Node{{Tag: "ref", Content: []byte("synthetic-ref")}}}},
 		})
-	} else {
+	} else if !s.muted() {
 		peer.send(waBinary.Node{Tag: "success", Attrs: waBinary.Attrs{"t": strconv.FormatInt(time.Now().Unix(), 10)}})
 	}
 	for counter := uint32(0); ; counter++ {
@@ -380,7 +385,7 @@ func TestReleaseAbortsSilentDialAfterDrop(t *testing.T) {
 			waitUntil(t, "the drop is reported", func() bool {
 				w.mu.Lock()
 				defer w.mu.Unlock()
-				return w.down
+				return !w.online
 			})
 			done := make(chan error, 1)
 			go func() { done <- release(w) }()
@@ -502,6 +507,9 @@ func TestNewPairingForgetsAnEarlierRefusal(t *testing.T) {
 		_, ready, _ := w.QRCode(t.Context(), domain.Session{})
 		return ready
 	})
+	if status, err := w.Status(t.Context(), domain.Session{}); err != nil || status != domain.SessionStarting {
+		t.Fatalf("status while pairing = %s, %v, want %s", status, err, domain.SessionStarting)
+	}
 	server.drop("")
 	waitUntil(t, "the pairing ends and a new start is possible", func() bool {
 		status, _ := w.Status(t.Context(), domain.Session{})
@@ -551,11 +559,24 @@ func (s *fakeServer) LateDisconnected(pool *WhatsAppPool, name string) {
 	pool.existing(name).handleEvent(&events.Disconnected{})
 }
 
-// Fail answers like a refused login and ends the connection.
+// Fail answers like a refused login. The connection stays open until Drop, so that a busy machine
+// cannot lose the answer.
 func (s *fakeServer) Fail(reason string) {
 	s.send(waBinary.Node{Tag: "failure", Attrs: waBinary.Attrs{"reason": reason}})
-	time.Sleep(50 * time.Millisecond)
-	s.drop("")
+}
+
+func (s *fakeServer) SetMute(mute bool) { s.set(func(s *fakeServer) { s.mute = mute }) }
+
+func (s *fakeServer) muted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mute
+}
+
+// LateConnected delivers whatsmeow's "connected" event after its connection is gone, which
+// happens when the two questions whatsmeow asks the server before it are cut by a drop.
+func (s *fakeServer) LateConnected(pool *WhatsAppPool, name string) {
+	pool.existing(name).handleEvent(&events.Connected{})
 }
 
 // Client returns the pool's client for name, routed to the server and, when pair is set, given a

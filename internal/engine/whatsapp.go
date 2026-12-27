@@ -21,7 +21,9 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWa6"
 	waStore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
@@ -50,9 +52,11 @@ type WhatsApp struct {
 	// cancelSocket ends the last opened socket and whatsmeow's automatic reconnection of it.
 	cancelSocket context.CancelFunc
 	released     bool // the socket was given up and its context is about to end
-	down         bool // the login was lost or refused and has not come back
+	online       bool // WhatsApp confirmed the login of this connection and it has not dropped
+	failed       bool // whatsmeow gave the last connection up for good
 	linked       bool // the socket belongs to a paired device
 	ended        chan struct{}
+	logged       chan struct{}
 
 	statusCtx    context.Context
 	cancelStatus context.CancelFunc
@@ -134,13 +138,20 @@ func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, h
 		client: whatsmeow.NewClient(device, nil), container: container, chatDB: db,
 		statusCtx: statusCtx, cancelStatus: cancelStatus, recordTextHistory: recordTextHistory,
 		historyTTL: historyTTL, syncTextHistory: recordTextHistory && syncInitial,
-		ended: make(chan struct{}, 1),
+		ended: make(chan struct{}, 1), logged: make(chan struct{}, 1),
 	}
 	// InitialAutoReconnect stays off: Connect would report success while offline, and the
 	// session manager already retries the first connection.
 	whatsapp.client.AutoReconnectHook = func(error) bool {
 		whatsapp.client.AutoReconnectErrors = min(whatsapp.client.AutoReconnectErrors, int(autoReconnectMaxDelay/autoReconnectStep))
 		return true
+	}
+	// The client keeps its logged-in flag after a drop, so the next connection would look logged in
+	// before WhatsApp answers. Only a stream error clears it, so an empty one is handled as each
+	// connection starts.
+	whatsapp.client.GetClientPayload = func() *waWa6.ClientPayload {
+		whatsapp.client.DangerousInternals().HandleStreamError(context.Background(), &waBinary.Node{Tag: "stream:error"})
+		return whatsapp.client.Store.GetClientPayload()
 	}
 	if historyRetentionEnabled {
 		if _, err := whatsapp.sweepTextHistory(ctx, time.Now().Add(-historyTTL)); err != nil {
@@ -177,15 +188,17 @@ func (w *WhatsApp) Connect(ctx context.Context, session domain.Session) error {
 		return err
 	}
 	// Between attempts whatsmeow may have logged in by itself.
-	reusable := w.cancelSocket != nil && !w.released && !w.down
+	reusable := w.cancelSocket != nil && !w.released && w.loggedInLocked()
 	w.mu.Unlock()
-	if reusable && w.client.IsLoggedIn() && w.client.IsConnected() {
+	if reusable && w.client.IsConnected() {
 		return nil
 	}
 	w.endSocket()
-	select {
-	case <-w.ended:
-	default:
+	for _, earlier := range []chan struct{}{w.ended, w.logged} {
+		select {
+		case <-earlier:
+		default:
+		}
 	}
 	cancelSocket, err := w.openSocket(ctx)
 	if err != nil {
@@ -230,7 +243,7 @@ func (w *WhatsApp) openSocket(ctx context.Context) (context.CancelFunc, error) {
 func (w *WhatsApp) endSocket() {
 	w.mu.Lock()
 	cancel := w.cancelSocket
-	w.cancelSocket, w.down, w.linked = nil, false, false
+	w.cancelSocket, w.released, w.online, w.failed, w.linked = nil, false, false, false, false
 	w.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -245,24 +258,17 @@ func (w *WhatsApp) keepSocketLocked(cancel context.CancelFunc) {
 	w.cancelSocket, w.released = cancel, false
 }
 
+// waitForLogin waits for WhatsApp to confirm the login. The client's WaitForConnection does not
+// do: it trusts a logged-in flag that survives a drop.
 func (w *WhatsApp) waitForLogin(ctx context.Context) error {
-	connected := make(chan bool, 1)
-	go func() { connected <- w.client.WaitForConnection(connectionTimeout) }()
 	select {
-	case ok := <-connected:
-		if ok {
-			return nil
-		}
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	// whatsmeow stops waiting right before it reports a permanent disconnect.
-	select {
+	case <-w.logged:
+		return nil
 	case <-w.ended:
 		return ErrCannotReconnect
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(time.Second):
+	case <-time.After(connectionTimeout):
 		return errConnectionTimeout
 	}
 }
@@ -295,19 +301,23 @@ func (w *WhatsApp) Disconnect(ctx context.Context, _ domain.Session) error {
 	return nil
 }
 
-// releaseSocketLocked ends whatsmeow's reconnections and must precede a disconnect. While the
-// session is down, a pending dial holds the client's socket lock, so it is aborted right away.
+// loggedInLocked needs both flags. The client keeps its own after a drop or a refused login, but
+// clears it on a stream error, such as the one before a restart that reports no drop.
+func (w *WhatsApp) loggedInLocked() bool { return w.online && w.client.IsLoggedIn() }
+
+// releaseSocketLocked ends whatsmeow's reconnections and must precede a disconnect. Without a
+// confirmed login, a pending dial may hold the client's socket lock, so it is aborted right away.
 // On a live connection, received messages may still be in progress: they get some time, unless
 // a new Connect or the returned cancel comes first.
 func (w *WhatsApp) releaseSocketLocked() context.CancelFunc {
-	// The client keeps its logged-in flag after a drop and its IsConnected waits for the dial.
-	abort := w.down || !w.client.IsLoggedIn()
-	w.released, w.down = true, false
+	abort := !w.loggedInLocked()
+	w.released, w.online, w.failed = true, false, false
 	cancel := w.cancelSocket
 	if cancel == nil {
 		return func() {}
 	}
-	if abort && w.pairCancel == nil && w.client.Store.ID != nil {
+	// linked, not the device ID: whatsmeow may be deleting a removed device right now.
+	if abort && w.pairCancel == nil && w.linked {
 		cancel()
 	} else {
 		time.AfterFunc(connectionTimeout, cancel)
@@ -398,11 +408,11 @@ func (w *WhatsApp) Status(ctx context.Context, _ domain.Session) (domain.Session
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	// The client keeps its logged-in flag after a drop or a refused login, so the events come first.
-	if w.down {
-		return domain.SessionStarting, nil
+	// The events decide: the client keeps its logged-in flag after a drop or a refused login.
+	if w.failed {
+		return domain.SessionFailed, nil
 	}
-	if w.client.IsLoggedIn() {
+	if w.loggedInLocked() {
 		return domain.SessionWorking, nil
 	}
 	// A paired session stays active until someone stops it, even with no dial in progress. Asking
@@ -1088,15 +1098,36 @@ func (w *WhatsApp) handleEvent(event any) {
 		w.linked = true
 		w.mu.Unlock()
 	case *events.Connected:
-		w.setDown(false)
+		// whatsmeow can report this after the connection is gone. Asking waits for a pending dial,
+		// so it is done outside w.mu.
+		if !w.client.IsConnected() || !w.client.IsLoggedIn() {
+			return
+		}
+		w.mu.Lock()
+		stale := w.released || w.failed
+		w.online = !stale
+		w.mu.Unlock()
+		if stale {
+			return
+		}
+		select {
+		case w.logged <- struct{}{}:
+		default:
+		}
 		w.emitStatus(domain.SessionWorking)
 	case *events.Disconnected:
-		// whatsmeow only reconnects a paired device.
-		w.setDown(w.client.Store.ID != nil)
-		w.emitStatus(domain.SessionStarting)
+		w.mu.Lock()
+		w.online = false
+		failed := w.failed
+		w.mu.Unlock()
+		// A drop reported after a refusal must not hide it.
+		if !failed {
+			w.emitStatus(domain.SessionStarting)
+		}
 	case events.PermanentDisconnect:
-		// whatsmeow may be deleting the device right now, so it is not read here.
-		w.setDown(true)
+		w.mu.Lock()
+		w.online, w.failed = false, true
+		w.mu.Unlock()
 		select {
 		case w.ended <- struct{}{}:
 		default:
@@ -1245,12 +1276,6 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	}
 }
 
-func (w *WhatsApp) setDown(down bool) {
-	w.mu.Lock()
-	w.down = down
-	w.mu.Unlock()
-}
-
 func (w *WhatsApp) emitStatus(status domain.SessionStatus) {
 	w.mu.Lock()
 	if status == domain.SessionFailed {
@@ -1348,7 +1373,7 @@ func (w *WhatsApp) startPairingLocked(ctx context.Context) error {
 		return nil
 	}
 	// What the previous socket reported does not describe this one.
-	w.down, w.linked = false, false
+	w.online, w.failed, w.linked = false, false, false
 	pairCtx, cancel := context.WithCancel(context.Background())
 	qrChannel, err := w.client.GetQRChannel(pairCtx)
 	if err != nil {

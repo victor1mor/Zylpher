@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -313,6 +314,109 @@ func TestWaitReconnectionsWaitsForWatcher(t *testing.T) {
 		time.Sleep(time.Hour)
 		if eng.questions() != asked {
 			t.Fatal("the watcher went on after the shutdown")
+		}
+	})
+}
+
+// The limit must give a session at least a minute and still act on the third check.
+func TestWatchLimitIsBetweenTwoAndThreeChecks(t *testing.T) {
+	if StuckLimit <= 2*WatchInterval || StuckLimit >= 3*WatchInterval {
+		t.Fatalf("StuckLimit = %s with WatchInterval = %s", StuckLimit, WatchInterval)
+	}
+}
+
+// lateLogin confirms the login just as the manager gives the attempt up.
+type lateLogin struct {
+	*engine.Fake
+	manager *Manager
+	tries   int
+}
+
+func (e *lateLogin) Connect(ctx context.Context, session domain.Session) error {
+	e.tries++
+	if err := e.Fake.Connect(ctx, session); err != nil {
+		return err
+	}
+	if err := e.manager.ApplyEngineStatus(ctx, session.Name, domain.SessionWorking); err != nil {
+		return err
+	}
+	return errors.New("connection timeout")
+}
+
+func TestReconnectionKeepsLoginThatArrivedWhileGivingUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		eng := &lateLogin{Fake: engine.NewFake()}
+		manager, store := bootManager(t, eng, domain.SessionWorking)
+		eng.manager = manager
+		if err := manager.ReconnectActive(ctx); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		wantStatus(t, manager, store, domain.SessionWorking)
+		if eng.tries != 1 {
+			t.Fatalf("attempts = %d, want 1", eng.tries)
+		}
+	})
+}
+
+// A session taken over, back and dropped again gets the whole limit again.
+func TestWatchCountsTheLimitAgainAfterATakeover(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		manager, eng := watched(t, ctx, domain.SessionWorking)
+		time.Sleep(2 * WatchInterval)
+		eng.set(func(*networkEngine) { eng.answer = domain.SessionStarting })
+		if err := manager.ApplyEngineStatus(ctx, "default", domain.SessionStarting); err != nil {
+			t.Fatal(err)
+		}
+		attempts := len(eng.tried())
+		for len(eng.tried()) == attempts {
+			time.Sleep(time.Second)
+		}
+		time.Sleep(StuckLimit - time.Second)
+		if got := len(eng.tried()) - attempts; got != 1 {
+			t.Fatalf("takeovers = %d within one limit, want 1", got)
+		}
+	})
+}
+
+// loginWhileAsked confirms the login right after the engine answered that it was not there yet.
+type loginWhileAsked struct {
+	*engine.Fake
+	manager *Manager
+	asked   int
+}
+
+func (e *loginWhileAsked) Connect(context.Context, domain.Session) error {
+	return errors.New("connection timeout")
+}
+
+func (e *loginWhileAsked) Status(ctx context.Context, session domain.Session) (domain.SessionStatus, error) {
+	if e.asked++; e.asked == 1 {
+		if err := e.manager.ApplyEngineStatus(ctx, session.Name, domain.SessionWorking); err != nil {
+			return "", err
+		}
+	}
+	return domain.SessionStarting, nil
+}
+
+// STARTING is recorded before the engine is asked, so a login that arrives later stays saved.
+func TestReconnectionKeepsLoginThatArrivedAfterTheAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		eng := &loginWhileAsked{Fake: engine.NewFake()}
+		manager, _ := bootManager(t, eng, domain.SessionStarting)
+		eng.manager = manager
+		if err := manager.ReconnectActive(ctx); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got := status(t, manager); got != domain.SessionWorking {
+			t.Fatalf("status = %s, want %s", got, domain.SessionWorking)
 		}
 	})
 }
