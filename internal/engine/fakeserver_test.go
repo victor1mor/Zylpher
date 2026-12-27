@@ -228,9 +228,41 @@ func (s *fakeServer) pair(t *testing.T, w *WhatsApp) {
 
 // route sends a client to the server. An unpaired device dials with the pre-login client.
 func (s *fakeServer) route(w *WhatsApp) {
-	client := &http.Client{Transport: s.count(&http.Transport{DialContext: s.dial, DialTLSContext: s.dial})}
-	w.client.SetWebsocketHTTPClient(client)
-	w.client.SetPreLoginHTTPClient(client)
+	client := func(dial func(context.Context, string, string) (net.Conn, error)) *http.Client {
+		return &http.Client{Transport: s.count(&http.Transport{DialContext: dial, DialTLSContext: dial})}
+	}
+	w.client.SetWebsocketHTTPClient(client(s.dial))
+	w.client.SetPreLoginHTTPClient(client(s.dialPairing))
+}
+
+// dialPairing dials for the pre-login client, the only one that shows QR codes.
+//
+// whatsmeow sends a QR code and closes that channel on a drop with nothing ordering the two
+// (qrchan.go): a real defect, which can panic with "send on closed channel". Remove this once the
+// library is fixed. In the tests the code is out before the drop, but a closed connection carries
+// no data that tells the race detector so. It is only for pairing: on the other connections this
+// order would hide races in our own code.
+func (s *fakeServer) dialPairing(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, err := s.dial(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	return pairingConn{conn, s}, nil
+}
+
+// pairingConn takes the server lock once a read fails, the same one drop takes.
+type pairingConn struct {
+	net.Conn
+	server *fakeServer
+}
+
+func (c pairingConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if err != nil {
+		c.server.mu.Lock()
+		c.server.mu.Unlock()
+	}
+	return n, err
 }
 
 type roundTripper func(*http.Request) (*http.Response, error)
