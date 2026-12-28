@@ -358,6 +358,18 @@ inclusive com webhooks desativados. Reiniciar preserva a lista.
 Desvincular ou excluir a sessão remove o catálogo. No cliente Go, use
 `ListChats`.
 
+Após uma confirmação de envio, o Zylpher tenta salvar a atividade em
+um SQLite separado por sessão, com sufixo `.pending.db`, antes de responder
+à API. A fila guarda o vínculo do dispositivo, a conversa e o horário mais
+recente, sem conteúdo da mensagem. Inclua esse banco no backup da sessão.
+
+Se o catálogo estiver bloqueado, a lista pode demorar a refletir o envio.
+A recuperação continua em segundo plano e ao reabrir a sessão, sem reenviar
+a mensagem. Desvincular ou excluir a sessão limpa as pendências.
+Se a fila não puder gravar, o Zylpher registra um aviso e ainda tenta
+atualizar o catálogo diretamente. Uma queda antes da primeira gravação
+persistente pode perder essa atualização.
+
 ### Histórico opcional
 
 Com `ZYLPHER_HISTORY_ENABLED=true`, o SQLite da sessão guarda textos

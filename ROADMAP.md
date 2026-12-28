@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-5 validada e revisada localmente em `bd61869`.** A ZYL-4 chegou à `origin/main` em `924d4b1`, incluindo a ZYL-3, a ZYL-2 e a ZYL-1. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-6 validada e revisada localmente em `6c8c383`.** A ZYL-5 chegou à `origin/main` em `0ff8599` com CI aprovada. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1511,6 +1511,61 @@ A recuperação pode prolongar a espera pela listagem, pelo próximo envio
 que registra atividade, pela desvinculação e pelo fechamento da sessão.
 Uma interrupção abrupta ou a segunda falha ainda pode perder a atualização.
 
+## ZYL-6 — pendências do catálogo de envios em 28/12/2026
+
+Na ZYL-5, o bloqueio de 7 s esgotou as duas tentativas em 4,44 s.
+O registro também se perdeu quando o processo saiu com a única conexão
+ocupada. Nos dois casos, a reabertura restaurou o dispositivo e nenhuma
+atividade. O controle com gravação concluída restaurou uma conversa.
+
+A [fila por sessão](internal/engine/whatsapp_pending.go) usa um arquivo
+SQLite separado em WAL com sincronização completa. Depois da confirmação
+do WhatsApp, o motor tenta persistir os metadados antes de responder à API.
+Conserva o último horário de cada conversa e remove a pendência depois de
+atualizar o catálogo. Após as duas tentativas iniciais, o motor continua
+em segundo plano com pausas de 1 s até 1 min. A fila também é lida ao
+reabrir a sessão. A recuperação nunca envia mensagens.
+
+O [teste de queda](internal/engine/whatsapp_pending_test.go) falhou antes
+e passou depois. O processo filho sai sem fechar a sessão enquanto o
+catálogo está bloqueado. O processo seguinte recupera a conversa e o
+horário originais e esvazia a fila. Também foram verificados o isolamento
+entre sessões, a atualização fora de ordem e a limpeza na desvinculação
+local, remota e na exclusão.
+
+A primeira revisão independente detectou que a fila ficava inativa após
+novo pareamento na mesma instância. O teste reproduziu a falha. Cada
+pareamento agora tem seu próprio contexto. O teste passou e a segunda
+revisão do código de `6c8c383` terminou sem achados.
+
+Prova HTTP no Windows com `-race` em `6c8c383`. O servidor sintético reteve
+a confirmação por 5 s. Sem webhook, os nove envios retornaram HTTP 200
+com uma mensagem recebida, uma linha no catálogo e fila vazia ao final
+de cada cenário. Uma amostra por cenário. Tempos desde a confirmação.
+
+| Cenário | Resposta HTTP | Tempo total até esvaziar a fila |
+| --- | ---: | ---: |
+| Banco livre, início | 5,16 ms | 55 ms |
+| Escritor por 600 ms | 6,63 ms | 788 ms |
+| Escritor por 4 s | 12,64 ms | 4,15 s |
+| Escritor e leitor concorrentes | 21,57 ms | 3,67 s |
+| Única conexão retida por 4 s | 5,28 ms | 4,07 s |
+| Banco livre, fim | 23,67 ms | 85 ms |
+| Escritor por 7 s | 13,18 ms | 7,64 s |
+| Escritor por 30 s | 11,25 ms | 46,00 s |
+| Escritor por 60 s | 4,89 ms | 79,65 s |
+
+Em Linux (Ubuntu no WSL), um bloqueio da própria fila provocou o aviso
+e o retorno em 54,42 ms. O catálogo recebeu o registro diretamente.
+O banco da fila, o WAL e a memória compartilhada estavam com modo `0600`
+no sistema de arquivos do Linux. Se a fila não gravar e o processo cair
+antes de atualizar o catálogo, ainda pode haver perda de atividade.
+O catálogo pode ficar desatualizado até a próxima tentativa.
+
+Passaram `go test ./...` e `go test -race ./...` no Windows e no Linux,
+além de `go vet ./...` e compilação do servidor no Windows. As provas
+usaram dados sintéticos e nenhuma conta real.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1669,3 +1724,4 @@ criterio de aceite.
 | 2026-12-28 | ZYL-3, estado e QR durante um envio | Ambas as consultas ficaram abaixo de 100 ms com a confirmação retida por 5 s. Revisão independente sem achados. | `555afa5` local | Investigar o atraso pontual após a confirmação antes de ampliar o escopo. |
 | 2026-12-28 | ZYL-4, catálogo após a confirmação | Seis respostas HTTP abaixo de 100 ms, uma mensagem por tentativa. Revisão independente final sem achados. | `12daec4` local | Avaliar se o catálogo precisa recuperar gravações que falharam. |
 | 2026-12-28 | ZYL-5, recuperação do catálogo de envios | Três falhas temporárias recuperadas. Sete respostas abaixo de 100 ms, sem reenvio. Revisão independente sem achados. | `bd61869` local | Avaliar se é necessário preservar pendências após interrupção abrupta. |
+| 2026-12-28 | ZYL-6, persistência do catálogo de envios | Recuperação após queda e bloqueios de 7, 30 e 60 s. Novo pareamento corrigido. Revisão final sem achados. | `6c8c383` local | Avaliar a espera da mesma sessão durante as duas tentativas iniciais. |
