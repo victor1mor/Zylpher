@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-2 implementada no ramo local `fix/trava-por-sessao`, para revisão.** A ZYL-1 está na `main` em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-2 validada e revisada localmente em `3ab3867`.** A ZYL-1 está na `main` em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1378,15 +1378,22 @@ segundo início ou uma exclusão durante o início retorna conflito. Parada e
 logout aguardam o início sem bloquear as outras sessões. O gerenciador
 descarta respostas que ficaram desatualizadas durante a consulta.
 
-Com o [motor de teste](internal/session/manager_test.go#L239), antes da
+Com o [motor de teste](internal/session/manager_test.go#L242), antes da
 correção, a segunda sessão ficou bloqueada até o limite de um segundo nos
 três cenários. Depois, a listagem, a leitura, o início e a atualização da
 segunda sessão terminaram juntos em menos de um segundo por cenário.
 O teste manteve a primeira sessão bloqueada até o fim dessas operações.
 
+A revisão da ZYL-2 levou a três correções em `3ab3867`. A nova revisão independente
+do intervalo `051b958..3ab3867` não encontrou problemas no escopo.
+
+- Um [aviso repetido](internal/session/manager_test.go#L350) também invalida uma consulta anterior. Antes, a resposta antiga substituiu o estado mais recente em 10 de 10 tentativas. Depois, houve 0 falhas em 200 tentativas de início e atualização.
+- Se o motor [disparar um panic](internal/session/manager_test.go#L395), o gerenciador retoma a trava antes de limpar a operação em andamento. O teste recuperou o panic original e voltou a consultar a sessão nos quatro cenários.
+- Cada sessão [abre seu banco SQLite](internal/engine/whatsapp_pool_test.go#L15) de forma independente. Com um banco bloqueado, consultar outra sessão e abrir uma terceira levou menos de 1 s no total. A exclusão do banco em abertura retornou conflito. Depois de liberar o banco, a nova tentativa funcionou.
+
 No Windows e no Linux (Ubuntu em WSL), passaram `go test ./...`,
 `go test -race ./...` e 100 repetições com `-race` dos testes de isolamento,
-início duplicado, pedidos durante o início e resposta atrasada. No Windows
+início duplicado, pedidos durante o início, resposta atrasada e panic. No Windows
 também passaram `go vet ./...` e a compilação do servidor. O `gofmt -l .`
 listou cópias locais e arquivos com quebras de linha do Windows. Em uma
 cópia limpa do índice Git com LF, os 97 arquivos Go passaram sem diferenças.
@@ -1548,3 +1555,4 @@ criterio de aceite.
 | 2026-12-14 | 6, revogação e duas provas de enquete | [Foto revogada](docs/cobertura.md#status-no-vínculo) nos dois vínculos e texto preservado. [Enquete no grupo](docs/cobertura.md#enquetes-comuns-e-apuração) com duas escolhas por eleitor e voto posterior ao corte confirmado por HMAC. Contagem fechada inalterada e controle aberto atualizado. Placar do Web divergente, inclusive no controle de criação nativa. Proteção do eleitor após edição indecifrável verificada com reinício. | Local sobre `ed87705` | Em 15/12, conferir os dois vencimentos naturais. Reabrir capacidades restritas somente com nova evidência do canal. |
 | 2026-12-28 | 6, conferência posterior | No WhatsApp Web, as temporárias da rodada corrigida e o Status de texto já não apareciam. Os controles privados e um texto da primeira tentativa continuavam visíveis. A matriz registra os limites da observação. | Prova original em `13fd7d6` | Manter separada a comprovação do instante de expiração. |
 | 2026-12-28 | ZYL-2, isolamento de sessões | Lista e operações da segunda sessão em menos de 1 s nos três cenários. Suítes comum e com detector de concorrência aprovadas no Windows e no Linux. | `86f04e5` local | Revisar a ZYL-2 antes de integrar à `main`. |
+| 2026-12-28 | ZYL-2, revisão e correções | Avisos repetidos preservados, trava restaurada após panic e abertura do SQLite isolada por sessão. Testes aprovados nos dois sistemas. Nova revisão independente sem achados. | `3ab3867` local | Avaliar o efeito de um envio travado na própria sessão. |
