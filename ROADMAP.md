@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-4 validada e revisada localmente em `12daec4`.** A `main` local inclui a ZYL-3 em `d982a21`, a ZYL-2 em `e176985` e a ZYL-1 em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-5 validada e revisada localmente em `bd61869`.** A ZYL-4 chegou à `origin/main` em `924d4b1`, incluindo a ZYL-3, a ZYL-2 e a ZYL-1. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1473,6 +1473,44 @@ Windows. Nenhuma conta real foi usada.
 Uma interrupção abrupta do processo ou uma falha de gravação pode deixar
 a última atividade fora do catálogo. O envio confirmado não é repetido.
 
+## ZYL-5 — recuperação do catálogo de envios em 28/12/2026
+
+Se o SQLite estiver ocupado ou o prazo de gravação expirar, o
+[registro do envio](internal/engine/whatsapp_chats.go#L51) espera 250 ms
+e tenta gravar mais uma vez, com novo prazo de 3 s. A segunda tentativa
+usa o mesmo trabalho da sessão, o mesmo dispositivo, conversa e horário.
+Ela não reenvia a mensagem. O recebimento continua com uma tentativa.
+
+Na prova HTTP local do Windows com `-race`, o servidor de teste reteve a
+confirmação por 5 s. Sem webhook, cada envio de texto retornou HTTP 200
+e chegou uma única vez. Uma amostra por cenário, medida desde a confirmação.
+
+| Cenário | Resposta HTTP | Resultado do catálogo |
+| --- | ---: | --- |
+| Banco livre, início e fim | 1,35 ms e 0,55 ms | Gravado na primeira tentativa |
+| Escritor por 600 ms | 0,64 ms | Gravado na primeira tentativa |
+| Escritor por 4 s | 2,94 ms | Recuperado em 4,03 s |
+| Escritor e leitor concorrentes | 0,75 ms | Recuperado em 3,52 s |
+| Única conexão retida por 4 s | 0,54 ms | Recuperado em 4,03 s |
+| Escritor por 7 s | 1,01 ms | Falha após duas tentativas |
+
+No Linux (Ubuntu em WSL), as três recuperações persistiram após reabrir
+o banco. Repetições e registros atrasados preservaram uma única linha com
+o horário mais recente. Dispositivo excluído não gerou nova tentativa.
+Com a única conexão retida até o fim, o trabalho falhou em 6,28 s. Outra
+sessão gravou e consultou o catálogo durante a espera. O aviso registrou
+causa e tentativas sem identificadores nem caminho do banco.
+
+Os [testes de regressão](internal/engine/whatsapp_chats_test.go#L19)
+falharam antes da correção e passaram depois. Passaram `go test ./...` e
+`go test -race ./...` no Windows e no Linux, além de `go vet ./...` e
+compilação do servidor no Windows. Revisão independente sem achados.
+As provas usaram dados sintéticos e nenhuma conta real.
+
+A recuperação pode prolongar a espera pela listagem, pelo próximo envio
+que registra atividade, pela desvinculação e pelo fechamento da sessão.
+Uma interrupção abrupta ou a segunda falha ainda pode perder a atualização.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1630,3 +1668,4 @@ criterio de aceite.
 | 2026-12-28 | ZYL-2, revisão e correções | Avisos repetidos preservados, trava restaurada após panic e abertura do SQLite isolada por sessão. Testes aprovados nos dois sistemas. Nova revisão independente sem achados. | `3ab3867` local | Avaliar o efeito de um envio travado na própria sessão. |
 | 2026-12-28 | ZYL-3, estado e QR durante um envio | Ambas as consultas ficaram abaixo de 100 ms com a confirmação retida por 5 s. Revisão independente sem achados. | `555afa5` local | Investigar o atraso pontual após a confirmação antes de ampliar o escopo. |
 | 2026-12-28 | ZYL-4, catálogo após a confirmação | Seis respostas HTTP abaixo de 100 ms, uma mensagem por tentativa. Revisão independente final sem achados. | `12daec4` local | Avaliar se o catálogo precisa recuperar gravações que falharam. |
+| 2026-12-28 | ZYL-5, recuperação do catálogo de envios | Três falhas temporárias recuperadas. Sete respostas abaixo de 100 ms, sem reenvio. Revisão independente sem achados. | `bd61869` local | Avaliar se é necessário preservar pendências após interrupção abrupta. |
