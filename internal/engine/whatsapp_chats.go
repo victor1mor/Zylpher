@@ -59,8 +59,10 @@ func (w *WhatsApp) recordSentChat(chat types.JID, at time.Time) {
 		if ctx.Err() != nil {
 			return
 		}
-		if q.enqueue(device.String(), id, at.UnixMilli()) {
-			q.wakeUp()
+		queued := q.enqueue(device.String(), id, at.UnixMilli())
+		// A timeout can be reported after commit, even if the read-back fails.
+		q.wakeUp()
+		if queued {
 			return
 		}
 		w.sentChat.Go(func() { w.recordChat(ctx, device, chat, at, true) })

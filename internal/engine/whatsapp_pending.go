@@ -98,6 +98,17 @@ func (q *pendingChats) enqueue(device, chat string, at int64) bool {
 		ON CONFLICT(chat) DO UPDATE SET at_ms = excluded.at_ms
 		WHERE excluded.at_ms > pending.at_ms`, q.pairing[:], device, chat, at)
 	if err != nil {
+		// A timed-out INSERT may already be durable. Check the same pairing
+		// with a fresh, short deadline before starting a direct write.
+		check, stop := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		defer stop()
+		var saved bool
+		if err := q.db.QueryRowContext(check, `
+			SELECT EXISTS(SELECT 1 FROM pending
+				WHERE pairing = ? AND device = ? AND chat = ? AND at_ms >= ?)
+		`, q.pairing[:], device, chat, at).Scan(&saved); err == nil && saved {
+			return true
+		}
 		// WhatsApp already accepted the message. Keep the normal catalog write.
 		slog.Warn("failed to persist pending WhatsApp chat activity")
 	}

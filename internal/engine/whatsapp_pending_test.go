@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"database/sql"
 	"errors"
 	"os"
 	"os/exec"
@@ -120,6 +121,56 @@ func TestPendingChatsWhileBlocked(t *testing.T) {
 	waitUntil(t, "drain without a new send", func() bool { return pendingCount(t, slow) == 0 })
 	if got, err := slow.listChats(ctx, owner); err != nil || !slices.Equal(got, want) {
 		t.Fatalf("replay: %v %v", got, err)
+	}
+}
+
+func TestPendingChatAlreadyDurableAfterEnqueueError(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "session.db")
+	w, err := NewWhatsApp(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	owner := types.NewJID("1001", types.DefaultUserServer)
+	chat := types.NewJID("2001", types.HiddenUserServer)
+	when := time.Now().UTC().Truncate(time.Millisecond)
+	saveTestDevice(t, w, owner)
+	// Reproduce the state after an ambiguous commit: the row is visible,
+	// the queue worker is asleep, and the INSERT reports an error.
+	if !w.pending.enqueue(owner.String(), chat.String(), when.UnixMilli()) {
+		t.Fatal("seed pending row")
+	}
+	writer, err := sql.Open("sqlite", databaseURI(path+pendingSuffix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	writer.SetMaxOpenConns(1)
+	if _, err := writer.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	w.chatDB.SetMaxOpenConns(1)
+	held, err := w.chatDB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	w.recordSentChat(chat, when)
+	if _, err := writer.ExecContext(ctx, "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { w.sentChat.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(100 * time.Millisecond):
+		t.Error("durable activity started a blocking fallback")
+	}
+	held.Close()
+	waitUntil(t, "worker acknowledged the durable row", func() bool { return pendingCount(t, w) == 0 })
+	if got, err := w.listChats(ctx, owner); err != nil || len(got) != 1 || !got[0].LastMessageAt.Equal(when) {
+		t.Fatalf("recovered activity: %v, %v", got, err)
 	}
 }
 
