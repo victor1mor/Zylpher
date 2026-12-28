@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
@@ -204,6 +205,177 @@ func TestManagerReconnectsActiveSessionsConcurrently(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager.WaitReconnections()
+}
+
+type slowEngine struct {
+	*engine.Fake
+	block            string
+	entered, release chan struct{}
+}
+
+func (e *slowEngine) wait(name, operation string) {
+	if name == "slow" && operation == e.block {
+		close(e.entered)
+		<-e.release
+	}
+}
+
+func (e *slowEngine) Connect(ctx context.Context, s domain.Session) error {
+	e.wait(s.Name, "connect")
+	return e.Fake.Connect(ctx, s)
+}
+
+func (e *slowEngine) Status(ctx context.Context, s domain.Session) (domain.SessionStatus, error) {
+	status, err := e.Fake.Status(ctx, s)
+	e.wait(s.Name, "status")
+	return status, err
+}
+
+func (e *slowEngine) Disconnect(ctx context.Context, s domain.Session) error {
+	e.wait(s.Name, "disconnect")
+	return e.Fake.Disconnect(ctx, s)
+}
+
+func TestManagerIsolatesSlowSession(t *testing.T) {
+	for _, op := range []string{"connect", "status", "disconnect"} {
+		t.Run(op, func(t *testing.T) {
+			ctx := t.Context()
+			eng := &slowEngine{Fake: engine.NewFake(), entered: make(chan struct{}), release: make(chan struct{})}
+			m := NewManagerWithEngine(eng)
+			for _, name := range []string{"slow", "other"} {
+				if _, err := m.Create(ctx, name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := m.Start
+			if op != "connect" {
+				if _, err := m.Start(ctx, "slow"); err != nil {
+					t.Fatal(err)
+				}
+				run = m.Refresh
+				if op == "disconnect" {
+					run = m.Stop
+				}
+			}
+			eng.block = op
+			done := make(chan error, 1)
+			go func() { _, err := run(ctx, "slow"); done <- err }()
+			select {
+			case <-eng.entered:
+			case err := <-done:
+				t.Fatalf("engine not called: %v", err)
+			case <-time.After(time.Second):
+				t.Fatal("engine not reached")
+			}
+			ready := make(chan struct{})
+			go func() {
+				defer close(ready)
+				if list, err := m.List(ctx); err != nil || len(list) != 2 {
+					t.Errorf("List = %v, %v", list, err)
+				}
+				if s, err := m.Get(ctx, "other"); err != nil || s.Status != domain.SessionStopped {
+					t.Errorf("Get = %v, %v", s, err)
+				}
+				if s, err := m.Start(ctx, "other"); err != nil || s.Status != domain.SessionWorking {
+					t.Errorf("Start = %v, %v", s, err)
+				}
+				if s, err := m.Refresh(ctx, "other"); err != nil || s.Status != domain.SessionWorking {
+					t.Errorf("Refresh = %v, %v", s, err)
+				}
+			}()
+			select {
+			case <-ready:
+			case <-time.After(time.Second):
+				t.Error("slow session blocked another session for a second")
+			}
+			close(eng.release)
+			<-ready
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestManagerRequestsDuringStart(t *testing.T) {
+	for _, action := range []string{"stop", "logout"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				eng := &slowEngine{Fake: engine.NewFake(), block: "connect", entered: make(chan struct{}), release: make(chan struct{})}
+				m := NewManagerWithEngine(eng)
+				if _, err := m.Create(ctx, "slow"); err != nil {
+					t.Fatal(err)
+				}
+				started := make(chan error, 1)
+				go func() { _, err := m.Start(ctx, "slow"); started <- err }()
+				<-eng.entered
+				if _, err := m.Start(ctx, "slow"); !errors.Is(err, domain.ErrConflict) {
+					t.Errorf("second Start = %v", err)
+				}
+				if err := m.Delete(ctx, "slow", nil); !errors.Is(err, domain.ErrConflict) {
+					t.Errorf("Delete = %v", err)
+				}
+				if s, err := m.Refresh(ctx, "slow"); err != nil || s.Status != domain.SessionStarting {
+					t.Errorf("Refresh = %v, %v", s, err)
+				}
+				leave := m.Stop
+				if action == "logout" {
+					leave = m.Logout
+				}
+				done := make(chan error, 1)
+				go func() { _, err := leave(ctx, "slow"); done <- err }()
+				synctest.Wait()
+				if len(done) != 0 {
+					t.Error("operation overtook the pending start")
+				}
+				close(eng.release)
+				if err := <-started; err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if s, err := m.Get(ctx, "slow"); err != nil || s.Status != domain.SessionStopped {
+					t.Fatalf("final session = %v, %v", s, err)
+				}
+			})
+		})
+	}
+}
+
+func TestManagerDiscardsLateStatus(t *testing.T) {
+	for _, op := range []string{"start", "refresh"} {
+		t.Run(op, func(t *testing.T) {
+			ctx := t.Context()
+			eng := &slowEngine{Fake: engine.NewFake(), entered: make(chan struct{}), release: make(chan struct{})}
+			m := NewManagerWithEngine(eng)
+			if _, err := m.Create(ctx, "slow"); err != nil {
+				t.Fatal(err)
+			}
+			run := m.Start
+			if op == "refresh" {
+				if _, err := m.Start(ctx, "slow"); err != nil {
+					t.Fatal(err)
+				}
+				run = m.Refresh
+			}
+			eng.block = "status"
+			done := make(chan error, 1)
+			go func() { _, err := run(ctx, "slow"); done <- err }()
+			<-eng.entered
+			if err := m.ApplyEngineStatus(ctx, "slow", domain.SessionFailed); err != nil {
+				t.Error(err)
+			}
+			close(eng.release)
+			if err := <-done; (err != nil) != (op == "start") {
+				t.Errorf("%s error = %v", op, err)
+			}
+			if s, err := m.Get(ctx, "slow"); err != nil || s.Status != domain.SessionFailed {
+				t.Fatalf("late WORKING replaced FAILED: %v, %v", s, err)
+			}
+		})
+	}
 }
 
 type parallelReconnectEngine struct {
