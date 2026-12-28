@@ -51,7 +51,7 @@ type WhatsApp struct {
 	media      *media.Store
 	loggingOut bool
 	incoming   sync.WaitGroup
-	sentChat   sync.WaitGroup // at most one outgoing catalog write, scheduled under mu
+	sentChat   sync.WaitGroup // only the emergency write when the durable queue fails
 
 	// cancelSocket ends the last opened socket and whatsmeow's automatic reconnection of it.
 	cancelSocket context.CancelFunc

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,6 +78,11 @@ func TestPendingChatsWhileBlocked(t *testing.T) {
 	slow, fast := open("slow"), open("fast")
 	owner := slow.client.Store.GetJID()
 	chat := types.NewJID("2001", types.HiddenUserServer)
+	other := types.NewJID("2002", types.HiddenUserServer)
+	when := time.Now().UTC().Truncate(time.Millisecond)
+	newer := when.Add(time.Minute)
+	slow.recordChat(ctx, owner, chat, when.Add(-time.Minute), false)
+	slow.recordChat(ctx, owner, other, newer, false)
 	conn, err := slow.chatDB.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -85,28 +91,34 @@ func TestPendingChatsWhileBlocked(t *testing.T) {
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		t.Fatal(err)
 	}
-	when := time.Now().UTC().Truncate(time.Millisecond)
 	slow.recordSentChat(chat, when)
-	slow.sentChat.Wait() // Both original attempts have now failed.
 	if pendingCount(t, slow) != 1 {
 		t.Fatal("lost blocked observation")
 	}
 	fast.recordSentChat(chat, when)
+	waitUntil(t, "other session drained", func() bool { return pendingCount(t, fast) == 0 })
 	if got, err := fast.listChats(ctx, owner); err != nil || len(got) != 1 || pendingCount(t, fast) != 0 {
 		t.Fatalf("other session: %v %v", got, err)
 	}
-	newer := when.Add(time.Minute)
 	q := &slow.pending
 	if !q.enqueue(owner.String(), chat.String(), newer.UnixMilli()) ||
 		!q.enqueue(owner.String(), chat.String(), when.UnixMilli()) ||
 		!q.complete(ctx, chat.String(), when.UnixMilli()) || pendingCount(t, slow) != 1 {
 		t.Fatal("stale completion removed newer activity")
 	}
+	slow.recordSentChat(other, when)
+	want := []domain.Chat{{JID: chat.String(), LastMessageAt: newer}, {JID: other.String(), LastMessageAt: newer}}
+	if got, err := slow.listChats(ctx, owner); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("merged list: %v %v", got, err)
+	}
+	if got, err := slow.listChats(ctx, types.NewJID("1002", types.DefaultUserServer)); err != nil || len(got) != 0 {
+		t.Fatalf("other device: %v %v", got, err)
+	}
 	if _, err := conn.ExecContext(ctx, "ROLLBACK"); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "drain without a new send", func() bool { return pendingCount(t, slow) == 0 })
-	if got, err := slow.listChats(ctx, owner); err != nil || len(got) != 1 || !got[0].LastMessageAt.Equal(newer) {
+	if got, err := slow.listChats(ctx, owner); err != nil || !slices.Equal(got, want) {
 		t.Fatalf("replay: %v %v", got, err)
 	}
 }
@@ -162,6 +174,7 @@ func TestPendingChatsUnlink(t *testing.T) {
 					t.Fatal("new pairing failed to persist activity")
 				}
 				conn.Close()
+				waitUntil(t, "new pairing drained", func() bool { return pendingCount(t, w) == 0 })
 				if got, err := w.listChats(ctx, device); err != nil || len(got) != 1 || got[0].JID != "3001@lid" {
 					t.Fatalf("new pairing: %v %v", got, err)
 				}
