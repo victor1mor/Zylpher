@@ -1,19 +1,69 @@
 package engine
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"modernc.org/sqlite"
 )
+
+func TestSlowPendingChatWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, err := NewWhatsApp(t.Context(), filepath.Join(t.TempDir(), "session.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+		q := &w.pending
+		var syncMode int
+		if err := q.db.QueryRow("PRAGMA synchronous").Scan(&syncMode); err != nil || syncMode != 2 {
+			t.Fatalf("want synchronous=FULL, got %d, err=%v", syncMode, err)
+		}
+
+		// Delay the commit on the queue's only connection using virtual time.
+		delay := 100 * time.Millisecond
+		conn, err := q.db.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = conn.Raw(func(raw any) error {
+			raw.(sqlite.HookRegisterer).RegisterCommitHook(func() int32 {
+				time.Sleep(delay)
+				return 0
+			})
+			return nil
+		})
+		conn.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var logs bytes.Buffer
+		defer log.SetOutput(log.Writer())
+		defer log.SetFlags(log.Flags())
+		log.SetFlags(0)
+		log.SetOutput(&logs)
+		if !q.enqueue("device", "2001@lid", 1) || logs.Len() != 0 {
+			t.Fatalf("write at 100 ms: %q", logs.String())
+		}
+		delay += time.Nanosecond
+		if !q.enqueue("device", "2001@lid", 2) || logs.String() != "WARN slow WhatsApp chat queue write duration=100.000001ms\n" {
+			t.Fatalf("slow write: %q", logs.String())
+		}
+	})
+}
 
 func TestSentChatSurvivesExit(t *testing.T) {
 	ctx := t.Context()

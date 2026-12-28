@@ -101,10 +101,14 @@ func (q *pendingChats) enqueue(device, chat string, at int64) bool {
 	}
 	// SQLite bounds writer contention at 50 ms. Do not interrupt a commit
 	// during disk sync: a late success would trigger a second, blocking write.
+	start := time.Now()
 	_, err = conn.ExecContext(context.Background(), `
 		INSERT INTO pending (pairing, device, chat, at_ms) VALUES (?, ?, ?, ?)
 		ON CONFLICT(chat) DO UPDATE SET at_ms = excluded.at_ms
 		WHERE excluded.at_ms > pending.at_ms`, q.pairing[:], device, chat, at)
+	if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
+		slog.Warn("slow WhatsApp chat queue write", "duration", elapsed)
+	}
 	if err != nil {
 		// An earlier observation of this chat may already cover this timestamp.
 		check, stop := context.WithTimeout(context.Background(), 10*time.Millisecond)
