@@ -20,6 +20,8 @@ type WhatsAppPool struct {
 	mu       sync.RWMutex
 	dataDir  string
 	clients  map[string]*WhatsApp
+	opening  map[string]chan struct{}
+	closed   bool
 	events   domain.EventHandler
 	statuses StatusHandler
 	media    *media.Store
@@ -54,7 +56,8 @@ func NewWhatsAppPool(dataDir string) *WhatsAppPool {
 
 func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool, ttl time.Duration, syncInitial bool) *WhatsAppPool {
 	return &WhatsAppPool{
-		dataDir: dataDir, clients: make(map[string]*WhatsApp), recordTextHistory: enabled, historyTTL: ttl,
+		dataDir: dataDir, clients: make(map[string]*WhatsApp), opening: make(map[string]chan struct{}),
+		recordTextHistory: enabled, historyTTL: ttl,
 		syncTextHistory: syncInitial,
 	}
 }
@@ -110,7 +113,7 @@ func (p *WhatsAppPool) Logout(ctx context.Context, session domain.Session) error
 func (p *WhatsAppPool) DeleteCredentials(name string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.clients[name] != nil {
+	if p.clients[name] != nil || p.opening[name] != nil {
 		return domain.ErrConflict
 	}
 	database := p.database(name)
@@ -399,6 +402,12 @@ func (p *WhatsAppPool) SweepTextHistory(ctx context.Context, now time.Time) (int
 func (p *WhatsAppPool) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.closed = true
+	for _, done := range p.opening {
+		p.mu.Unlock()
+		<-done
+		p.mu.Lock()
+	}
 	var failures []error
 	for name, client := range p.clients {
 		if err := client.Close(); err != nil {
@@ -414,10 +423,31 @@ func (p *WhatsAppPool) client(ctx context.Context, name string) (*WhatsApp, erro
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	for done := p.opening[name]; done != nil; done = p.opening[name] {
+		p.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-done:
+		}
+		p.mu.Lock()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if p.closed {
+		return nil, os.ErrClosed
+	}
 	if client := p.clients[name]; client != nil {
 		return client, nil
 	}
-	client, err := newWhatsApp(ctx, p.database(name), p.recordTextHistory, p.historyTTL, p.syncTextHistory)
+	// Only callers opening the same database wait for its migrations.
+	done := make(chan struct{})
+	p.opening[name] = done
+	defer func() {
+		delete(p.opening, name)
+		close(done)
+	}()
+	client, err := p.openClient(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +455,16 @@ func (p *WhatsAppPool) client(ctx context.Context, name string) (*WhatsApp, erro
 	client.SetStatusHandler(p.statuses)
 	client.SetMediaStore(p.media)
 	p.clients[name] = client
+	if p.closed {
+		return nil, os.ErrClosed // Close waits for this opener and closes the client.
+	}
 	return client, nil
+}
+
+func (p *WhatsAppPool) openClient(ctx context.Context, name string) (*WhatsApp, error) {
+	p.mu.Unlock()
+	defer p.mu.Lock()
+	return newWhatsApp(ctx, p.database(name), p.recordTextHistory, p.historyTTL, p.syncTextHistory)
 }
 
 func (p *WhatsAppPool) existing(name string) *WhatsApp {

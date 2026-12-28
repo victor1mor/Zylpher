@@ -215,6 +215,9 @@ type slowEngine struct {
 
 func (e *slowEngine) wait(name, operation string) {
 	if name == "slow" && operation == e.block {
+		if e.entered == nil {
+			panic("engine panic")
+		}
 		close(e.entered)
 		<-e.release
 	}
@@ -345,8 +348,16 @@ func TestManagerRequestsDuringStart(t *testing.T) {
 }
 
 func TestManagerDiscardsLateStatus(t *testing.T) {
-	for _, op := range []string{"start", "refresh"} {
-		t.Run(op, func(t *testing.T) {
+	for _, tc := range []struct {
+		op     string
+		report domain.SessionStatus
+	}{
+		{"start", domain.SessionFailed},
+		{"refresh", domain.SessionFailed},
+		{"start", domain.SessionStarting},
+		{"refresh", domain.SessionWorking},
+	} {
+		t.Run(tc.op+"/"+string(tc.report), func(t *testing.T) {
 			ctx := t.Context()
 			eng := &slowEngine{Fake: engine.NewFake(), entered: make(chan struct{}), release: make(chan struct{})}
 			m := NewManagerWithEngine(eng)
@@ -354,8 +365,11 @@ func TestManagerDiscardsLateStatus(t *testing.T) {
 				t.Fatal(err)
 			}
 			run := m.Start
-			if op == "refresh" {
+			if tc.op == "refresh" {
 				if _, err := m.Start(ctx, "slow"); err != nil {
+					t.Fatal(err)
+				}
+				if err := eng.Fake.Disconnect(ctx, domain.Session{Name: "slow"}); err != nil {
 					t.Fatal(err)
 				}
 				run = m.Refresh
@@ -364,16 +378,47 @@ func TestManagerDiscardsLateStatus(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { _, err := run(ctx, "slow"); done <- err }()
 			<-eng.entered
-			if err := m.ApplyEngineStatus(ctx, "slow", domain.SessionFailed); err != nil {
+			if err := m.ApplyEngineStatus(ctx, "slow", tc.report); err != nil {
 				t.Error(err)
 			}
 			close(eng.release)
-			if err := <-done; (err != nil) != (op == "start") {
-				t.Errorf("%s error = %v", op, err)
+			if err := <-done; (err != nil) != (tc.op == "start" && tc.report == domain.SessionFailed) {
+				t.Errorf("%s error = %v", tc.op, err)
 			}
-			if s, err := m.Get(ctx, "slow"); err != nil || s.Status != domain.SessionFailed {
-				t.Fatalf("late WORKING replaced FAILED: %v, %v", s, err)
+			if s, err := m.Get(ctx, "slow"); err != nil || s.Status != tc.report {
+				t.Fatalf("late answer replaced %s: %v, %v", tc.report, s, err)
 			}
+		})
+	}
+}
+
+func TestManagerUnlocksAfterEnginePanic(t *testing.T) {
+	for _, op := range []string{"connect", "status", "disconnect", "start-status"} {
+		t.Run(op, func(t *testing.T) {
+			ctx := t.Context()
+			eng := &slowEngine{Fake: engine.NewFake(), block: op}
+			m := NewManagerWithEngine(eng)
+			if _, err := m.Create(ctx, "slow"); err != nil {
+				t.Fatal(err)
+			}
+			call := m.Start
+			switch op {
+			case "status":
+				call = m.Refresh
+			case "disconnect":
+				call = m.Stop
+			case "start-status":
+				eng.block = "status"
+			}
+			defer func() {
+				if got := recover(); got != "engine panic" {
+					t.Fatalf("unexpected panic: %v", got)
+				}
+				if _, err := m.Get(ctx, "slow"); err != nil || m.changing["slow"] != nil {
+					t.Fatalf("session still locked: %v", err)
+				}
+			}()
+			call(ctx, "slow")
 		})
 	}
 }
