@@ -6,8 +6,8 @@ validada.
 
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
-- Atualizado em: `2026-12-14`
-- Fase atual: **Item 6 na `main`, concluído nos cenários compatíveis em 14/12.** As restrições do vínculo estão na matriz. Restam as observações de expiração natural das temporárias e do Status de texto em 15/12. Item 7 ainda não iniciado. A prova da Cloud no item 3 segue separada.
+- Atualizado em: `2026-12-28`
+- Fase atual: **ZYL-2 implementada no ramo local `fix/trava-por-sessao`, para revisão.** A ZYL-1 está na `main` em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -708,7 +708,8 @@ integração disponível, as restrições e o custo externo.
 - [x] Configurar mensagens temporárias no privado e em grupo. Validar envio e retorno com prazo de 24 horas, proteção do histórico, anexos e fila, retorno à configuração anterior e falha do receptor. [Prova](docs/cobertura.md#mensagens-temporárias-e-armazenamento).
 - **Restrito no vínculo.** Sem qualquer controle ou evidência de configuração individual anterior, o envio segue comum. Definir o prazo antes de enviar quando a expiração for obrigatória. Com indício de proteção sem duração conhecida, o envio retorna 409.
 - [x] Enviar visualização única de foto, vídeo e voz. Validar álbuns, legendas, ordem, integridade, limites locais do vínculo e JPEG e MP4 HD com associação entre prévia e original. O Web exibiu um único balão por par. O selo não foi comprovado. O adaptador Cloud ainda não envia mídia. [Prova](docs/cobertura.md#mídia-álbuns-e-envio-protegido).
-- [ ] **Expiração natural de mensagens temporárias.** Conferir nos aparelhos as mensagens do privado e do grupo após 24 horas, em 15/12. Os testes de vencimento local e de reinício passaram. [Prova](docs/cobertura.md#mensagens-temporárias-e-armazenamento).
+- [x] **Conferência das mensagens temporárias em 28/12.** No WhatsApp Web, o grupo de teste manteve os avisos de ativação por 24 horas e desativação de 14/12. O texto e a foto entre eles já não apareciam. No privado, os dois textos temporários da rodada corrigida das 13h10 também estavam ausentes e o controle comum continuava visível. Na primeira tentativa, das 13h04, ainda apareciam um texto de teste e o controle. Essa tentativa teve um envio sem marca de expiração. [Registro da falha e da correção](docs/cobertura.md#mensagens-temporárias-e-armazenamento).
+- **Limite da prova.** A consulta foi feita 14 dias depois, em uma conta no WhatsApp Web. Não houve observação na virada das 24 horas nos dois aparelhos. A ausência é compatível com a expiração, mas não comprova a hora nem a causa da remoção.
 
 [Mensagens](https://www.whatsapp.com/messaging) · [Mídia, contatos e localização](https://faq.whatsapp.com/453914586839706/) · [Localização ao vivo](https://faq.whatsapp.com/480865177351335/) · [Reações](https://faq.whatsapp.com/424198503229937/) · [Enquetes e menções em grupos](https://about.fb.com/news/2026/08/were-upgrading-your-whatsapp-group-chats/)
 
@@ -738,7 +739,7 @@ integração disponível, as restrições e o custo externo.
 - **Restrito no vínculo.** Audiência consultável. O envio do adaptador volta a resolver o público e pode incluir demais contatos. Não expor publicação de texto ou mídia nem alteração de audiência sem controle do destinatário. O editor de texto não mostrou menções. Compartilhamento externo fora do escopo das contas de teste.
 - [x] **Recibos de Status.** Abrir as duas listas de visualizações na conta autora e confirmar a outra conta de teste como única visualizadora do texto e da foto. [Prova](docs/cobertura.md#status-no-vínculo).
 - [x] **Revogação de Status.** A autora apagou só a foto das 13h16. Os dois vínculos receberam `REVOKE` com o mesmo alvo e a destinatária aplicou o marcador. O Web manteve apenas o texto. A lista já estava vazia após reinício. A remoção seletiva com dois itens em memória foi comprovada em teste local. [Prova](docs/cobertura.md#status-no-vínculo).
-- [ ] **Expiração natural de Status.** Conferir no WhatsApp o vencimento do texto preservado em 15/12/2026, por volta das 12h33 de Fortaleza. [Prova](docs/cobertura.md#status-no-vínculo).
+- [x] **Conferência do Status em 28/12.** A conta autora mostrava “Clique para atualizar seu status” no WhatsApp Web. O texto das 12h33 de 14/12 já não estava disponível. Não houve observação em 15/12 para confirmar a causa ou o horário da remoção. A foto foi revogada em 14/12 e fica fora desta prova. [Registro original](docs/cobertura.md#status-no-vínculo).
 - [ ] **Canais:** descobrir, seguir, publicar e receber atualizações, administrar papéis, trabalhar com reações, enquetes, compartilhamento e edição ou exclusão. Mapear restrições de assinatura e promoção.
 - [ ] **Comunidades:** criar, consultar e administrar comunidade, subgrupos e anúncios. Confirmar entrada, saída, convites, permissões e respostas a anúncios.
 - [ ] **Chamadas:** iniciar, receber, aceitar e recusar voz e vídeo individuais e em grupo; eventos de estado, histórico, links, chamadas agendadas e chats de voz. Avaliar separadamente transferência, convidados sem conta, compartilhamento de tela, áudio, vídeo e controles de acessibilidade no cliente.
@@ -1369,6 +1370,30 @@ O commit `a25bd1db45227d24bd5719bf58e6ea14bd49c342` foi publicado em
 - Expor a API sem autenticacao permite controle das contas conectadas.
 - Copiar o WAHA inteiro recriaria a complexidade que o Zylpher quer evitar.
 
+## ZYL-2 — isolamento das sessões em 28/12/2026
+
+O [gerenciador](internal/session/manager.go) libera a trava geral enquanto
+o motor conecta, consulta o estado ou desconecta. Na mesma sessão, um
+segundo início ou uma exclusão durante o início retorna conflito. Parada e
+logout aguardam o início sem bloquear as outras sessões. O gerenciador
+descarta respostas que ficaram desatualizadas durante a consulta.
+
+Com o [motor de teste](internal/session/manager_test.go#L239), antes da
+correção, a segunda sessão ficou bloqueada até o limite de um segundo nos
+três cenários. Depois, a listagem, a leitura, o início e a atualização da
+segunda sessão terminaram juntos em menos de um segundo por cenário.
+O teste manteve a primeira sessão bloqueada até o fim dessas operações.
+
+No Windows e no Linux (Ubuntu em WSL), passaram `go test ./...`,
+`go test -race ./...` e 100 repetições com `-race` dos testes de isolamento,
+início duplicado, pedidos durante o início e resposta atrasada. No Windows
+também passaram `go vet ./...` e a compilação do servidor. O `gofmt -l .`
+listou cópias locais e arquivos com quebras de linha do Windows. Em uma
+cópia limpa do índice Git com LF, os 97 arquivos Go passaram sem diferenças.
+
+A prova de isolamento não usou contas reais. Um envio
+travado ainda pode atrasar operações da própria sessão no cliente WhatsApp.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1521,3 +1546,5 @@ criterio de aceite.
 | 2026-12-14 | 6, lote completo de mensagens e Status no vínculo | Apuração opcional, temporárias, envio protegido, álbuns, JPEG e MP4 HD e ações privadas de Status. Duas contas, grupo restrito, provas assinadas, limites e restrições por fluxo. OpenAPI com 47 operações, cliente Go regenerado, regressão, detector de concorrência, vet e compilação aprovados no Windows. [Resultados](docs/cobertura.md#lote-do-item-6) | Local sobre `ed87705` | Manter separadas as provas de expiração e revogação real. Reabrir os fluxos restritos com nova evidência do canal. Próxima entrega de produto prevista no item 7. |
 | 2026-12-14 | 6, recibos de Status e reinício | A conta autora mostrou uma única visualização pela destinatária de teste nas duas publicações. Depois do reinício, o GET respondeu 200 sem ambos os itens enquanto continuavam no WhatsApp. [Prova](docs/cobertura.md#status-no-vínculo) | Local sobre `ed87705` | Verificar revogação separadamente do vencimento natural. |
 | 2026-12-14 | 6, revogação e duas provas de enquete | [Foto revogada](docs/cobertura.md#status-no-vínculo) nos dois vínculos e texto preservado. [Enquete no grupo](docs/cobertura.md#enquetes-comuns-e-apuração) com duas escolhas por eleitor e voto posterior ao corte confirmado por HMAC. Contagem fechada inalterada e controle aberto atualizado. Placar do Web divergente, inclusive no controle de criação nativa. Proteção do eleitor após edição indecifrável verificada com reinício. | Local sobre `ed87705` | Em 15/12, conferir os dois vencimentos naturais. Reabrir capacidades restritas somente com nova evidência do canal. |
+| 2026-12-28 | 6, conferência posterior | No WhatsApp Web, as temporárias da rodada corrigida e o Status de texto já não apareciam. Os controles privados e um texto da primeira tentativa continuavam visíveis. A matriz registra os limites da observação. | Prova original em `13fd7d6` | Manter separada a comprovação do instante de expiração. |
+| 2026-12-28 | ZYL-2, isolamento de sessões | Lista e operações da segunda sessão em menos de 1 s nos três cenários. Suítes comum e com detector de concorrência aprovadas no Windows e no Linux. | `86f04e5` local | Revisar a ZYL-2 antes de integrar à `main`. |
