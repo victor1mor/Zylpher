@@ -50,6 +50,7 @@ type WhatsApp struct {
 	media      *media.Store
 	loggingOut bool
 	incoming   sync.WaitGroup
+	sentChat   sync.WaitGroup // at most one outgoing catalog write, scheduled under mu
 
 	// cancelSocket ends the last opened socket and whatsmeow's automatic reconnection of it.
 	cancelSocket context.CancelFunc
@@ -364,6 +365,7 @@ func (w *WhatsApp) Logout(ctx context.Context, session domain.Session) (err erro
 
 	w.mu.Lock()
 	w.loggingOut = true
+	w.sentChat.Wait()
 	pairing := w.pairCancel != nil
 	if pairing {
 		w.pairCancel()
@@ -499,6 +501,7 @@ func (w *WhatsApp) sendPayload(ctx context.Context, session domain.Session, dest
 		return domain.MessageResult{}, domain.ErrSessionNotWorking
 	}
 
+	w.sentChat.Wait()
 	payload, err := build(recipient)
 	if err != nil {
 		return domain.MessageResult{}, err
@@ -510,7 +513,7 @@ func (w *WhatsApp) sendPayload(ctx context.Context, session domain.Session, dest
 	if err != nil {
 		return domain.MessageResult{}, sendError(err)
 	}
-	w.recordSentChat(ctx, recipient, response.Timestamp)
+	w.recordSentChat(recipient, response.Timestamp)
 	return domain.MessageResult{
 		ID:        string(response.ID),
 		Session:   session.Name,
@@ -1397,6 +1400,7 @@ func (w *WhatsApp) Close() error {
 	w.mu.Unlock()
 	w.client.Disconnect()
 	w.incoming.Wait()
+	w.sentChat.Wait()
 	cancelSocket()
 	w.pollMu.Lock()
 	for _, vote := range w.pendingPollVotes {

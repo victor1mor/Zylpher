@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -14,6 +15,104 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestSendReturnsBeforeChatWrite(t *testing.T) {
+	server := newFakeServer(t)
+	w := server.connect(t)
+	server.set(func(s *fakeServer) { s.unanswered = 1 })
+	session := domain.Session{Name: "default"}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	sent := make(chan error, 1)
+	go func() {
+		_, err := w.SendText(ctx, session, domain.TextMessageRequest{To: "300000000000@lid", Text: "oi"})
+		sent <- err
+	}()
+	waitUntil(t, "message at the server", func() bool { return len(server.messages()) == 1 })
+
+	// Hold the writer only after the message has left, not during its preparation.
+	conn, err := w.chatDB.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	server.send(messageAck(server.messages()[0]))
+	select {
+	case err := <-sent:
+		if err != nil {
+			t.Fatal(err)
+		}
+		elapsed := time.Since(start)
+		t.Logf("send returned %v after acknowledgement", elapsed)
+		if elapsed >= 100*time.Millisecond {
+			t.Error("send waited for the catalog")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("send did not return")
+	}
+	cancel() // Returning from the HTTP handler cancels the request.
+	listed := make(chan struct{})
+	go func() {
+		defer close(listed)
+		chats, err := w.ListChats(t.Context(), session)
+		if err != nil || len(chats) != 1 || chats[0].JID != "300000000000@lid" {
+			t.Errorf("chats = %v, err = %v", chats, err)
+		}
+	}()
+	select {
+	case <-listed:
+		t.Error("list returned before the pending write")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if _, err := conn.ExecContext(t.Context(), "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	<-listed
+	if len(server.messages()) != 1 {
+		t.Error("message was sent again")
+	}
+}
+
+func TestPendingSentChat(t *testing.T) {
+	for _, action := range []string{"next send", "logout", "close"} {
+		t.Run(action, func(t *testing.T) {
+			server := newFakeServer(t)
+			w := server.connect(t)
+			session := domain.Session{Name: "default", Status: domain.SessionWorking}
+
+			// Hold the job itself. A SQLite lock would also block credential
+			// deletion and could hide a missing wait in Logout.
+			w.sentChat.Add(1)
+			done := make(chan error, 1)
+			go func() {
+				switch action {
+				case "next send":
+					_, err := w.SendText(t.Context(), session, domain.TextMessageRequest{To: "300000000000@lid", Text: "oi"})
+					done <- err
+				case "logout":
+					done <- w.Logout(t.Context(), session)
+				case "close":
+					done <- w.Close()
+				}
+			}()
+			select {
+			case err := <-done:
+				w.sentChat.Done()
+				t.Fatalf("returned before the pending write: %v", err)
+			case <-time.After(100 * time.Millisecond):
+			}
+			received := len(server.messages())
+			w.sentChat.Done()
+			if err := <-done; err != nil || received != 0 {
+				t.Fatalf("err = %v, messages before release = %d", err, received)
+			}
+		})
+	}
+}
 
 func TestObservedChats(t *testing.T) {
 	ctx := t.Context()
@@ -59,7 +158,7 @@ func TestObservedChats(t *testing.T) {
 	historical := msg(otherPerson, when.Add(time.Minute))
 	historical.SourceWebMsg = &waWeb.WebMessageInfo{}
 	first.handleEvent(historical)
-	second.recordSentChat(ctx, otherPerson, when)
+	second.recordSentChat(otherPerson, when)
 	first.incoming.Wait()
 
 	want := []domain.Chat{

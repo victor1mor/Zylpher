@@ -342,6 +342,7 @@ func (w *WhatsApp) SendMedia(ctx context.Context, session domain.Session, reques
 		return domain.MessageResult{}, domain.ErrSessionNotWorking
 	}
 
+	w.sentChat.Wait()
 	uploadRegion := trace.StartRegion(ctx, "media.upload")
 	uploadCtx := ctx
 	if trace.IsEnabled() {
@@ -394,8 +395,8 @@ func (w *WhatsApp) SendMedia(ctx context.Context, session domain.Session, reques
 		return domain.MessageResult{}, err
 	}
 	result.Session, result.To = session.Name, to
-	chatWrite := trace.StartRegion(ctx, "media.record_chat")
-	w.recordSentChat(ctx, recipient, result.Timestamp)
+	chatWrite := trace.StartRegion(ctx, "media.schedule_chat")
+	w.recordSentChat(recipient, result.Timestamp)
 	chatWrite.End()
 	return result, nil
 }
