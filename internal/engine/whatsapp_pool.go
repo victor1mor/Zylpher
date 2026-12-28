@@ -117,9 +117,11 @@ func (p *WhatsAppPool) DeleteCredentials(name string) error {
 		return domain.ErrConflict
 	}
 	database := p.database(name)
-	for _, suffix := range []string{"-wal", "-shm", "-journal", ""} {
-		if err := os.Remove(database + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	for _, path := range []string{database + pendingSuffix, database} {
+		for _, suffix := range []string{"-wal", "-shm", "-journal", ""} {
+			if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	return nil

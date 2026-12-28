@@ -307,7 +307,7 @@ func TestTextHistoryRetention(t *testing.T) {
 	for _, name := range []string{"first", "second", "closed"} {
 		whatsapp := open(seed, name)
 		saveTestDevice(t, whatsapp, owner)
-		whatsapp.recordChat(owner, chat, now, false)
+		whatsapp.recordChat(t.Context(), owner, chat, now, false)
 		for _, row := range []struct {
 			id string
 			at time.Time

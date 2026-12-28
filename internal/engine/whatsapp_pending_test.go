@@ -1,0 +1,196 @@
+package engine
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/victor1mor/Zylpher/internal/domain"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+)
+
+func TestSentChatSurvivesExit(t *testing.T) {
+	ctx := t.Context()
+	owner := types.NewJID("1001", types.DefaultUserServer)
+	chat := types.NewJID("2001", types.HiddenUserServer)
+	when := time.Unix(1798000000, 0).UTC()
+	if os.Getenv("ZYL_TEST_EXIT") == "1" {
+		w, err := NewWhatsApp(ctx, "session.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		saveTestDevice(t, w, owner)
+		w.chatDB.SetMaxOpenConns(1)
+		conn, err := w.chatDB.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		w.recordSentChat(chat, when)
+		os.Exit(42) // No Close, no opportunity to flush the blocked catalog.
+	}
+
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSentChatSurvivesExit$")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "ZYL_TEST_EXIT=1")
+	out, err := cmd.CombinedOutput()
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 42 {
+		t.Fatalf("child: %v %s", err, out)
+	}
+	w, err := NewWhatsApp(ctx, filepath.Join(dir, "session.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	waitUntil(t, "replay after abrupt exit", func() bool {
+		got, err := w.listChats(ctx, owner)
+		return err == nil && len(got) == 1 && got[0].JID == chat.String() && got[0].LastMessageAt.Equal(when) && pendingCount(t, w) == 0
+	})
+}
+
+func pendingCount(t *testing.T, w *WhatsApp) int {
+	t.Helper()
+	var n int
+	if err := w.pending.db.QueryRow("SELECT count(*) FROM pending").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestPendingChatsWhileBlocked(t *testing.T) {
+	ctx := t.Context()
+	p := NewWhatsAppPool(t.TempDir())
+	defer p.Close()
+	open := func(name string) *WhatsApp {
+		w, err := p.client(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saveTestDevice(t, w, types.NewJID("1001", types.DefaultUserServer))
+		return w
+	}
+	slow, fast := open("slow"), open("fast")
+	owner := slow.client.Store.GetJID()
+	chat := types.NewJID("2001", types.HiddenUserServer)
+	conn, err := slow.chatDB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Now().UTC().Truncate(time.Millisecond)
+	slow.recordSentChat(chat, when)
+	slow.sentChat.Wait() // Both original attempts have now failed.
+	if pendingCount(t, slow) != 1 {
+		t.Fatal("lost blocked observation")
+	}
+	fast.recordSentChat(chat, when)
+	if got, err := fast.listChats(ctx, owner); err != nil || len(got) != 1 || pendingCount(t, fast) != 0 {
+		t.Fatalf("other session: %v %v", got, err)
+	}
+	newer := when.Add(time.Minute)
+	q := &slow.pending
+	if !q.enqueue(owner.String(), chat.String(), newer.UnixMilli()) ||
+		!q.enqueue(owner.String(), chat.String(), when.UnixMilli()) ||
+		!q.complete(ctx, chat.String(), when.UnixMilli()) || pendingCount(t, slow) != 1 {
+		t.Fatal("stale completion removed newer activity")
+	}
+	if _, err := conn.ExecContext(ctx, "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "drain without a new send", func() bool { return pendingCount(t, slow) == 0 })
+	if got, err := slow.listChats(ctx, owner); err != nil || len(got) != 1 || !got[0].LastMessageAt.Equal(newer) {
+		t.Fatalf("replay: %v %v", got, err)
+	}
+}
+
+func TestPendingChatsUnlink(t *testing.T) {
+	ctx := t.Context()
+	for _, action := range []string{"logout", "remote", "new pairing"} {
+		t.Run(action, func(t *testing.T) {
+			p := NewWhatsAppPool(t.TempDir())
+			path := p.database("default")
+			w, err := NewWhatsApp(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			if action == "logout" {
+				server := newFakeServer(t)
+				server.pair(t, w)
+				if err := w.Connect(ctx, domain.Session{Name: "default"}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				saveTestDevice(t, w, types.NewJID("1001", types.DefaultUserServer))
+			}
+			device := w.client.Store.GetJID()
+			if !w.pending.enqueue(device.String(), "2001@lid", 1) {
+				t.Fatal("enqueue")
+			}
+			switch action {
+			case "logout":
+				if err := w.Logout(ctx, domain.Session{Name: "default", Status: domain.SessionWorking}); err != nil {
+					t.Fatal(err)
+				}
+			case "remote":
+				w.handleEvent(&events.LoggedOut{})
+				if pendingCount(t, w) != 0 {
+					t.Fatal("old activity after remote logout")
+				}
+				if err := w.client.Store.Delete(ctx); err != nil {
+					t.Fatal(err)
+				}
+				w.client.Store = w.container.NewDevice()
+				saveTestDevice(t, w, device)
+				w.handleEvent(&events.PairSuccess{})
+				conn, err := w.chatDB.Conn(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+				w.chatDB.SetMaxOpenConns(1)
+				w.recordSentChat(types.NewJID("3001", types.HiddenUserServer), time.Now())
+				if pendingCount(t, w) != 1 {
+					t.Fatal("new pairing failed to persist activity")
+				}
+				conn.Close()
+				if got, err := w.listChats(ctx, device); err != nil || len(got) != 1 || got[0].JID != "3001@lid" {
+					t.Fatalf("new pairing: %v %v", got, err)
+				}
+			case "new pairing":
+				if err := w.client.Store.Delete(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+				w, err = NewWhatsApp(ctx, path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer w.Close()
+				saveTestDevice(t, w, device)
+			}
+			if pendingCount(t, w) != 0 {
+				t.Fatal("old pairing left pending chats")
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := p.DeleteCredentials("default"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path + pendingSuffix); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("queue after deletion: %v", err)
+			}
+		})
+	}
+}

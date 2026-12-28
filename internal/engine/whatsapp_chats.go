@@ -50,20 +50,34 @@ func validChatJID(jid types.JID) bool {
 // acknowledgement. Capture the device now and keep the HTTP request out of the job.
 func (w *WhatsApp) recordSentChat(chat types.JID, at time.Time) {
 	if device := w.client.Store.GetJID(); !device.IsEmpty() && !at.IsZero() {
-		w.sentChat.Go(func() { w.recordChat(device, chat, at, true) })
+		id := chat.ToNonAD().String()
+		q := &w.pending
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		ctx := q.active
+		if ctx.Err() != nil {
+			return
+		}
+		queued := q.enqueue(device.String(), id, at.UnixMilli())
+		w.sentChat.Go(func() {
+			saved := w.recordChat(ctx, device, chat, at, true)
+			if queued && (!saved || !q.complete(ctx, id, at.UnixMilli())) {
+				q.wakeUp()
+			}
+		})
 	}
 }
 
-func (w *WhatsApp) recordChat(device, chat types.JID, at time.Time, retry bool) {
+func (w *WhatsApp) recordChat(ctx context.Context, device, chat types.JID, at time.Time, retry bool) bool {
 	start := time.Now()
 	var cause string
 	for attempt := 1; ; attempt++ {
-		err := w.writeChat(device, chat, at)
+		err := w.writeChat(ctx, device.String(), chat.ToNonAD().String(), at.UnixMilli())
 		if err == nil {
 			if attempt > 1 {
 				slog.Info("recovered WhatsApp chat activity", "duration", time.Since(start), "cause", cause)
 			}
-			return
+			return true
 		}
 		// Never log the raw error, which may include identifiers or a file path.
 		cause = "database"
@@ -76,22 +90,22 @@ func (w *WhatsApp) recordChat(device, chat types.JID, at time.Time, retry bool) 
 		}
 		if !retry || !temporary || attempt == 2 {
 			slog.Warn("failed to record WhatsApp chat activity", "attempts", attempt, "duration", time.Since(start), "cause", cause)
-			return
+			return false
 		}
 		// Stay in the same outgoing job. Only the catalog write is repeated.
 		time.Sleep(250 * time.Millisecond)
 	}
 }
 
-func (w *WhatsApp) writeChat(device, chat types.JID, at time.Time) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+func (w *WhatsApp) writeChat(ctx context.Context, device, chat string, at int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	_, err := w.chatDB.ExecContext(ctx, `
 		INSERT INTO zylpher_chats (device_jid, chat_jid, last_message_ms) VALUES (?, ?, ?)
 		ON CONFLICT (device_jid, chat_jid) DO UPDATE
 		SET last_message_ms = excluded.last_message_ms
 		WHERE excluded.last_message_ms > zylpher_chats.last_message_ms
-	`, device.String(), chat.ToNonAD().String(), at.UnixMilli())
+	`, device, chat, at)
 	return err
 }
 

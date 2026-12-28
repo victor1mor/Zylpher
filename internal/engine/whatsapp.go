@@ -42,6 +42,7 @@ type WhatsApp struct {
 	client     *whatsmeow.Client
 	container  *sqlstore.Container
 	chatDB     *sql.DB
+	pending    pendingChats
 	session    string
 	events     domain.EventHandler
 	statuses   StatusHandler
@@ -145,6 +146,11 @@ func newWhatsApp(ctx context.Context, database string, recordTextHistory bool, h
 		statusCtx: statusCtx, cancelStatus: cancelStatus, recordTextHistory: recordTextHistory,
 		historyTTL: historyTTL, syncTextHistory: recordTextHistory && syncInitial,
 		ended: make(chan struct{}, 1), logged: make(chan struct{}, 1),
+	}
+	if err := whatsapp.openPendingChats(ctx, database+pendingSuffix); err != nil {
+		cancelStatus()
+		_ = container.Close()
+		return nil, fmt.Errorf("open pending chat catalog: %w", err)
 	}
 	// InitialAutoReconnect stays off: Connect would report success while offline, and the
 	// session manager already retries the first connection.
@@ -374,6 +380,9 @@ func (w *WhatsApp) Logout(ctx context.Context, session domain.Session) (err erro
 	w.qrCode = ""
 	w.mu.Unlock()
 	defer func() {
+		if err == nil {
+			err = w.pending.discard()
+		}
 		if err != nil {
 			w.mu.Lock()
 			w.loggingOut = false
@@ -1134,6 +1143,9 @@ func (w *WhatsApp) handleEvent(event any) {
 			w.observeTimer(value.JID, value.Ephemeral.DisappearingTimer, value.Timestamp.Unix())
 		}
 	case *events.PairSuccess:
+		if err := w.renewPendingChats(); err != nil {
+			slog.Warn("failed to reset WhatsApp chat queue after pairing")
+		}
 		// whatsmeow restarts the stream now; the device stays active even if that dial fails.
 		w.linked.Store(true)
 	case *events.Connected:
@@ -1152,6 +1164,11 @@ func (w *WhatsApp) handleEvent(event any) {
 		w.dropped.Store(true)
 		w.report()
 	case events.PermanentDisconnect:
+		if _, removed := value.(*events.LoggedOut); removed {
+			if err := w.pending.discard(); err != nil {
+				slog.Warn("failed to clear unlinked WhatsApp chat queue")
+			}
+		}
 		w.failed.Store(true)
 		select {
 		case w.ended <- struct{}{}:
@@ -1241,7 +1258,7 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	handle := func() {
 		defer w.incoming.Done()
 		if observed {
-			w.recordChat(recipient, message.Info.Chat, message.Info.Timestamp, false)
+			w.recordChat(context.Background(), recipient, message.Info.Chat, message.Info.Timestamp, false)
 		}
 		if temporary {
 			if handler != nil && live && !message.Info.IsFromMe && (expires == nil || expires.After(time.Now())) {
@@ -1408,7 +1425,11 @@ func (w *WhatsApp) Close() error {
 	}
 	w.pendingPollVotes, w.publicPolls = nil, nil
 	w.pollMu.Unlock()
-	return w.container.Close()
+	w.pending.mu.Lock()
+	w.pending.cancel()
+	w.pending.mu.Unlock()
+	w.pending.worker.Wait()
+	return errors.Join(w.pending.db.Close(), w.container.Close())
 }
 
 func (w *WhatsApp) startPairingLocked(ctx context.Context) error {
@@ -1469,6 +1490,10 @@ func hashHex(text string) string {
 }
 
 func databaseURI(database string) string {
+	return sqliteURI(database, "foreign_keys(1)", "busy_timeout(2000)")
+}
+
+func sqliteURI(database string, settings ...string) string {
 	path := filepath.ToSlash(database)
 	absolute := filepath.IsAbs(database)
 	if absolute && !strings.HasPrefix(path, "/") {
@@ -1478,6 +1503,6 @@ func databaseURI(database string) string {
 	if absolute {
 		prefix = "file://"
 	}
-	pragmas := url.Values{"_pragma": {"foreign_keys(1)", "busy_timeout(2000)"}}
+	pragmas := url.Values{"_pragma": settings}
 	return prefix + (&url.URL{Path: path}).EscapedPath() + "?" + pragmas.Encode()
 }
