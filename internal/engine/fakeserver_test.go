@@ -398,10 +398,7 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 		switch node.Tag {
 		case "message":
 			if s.receive(fmt.Sprint(node.Attrs["id"])) {
-				peer.send(waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
-					"id": node.Attrs["id"], "class": "message", "from": types.ServerJID,
-					"t": strconv.FormatInt(time.Now().Unix(), 10),
-				}})
+				peer.send(messageAck(node.Attrs["id"]))
 			}
 		case "iq":
 			s.mu.Lock()
@@ -429,6 +426,13 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 			}
 		}
 	}
+}
+
+func messageAck(id any) waBinary.Node {
+	return waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
+		"id": id, "class": "message", "from": types.ServerJID,
+		"t": strconv.FormatInt(time.Now().Unix(), 10),
+	}}
 }
 
 // receive records a message and reports whether to acknowledge it.
@@ -470,6 +474,53 @@ func waitUntil(t *testing.T, what string, condition func() bool) {
 		if time.Now().After(deadline) {
 			t.Fatalf("did not happen: %s", what)
 		}
+	}
+}
+
+func TestSessionReadsDuringSend(t *testing.T) {
+	server := newFakeServer(t)
+	w := server.connect(t)
+	server.set(func(s *fakeServer) { s.unanswered = 1 })
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	session := domain.Session{Name: "default"}
+	sent := make(chan error, 1)
+	go func() {
+		_, err := w.SendText(ctx, session, domain.TextMessageRequest{To: "300000000000@lid", Text: "oi"})
+		sent <- err
+	}()
+	waitUntil(t, "message at the server", func() bool { return len(server.messages()) == 1 })
+	var reads sync.WaitGroup
+	start := time.Now()
+	reads.Go(func() {
+		status, err := w.Status(ctx, session)
+		elapsed := time.Since(start)
+		t.Logf("status in %v", elapsed)
+		if status != domain.SessionWorking || err != nil || elapsed >= 100*time.Millisecond {
+			t.Errorf("status = %s, %v after %v", status, err, elapsed)
+		}
+	})
+	reads.Go(func() {
+		code, available, err := w.QRCode(ctx, session)
+		elapsed := time.Since(start)
+		t.Logf("QR in %v", elapsed)
+		if available || code != "" || err != nil || elapsed >= 100*time.Millisecond {
+			t.Errorf("QR available = %t, %v after %v", available, err, elapsed)
+		}
+	})
+	select {
+	case err := <-sent:
+		reads.Wait()
+		t.Fatalf("send returned before acknowledgement: %v", err)
+	case <-time.After(5 * time.Second):
+		server.send(messageAck(server.messages()[0]))
+	}
+	reads.Wait()
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	if got := server.messages(); len(got) != 1 {
+		t.Fatalf("server received %d messages, want 1", len(got))
 	}
 }
 

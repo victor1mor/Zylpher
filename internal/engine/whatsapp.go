@@ -432,12 +432,18 @@ func (w *WhatsApp) Logout(ctx context.Context, session domain.Session) (err erro
 	return nil
 }
 
-func (w *WhatsApp) Status(ctx context.Context, _ domain.Session) (domain.SessionStatus, error) {
+func (w *WhatsApp) Status(ctx context.Context, session domain.Session) (domain.SessionStatus, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	// A linked session only needs the atomic connection flags. A send may
+	// hold mu until its acknowledgement arrives.
+	active := w.Linked(session.Name)
+	if !active {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		active = w.Linked(session.Name)
+	}
 	// The events decide: the client keeps its logged-in flag after a drop or a refused login.
 	if w.failed.Load() {
 		return domain.SessionFailed, nil
@@ -445,10 +451,11 @@ func (w *WhatsApp) Status(ctx context.Context, _ domain.Session) (domain.Session
 	if w.loggedIn() {
 		return domain.SessionWorking, nil
 	}
-	// A paired session stays active until someone stops it, even with no dial in progress. Asking
-	// the client would wait for a pending one.
-	active := w.linked.Load() && !w.released.Load()
-	if w.qrCode != "" || w.pairCancel != nil || active || w.client.IsConnected() {
+	// Only inspect pairing state under mu. A socket query can wait for a pending dial.
+	if active {
+		return domain.SessionStarting, nil
+	}
+	if w.qrCode != "" || w.pairCancel != nil || w.client.IsConnected() {
 		return domain.SessionStarting, nil
 	}
 	return domain.SessionStopped, nil
@@ -459,9 +466,12 @@ func (w *WhatsApp) Linked(string) bool {
 	return w.linked.Load() && !w.released.Load()
 }
 
-func (w *WhatsApp) QRCode(ctx context.Context, _ domain.Session) (string, bool, error) {
+func (w *WhatsApp) QRCode(ctx context.Context, session domain.Session) (string, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return "", false, err
+	}
+	if w.Linked(session.Name) {
+		return "", false, nil
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
