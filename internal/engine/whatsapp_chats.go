@@ -12,6 +12,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Using the device database gives the catalog the same lifetime as the pairing.
@@ -49,31 +50,49 @@ func validChatJID(jid types.JID) bool {
 // acknowledgement. Capture the device now and keep the HTTP request out of the job.
 func (w *WhatsApp) recordSentChat(chat types.JID, at time.Time) {
 	if device := w.client.Store.GetJID(); !device.IsEmpty() && !at.IsZero() {
-		w.sentChat.Go(func() { w.recordChat(context.Background(), device, chat, at) })
+		w.sentChat.Go(func() { w.recordChat(device, chat, at, true) })
 	}
 }
 
-func (w *WhatsApp) recordChat(ctx context.Context, device, chat types.JID, at time.Time) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-	defer cancel()
+func (w *WhatsApp) recordChat(device, chat types.JID, at time.Time, retry bool) {
 	start := time.Now()
+	var cause string
+	for attempt := 1; ; attempt++ {
+		err := w.writeChat(device, chat, at)
+		if err == nil {
+			if attempt > 1 {
+				slog.Info("recovered WhatsApp chat activity", "duration", time.Since(start), "cause", cause)
+			}
+			return
+		}
+		// Never log the raw error, which may include identifiers or a file path.
+		cause = "database"
+		temporary := errors.Is(err, context.DeadlineExceeded)
+		if temporary {
+			cause = "timeout"
+		} else if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok {
+			cause = fmt.Sprintf("sqlite_%d", sqliteErr.Code())
+			temporary = sqliteErr.Code()&0xff == sqlite3.SQLITE_BUSY
+		}
+		if !retry || !temporary || attempt == 2 {
+			slog.Warn("failed to record WhatsApp chat activity", "attempts", attempt, "duration", time.Since(start), "cause", cause)
+			return
+		}
+		// Stay in the same outgoing job. Only the catalog write is repeated.
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+func (w *WhatsApp) writeChat(device, chat types.JID, at time.Time) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
 	_, err := w.chatDB.ExecContext(ctx, `
 		INSERT INTO zylpher_chats (device_jid, chat_jid, last_message_ms) VALUES (?, ?, ?)
 		ON CONFLICT (device_jid, chat_jid) DO UPDATE
 		SET last_message_ms = excluded.last_message_ms
 		WHERE excluded.last_message_ms > zylpher_chats.last_message_ms
 	`, device.String(), chat.ToNonAD().String(), at.UnixMilli())
-	if err != nil {
-		// A failed observation must not turn an accepted message into a retry.
-		// Do not log the raw error, which may include identifiers or a file path.
-		cause := "database"
-		if errors.Is(err, context.DeadlineExceeded) {
-			cause = "timeout"
-		} else if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok {
-			cause = fmt.Sprintf("sqlite_%d", sqliteErr.Code())
-		}
-		slog.Warn("failed to record WhatsApp chat activity", "duration", time.Since(start), "cause", cause)
-	}
+	return err
 }
 
 func (w *WhatsApp) ListChats(ctx context.Context, _ domain.Session) ([]domain.Chat, error) {

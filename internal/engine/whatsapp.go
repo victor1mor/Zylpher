@@ -1241,7 +1241,7 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 	handle := func() {
 		defer w.incoming.Done()
 		if observed {
-			w.recordChat(context.Background(), recipient, message.Info.Chat, message.Info.Timestamp)
+			w.recordChat(recipient, message.Info.Chat, message.Info.Timestamp, false)
 		}
 		if temporary {
 			if handler != nil && live && !message.Info.IsFromMe && (expires == nil || expires.After(time.Now())) {

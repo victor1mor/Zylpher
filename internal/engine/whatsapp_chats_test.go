@@ -66,7 +66,7 @@ func TestSendReturnsBeforeChatWrite(t *testing.T) {
 	select {
 	case <-listed:
 		t.Error("list returned before the pending write")
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(3 * time.Second): // Outlast the first SQLite busy timeout (2 s).
 	}
 	if _, err := conn.ExecContext(t.Context(), "ROLLBACK"); err != nil {
 		t.Fatal(err)
@@ -74,6 +74,36 @@ func TestSendReturnsBeforeChatWrite(t *testing.T) {
 	<-listed
 	if len(server.messages()) != 1 {
 		t.Error("message was sent again")
+	}
+}
+
+func TestSentChatRetriesAfterDeadline(t *testing.T) {
+	ctx := t.Context()
+	w, err := NewWhatsApp(ctx, filepath.Join(t.TempDir(), "catalog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	owner := types.NewJID("1001", types.DefaultUserServer)
+	chat := types.NewJID("2001", types.HiddenUserServer)
+	saveTestDevice(t, w, owner)
+	w.chatDB.SetMaxOpenConns(1)
+	held, err := w.chatDB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	before := w.chatDB.Stats().WaitCount
+	when := time.Now().UTC().Truncate(time.Millisecond)
+	w.recordSentChat(chat, when)
+	// Keep the only connection until the second attempt needs it.
+	waitUntil(t, "second catalog write attempt", func() bool {
+		return w.chatDB.Stats().WaitCount >= before+2
+	})
+	held.Close()
+	got, err := w.listChats(ctx, owner)
+	if err != nil || len(got) != 1 || got[0].JID != chat.String() || !got[0].LastMessageAt.Equal(when) {
+		t.Fatalf("recovered chats = %v, err = %v", got, err)
 	}
 }
 
