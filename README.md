@@ -363,12 +363,17 @@ um SQLite separado por sessão, com sufixo `.pending.db`, antes de responder
 à API. A fila guarda o vínculo do dispositivo, a conversa e o horário mais
 recente, sem conteúdo da mensagem. Inclua esse banco no backup da sessão.
 
-Se o catálogo estiver bloqueado, a lista pode demorar a refletir o envio.
-A recuperação continua em segundo plano e ao reabrir a sessão, sem reenviar
-a mensagem. Desvincular ou excluir a sessão limpa as pendências.
-Se a fila não puder gravar, o Zylpher registra um aviso e ainda tenta
-atualizar o catálogo diretamente. Uma queda antes da primeira gravação
-persistente pode perder essa atualização.
+Um disco lento pode atrasar a confirmação da fila e a resposta HTTP.
+Assim que a fila grava a atividade, a sessão pode prosseguir. O catálogo é
+atualizado em segundo plano, inclusive ao reabrir a sessão, sem reenviar
+a mensagem. A listagem combina pendências e registros do catálogo, com
+uma linha por conversa e o horário mais recente. A leitura ainda precisa
+de acesso aos dois bancos. Desvincular ou excluir a sessão limpa a fila.
+
+Se a fila não puder gravar, o Zylpher registra um aviso e tenta atualizar
+o catálogo diretamente. Nesse caso, o próximo envio, a listagem, a
+desvinculação e o fechamento podem esperar pela gravação de emergência.
+Uma queda antes da primeira gravação persistente pode perder a atualização.
 
 ### Histórico opcional
 

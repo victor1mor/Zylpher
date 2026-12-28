@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-6 validada e revisada localmente em `6c8c383`.** A ZYL-5 chegou à `origin/main` em `0ff8599` com CI aprovada. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-7 revisada localmente em `42f632d`.** A ZYL-6 chegou à `origin/main` em `6625d28` com CI aprovada. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1566,6 +1566,89 @@ Passaram `go test ./...` e `go test -race ./...` no Windows e no Linux,
 além de `go vet ./...` e compilação do servidor no Windows. As provas
 usaram dados sintéticos e nenhuma conta real.
 
+## ZYL-7 — operações da mesma sessão em 28/12/2026
+
+Em `ef1592e`, a [fila da sessão](internal/engine/whatsapp_pending.go)
+assumiu a atualização do catálogo desde a primeira tentativa. Só a
+gravação direta de emergência, usada quando não é possível confirmar a
+persistência na fila, ainda exige espera. A [listagem](internal/engine/whatsapp_chats.go)
+lê primeiro as pendências do pareamento e depois o catálogo. A fila só
+remove um registro depois de gravá-lo no catálogo. Assim, uma transferência
+durante a leitura pode aparecer nas duas consultas. A lista conserva o
+horário mais recente por conversa e desempata pelo JID.
+
+Na primeira prova HTTP, com o catálogo bloqueado por 30 s, a fila indicou
+erro de gravação, mas a linha estava presente. A lista demorou 4,35 s e
+a fila não esvaziou no prazo da prova. Em `eec4407`, o motor confere se
+a atividade já está salva após um erro e sempre sinaliza a fila. O
+[teste de regressão](internal/engine/whatsapp_pending_test.go) reproduziu
+o estado com a linha persistida e o processamento em espera. Falhou antes e
+passou três vezes seguidas depois.
+
+Com leitura e escrita concorrentes, uma repetição ainda levou 3,45 s para
+listar após uma confirmação lenta. Em `42f632d`, o prazo de 75 ms limita
+a aquisição da conexão. O SQLite limita a 50 ms a espera por outro
+escritor. Uma sincronização em disco já iniciada pode demorar mais.
+Em prova sintética no Linux, uma operação SQL deliberadamente lenta
+prolongou a gravação na fila para 4,66 s. A listagem seguinte levou
+2,07 ms e exibiu a pendência. O teste de regressão passou novamente
+três vezes seguidas. A revisão independente do delta final desde
+`6625d28` terminou sem achados.
+
+### Comparação com a ZYL-6
+
+Uma amostra por cenário com servidor sintético e detector de concorrência.
+Na listagem, um escritor reteve o banco por 7 s. A ZYL-6 devolveu a lista
+vazia. A ZYL-7 exibiu a conversa uma vez, ainda pendente.
+
+| Operação | ZYL-6 | ZYL-7 |
+| --- | ---: | ---: |
+| Listagem no Windows | 4,38 s | 32,43 ms |
+| Listagem no Linux (WSL) | 4,29 s | 11,96 ms |
+| Início da preparação do envio no Linux com a única conexão ocupada | 6,25 s | 0,054 ms |
+
+No último caso, o teste parou antes do acesso ao banco pelo próprio envio.
+Em outra prova no Linux, o segundo envio completo levou 10,11 ms com o
+escritor ativo. O servidor recebeu duas mensagens em dois envios.
+Com pendência, a desvinculação após liberar a conexão levou 120,98 ms e
+o fechamento com a conexão ocupada levou 50,13 ms.
+
+### Prova HTTP da ZYL-7 no Windows
+
+No código revisado em `42f632d`, com `-race`, o servidor sintético reteve
+a confirmação por 5 s. Foram nove cenários, com três amostras de leitura
+e escrita concorrentes e uma nos demais. Nos onze envios, houve HTTP 200,
+uma mensagem, uma linha no catálogo e fila vazia ao final. Nas dez consultas
+com conexão de leitura disponível, a conversa apareceu exatamente uma vez
+com o registro ainda na fila. Todas as consultas ficaram abaixo de 100 ms.
+
+| Cenário | Resposta após confirmação | Listagem | Tempo total até esvaziar a fila |
+| --- | ---: | ---: | ---: |
+| Banco livre, início | 4,43 ms | 3,82 ms | 35 ms |
+| Escritor por 600 ms | 9,28 ms | 2,54 ms | 792 ms |
+| Escritor por 4 s | 5,52 ms | 60,25 ms | 4,13 s |
+| Escritor e leitor concorrentes, três amostras | 3,71 a 6,29 ms | 7,17 a 26,19 ms | 3,53 a 3,60 s |
+| Única conexão retida por 4 s | 4,07 s | Sem conexão para leitura | 4,24 s |
+| Banco livre, fim | 7,35 ms | 3,36 ms | 91 ms |
+| Escritor por 7 s | 13,11 ms | 39,55 ms | 7,16 s |
+| Escritor por 30 s | 148,01 ms | 24,05 ms | 41,41 s |
+| Escritor por 60 s | 4,41 ms | 3,23 ms | 75,29 s |
+
+Essa execução simultânea às suítes completas falhou no limite adicional
+de 100 ms para a resposta de envio em dois casos. Na repetição isolada,
+com o mesmo código, a resposta com a única conexão retida levou
+533,46 ms, 9,10 ms e 3,45 ms. Na amostra lenta, o rastreamento mostrou
+`FlushFileBuffers` durante a confirmação do WAL. Com o escritor por 30 s,
+as respostas levaram 4,48 ms e 8,08 ms e as consultas 22,35 ms e 17,29 ms.
+Nas cinco repetições, a fila esvaziou, com uma mensagem por envio e uma
+linha por conversa. O limite de 100 ms para listar com leitura disponível
+foi atendido. A resposta de envio ainda depende da sincronização do disco.
+
+Uma execução intermediária no Linux falhou durante a correção do prazo.
+No código final passaram `go test ./...` e `go test -race ./...` no Windows
+e no Linux, além de `go vet ./...` e compilação do servidor no Windows.
+As provas usaram dados sintéticos e nenhuma conta real.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1725,3 +1808,4 @@ criterio de aceite.
 | 2026-12-28 | ZYL-4, catálogo após a confirmação | Seis respostas HTTP abaixo de 100 ms, uma mensagem por tentativa. Revisão independente final sem achados. | `12daec4` local | Avaliar se o catálogo precisa recuperar gravações que falharam. |
 | 2026-12-28 | ZYL-5, recuperação do catálogo de envios | Três falhas temporárias recuperadas. Sete respostas abaixo de 100 ms, sem reenvio. Revisão independente sem achados. | `bd61869` local | Avaliar se é necessário preservar pendências após interrupção abrupta. |
 | 2026-12-28 | ZYL-6, persistência do catálogo de envios | Recuperação após queda e bloqueios de 7, 30 e 60 s. Novo pareamento corrigido. Revisão final sem achados. | `6c8c383` local | Avaliar a espera da mesma sessão durante as duas tentativas iniciais. |
+| 2026-12-28 | ZYL-7, operações da mesma sessão | A lista exibe as pendências e o próximo envio não espera pela gravação já enfileirada. Revisão independente final sem achados. | `42f632d` local | Avaliar a latência da sincronização da fila em disco sem perder durabilidade. |
