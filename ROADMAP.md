@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-8 validada localmente em `c921bbb`.** A ZYL-7 chegou à `origin/main` em `12b4ba9`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-9 validada localmente em `bda2cfd`.** A ZYL-8 chegou à `origin/main` em `ee92afb`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1668,6 +1668,75 @@ de dez repetições do novo teste com `-race` em cada sistema. No Windows
 também passaram `go vet ./...` e a compilação do servidor. A revisão
 independente ficou sem achados. A prova usou dados sintéticos.
 
+## ZYL-9 | Bloqueios do SQLite e gravação de emergência em 28/12/2026
+
+Antes do envio, o Zylpher repete a leitura do prazo das mensagens temporárias
+uma vez em `SQLITE_BUSY`, com até 500 ms adicionais. Um bloqueio persistente
+impede o envio. Depois da confirmação, a espera pela conexão da fila passa
+de 75 ms para 1 s. A gravação mantém WAL e `synchronous=FULL`. Se precisar
+gravar diretamente no catálogo, o próprio envio aguarda o fim da tentativa.
+Apenas a atualização local pode ser repetida. Se ambos os bancos falharem,
+a atividade pode faltar mesmo com a mensagem confirmada.
+
+### Comparação com a ZYL-8 em `ee92afb`
+
+Por sistema, foram 120 envios com pausas de 650 ms, 120 em grupos de dez
+com pausas de 50 ms dentro do grupo e 650 ms entre grupos, e 120 registros
+após confirmação simulada. Na recuperação, cada lote de 40 começou com
+o catálogo bloqueado por 4 s. Os envios usaram 12 conversas e servidor
+local. Os aquecimentos e o controle positivo de 125 ms ficaram fora da conta.
+A tabela mostra avisos acima de 100 ms por gravações na fila e a duração
+de cada cenário, incluindo as pausas e a espera pelo esvaziamento da fila.
+
+| Sistema e cenário | Avisos ZYL-8 | Avisos ZYL-9 | Tempo ZYL-8 | Tempo ZYL-9 |
+| --- | ---: | ---: | ---: | ---: |
+| Windows, regular | 3/120 | 7/120 | 84,06 s | 89,66 s |
+| Windows, rajadas | 3/117 | 0/120 | 27,99 s | 15,55 s |
+| Windows, recuperação | 3/120 | 0/120 | 36,94 s | 24,61 s |
+| Linux em WSL, regular | 4/118 | 1/120 | 86,17 s | 78,87 s |
+| Linux em WSL, rajadas | 0/120 | 0/120 | 16,14 s | 13,84 s |
+| Linux em WSL, recuperação | 0/120 | 0/120 | 18,23 s | 18,65 s |
+| **Total** | **13/715 (1,82%)** | **8/720 (1,11%)** | **269,53 s** | **241,18 s** |
+
+As cinco emergências da ZYL-8 ocorreram antes do comando SQL por falta
+de conexão. Na ZYL-9 foram zero em 720 operações. O servidor recebeu
+480 mensagens em 480 envios. As filas esvaziaram e todos os horários finais
+conferiram. O pico caiu de 1.616 para 623 ms. As gravações acima de 500 ms
+passaram de uma para três. O aviso mede apenas a gravação na fila. A espera pela
+conexão fica fora dele.
+
+Em uma repetição separada dos 120 envios regulares no Windows, houve
+zero avisos em 78,50 s. A espera acumulada pela conexão da fila, incluindo
+o processamento em segundo plano, foi de 0,54 ms. A variação entre rodadas
+impede atribuir a diferença de velocidade à mudança. Os números da tabela
+usam a primeira rodada da ZYL-9. Na ZYL-8, a série regular do Linux foi
+repetida após um bloqueio antes do envio.
+
+### Provas de falha e recuperação
+
+Antes da correção, os testes reproduziram o bloqueio da leitura do prazo,
+o retorno antes da gravação de emergência e a perda da atividade ao encerrar
+o processo com a conexão da fila ocupada. Nos dois sistemas, com o prazo
+normal de 2 s do SQLite e um bloqueio exclusivo, a ZYL-9 suspendeu o envio
+quando o bloqueio persistiu. Ao liberar o banco após 2,23 s, houve um único
+envio. O teste de regressão conferiu a duração de 24 horas na mensagem.
+
+Em outra prova, a exclusão da pendência anterior segurou a conexão por
+250 ms. Ao encerrar o processo imediatamente após o retorno, a nova
+atividade estava na fila. Com a conexão indisponível por mais de 1 s,
+a atividade já estava no catálogo. As provas usaram bancos temporários,
+sem conta real nem corte físico de energia.
+
+Com as duas conexões retidas até esgotar as tentativas, a confirmação
+voltou como `sent` após 7,27 s no Windows e 7,25 s no Linux. Houve uma
+mensagem por envio e o aviso de falha após duas tentativas no catálogo.
+A atividade ficou ausente, como esperado nessa condição. O teste conferiu
+`synchronous=2` (`FULL`) nos dois bancos.
+
+Passaram `go test ./...` e `go test -race ./...` nos dois sistemas.
+No Windows, também passaram `go vet ./...` e a compilação do servidor.
+A revisão independente do código terminou sem achados.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1829,3 +1898,4 @@ criterio de aceite.
 | 2026-12-28 | ZYL-6, persistência do catálogo de envios | Recuperação após queda e bloqueios de 7, 30 e 60 s. Novo pareamento corrigido. Revisão final sem achados. | `6c8c383` local | Avaliar a espera da mesma sessão durante as duas tentativas iniciais. |
 | 2026-12-28 | ZYL-7, operações da mesma sessão | A lista exibe as pendências e o próximo envio não espera pela gravação já enfileirada. Revisão independente final sem achados. | `42f632d` local | Avaliar a latência da sincronização da fila em disco sem perder durabilidade. |
 | 2026-12-28 | ZYL-8, aviso de gravação lenta | Aviso acima de 100 ms sem identificadores. Sincronização completa preservada. Testes aprovados nos dois sistemas. | `c921bbb` local | Medir a frequência dos avisos sob carga representativa. |
+| 2026-12-28 | ZYL-9, bloqueios e gravação de emergência | Em 720 operações, emergências de 5 para 0 e avisos de 13 para 8. Sincronização completa mantida. | `bda2cfd` local | Avaliar os picos de gravação no Windows em uma janela maior. |

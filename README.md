@@ -363,7 +363,8 @@ um SQLite separado por sessão, com sufixo `.pending.db`, antes de responder
 à API. A fila guarda o vínculo do dispositivo, a conversa e o horário mais
 recente, sem conteúdo da mensagem. Inclua esse banco no backup da sessão.
 
-Um disco lento pode atrasar a confirmação da fila e a resposta HTTP.
+O Zylpher espera até 1 segundo pela conexão da fila. A gravação mantém
+a sincronização completa em disco (`synchronous=FULL`) e pode demorar mais.
 Quando a gravação da atividade na fila leva mais de 100 ms, o motor emite
 o aviso `slow WhatsApp chat queue write` com a duração em `duration`.
 A medição inclui a sincronização em disco e começa depois de obter a
@@ -375,10 +376,12 @@ a mensagem. A listagem combina pendências e registros do catálogo, com
 uma linha por conversa e o horário mais recente. A leitura ainda precisa
 de acesso aos dois bancos. Desvincular ou excluir a sessão limpa a fila.
 
-Se a fila não puder gravar, o Zylpher registra um aviso e tenta atualizar
-o catálogo diretamente. Nesse caso, o próximo envio, a listagem, a
-desvinculação e o fechamento podem esperar pela gravação de emergência.
-Uma queda antes da primeira gravação persistente pode perder a atualização.
+Se a fila não confirmar a gravação, o Zylpher registra um aviso e tenta
+atualizar o catálogo diretamente. A resposta do próprio envio aguarda o
+fim dessa tentativa de emergência, inclusive uma eventual repetição local.
+Se os dois bancos falharem ou o processo cair antes de salvar a atividade,
+ela pode faltar no catálogo. O envio já confirmado continua válido.
+O Zylpher não reenvia a mensagem.
 
 ### Histórico opcional
 
@@ -446,6 +449,10 @@ individual ou do grupo e `seconds` com `86400` (24 horas), `604800` (7 dias),
 `7776000` (90 dias) ou `0` para desativar. A alteração depende das permissões
 da conta e retorna `204` em caso de sucesso. O Zylpher mantém o prazo no
 SQLite da sessão para novos envios compatíveis.
+
+Se o SQLite retornar `SQLITE_BUSY` ao consultar o prazo antes do envio,
+o Zylpher repete a consulta uma vez, com até 500 ms adicionais, respeitando
+o prazo da requisição. Se a consulta continuar falhando, o envio é suspenso.
 
 **Em conversa individual, o prazo anterior não é consultável.** O Zylpher
 só aplica um prazo observado ou configurado. Importa mudanças com prazo e
