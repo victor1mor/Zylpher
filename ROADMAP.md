@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-2 validada e revisada localmente em `3ab3867`.** A ZYL-1 está na `main` em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-3 validada e revisada localmente em `555afa5`.** A ZYL-2 está na `main` local em `e176985`. A ZYL-1 está na `main` em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1401,6 +1401,36 @@ cópia limpa do índice Git com LF, os 97 arquivos Go passaram sem diferenças.
 A prova de isolamento não usou contas reais. Um envio
 travado ainda pode atrasar operações da própria sessão no cliente WhatsApp.
 
+## ZYL-3 — estado e QR durante um envio em 28/12/2026
+
+Enquanto a sessão está vinculada e não foi encerrada, o
+[cliente](internal/engine/whatsapp.go#L435) consulta os sinais de conexão
+sem esperar pela confirmação de envio. Nessa fase, o QR está indisponível.
+Durante o pareamento, a leitura do código continua protegida pela trava.
+
+O [teste de regressão](internal/engine/fakeserver_test.go#L480) reteve a
+confirmação por 5 s no servidor de teste. Antes, as duas consultas levaram
+5,13 s. Depois, ambas levaram menos de 1 ms nas três repetições com
+`-race` no Windows. O limite é 100 ms por consulta. Cada envio terminou
+após a confirmação e o servidor recebeu uma única mensagem.
+
+A prova HTTP local reteve a confirmação pelos mesmos 5 s. Na primeira
+execução, um dos quatro envios excedeu os 3 s de espera após a confirmação
+e houve um aviso de falha ao registrar a atividade da conversa. A causa
+ficou em aberto. Na repetição isolada, com os mesmos limites, o estado
+(HTTP 200) e o QR indisponível (HTTP 404) responderam em menos de 1 ms nas
+quatro consultas. Os envios retornaram HTTP 200 entre 11,7 e 18 ms após a
+confirmação.
+
+Passaram `go test ./...` e `go test -race ./...` no Windows e no Linux
+(Ubuntu em WSL). No Windows, após falta de memória na execução paralela,
+as suítes, `go vet ./...` e a compilação do servidor passaram com um
+pacote por vez. A revisão independente do código e do teste ficou sem
+achados. Nenhuma conta real foi usada.
+
+A listagem de conversas, o próximo envio, a parada e a desvinculação
+da mesma sessão ainda podem aguardar o envio em curso.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1556,3 +1586,4 @@ criterio de aceite.
 | 2026-12-28 | 6, conferência posterior | No WhatsApp Web, as temporárias da rodada corrigida e o Status de texto já não apareciam. Os controles privados e um texto da primeira tentativa continuavam visíveis. A matriz registra os limites da observação. | Prova original em `13fd7d6` | Manter separada a comprovação do instante de expiração. |
 | 2026-12-28 | ZYL-2, isolamento de sessões | Lista e operações da segunda sessão em menos de 1 s nos três cenários. Suítes comum e com detector de concorrência aprovadas no Windows e no Linux. | `86f04e5` local | Revisar a ZYL-2 antes de integrar à `main`. |
 | 2026-12-28 | ZYL-2, revisão e correções | Avisos repetidos preservados, trava restaurada após panic e abertura do SQLite isolada por sessão. Testes aprovados nos dois sistemas. Nova revisão independente sem achados. | `3ab3867` local | Avaliar o efeito de um envio travado na própria sessão. |
+| 2026-12-28 | ZYL-3, estado e QR durante um envio | Ambas as consultas ficaram abaixo de 100 ms com a confirmação retida por 5 s. Revisão independente sem achados. | `555afa5` local | Investigar o atraso pontual após a confirmação antes de ampliar o escopo. |
