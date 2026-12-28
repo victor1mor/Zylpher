@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-3 validada e revisada localmente em `555afa5`.** A ZYL-2 está na `main` local em `e176985`. A ZYL-1 está na `main` em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-4 validada e revisada localmente em `12daec4`.** A `main` local inclui a ZYL-3 em `d982a21`, a ZYL-2 em `e176985` e a ZYL-1 em `051b958`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1431,6 +1431,48 @@ achados. Nenhuma conta real foi usada.
 A listagem de conversas, o próximo envio, a parada e a desvinculação
 da mesma sessão ainda podem aguardar o envio em curso.
 
+## ZYL-4 — resposta após a confirmação de envio em 28/12/2026
+
+O [registro da conversa](internal/engine/whatsapp_chats.go#L50) passou
+para segundo plano em texto, mensagens formatadas, mídia, álbum e resposta
+a Status. Cada sessão admite uma gravação de envio por vez. O próximo
+envio que atualiza o catálogo espera a gravação anterior antes de começar. A
+listagem, a desvinculação e o fechamento também aguardam a gravação.
+
+Medições locais no Windows com `-race`, servidor de teste e webhook
+desativado. Uma amostra por cenário em cada versão. O servidor reteve a
+confirmação por 5 s. Os tempos abaixo vão da liberação dessa confirmação
+até o retorno da rota HTTP de envio de texto.
+
+| Cenário | Antes (ms) | Depois (ms) | Registro no catálogo |
+| --- | ---: | ---: | --- |
+| Banco livre | 43,98 | 1,07 | Sim |
+| Escritor por 600 ms | 715,25 | 0,55 | Sim |
+| Escritor por 4 s | 2.081,23 | 2,35 | Não, SQLite ocupado |
+| Escritor e leitor concorrentes | 2.276,90 | 0,52 | Não, SQLite ocupado |
+| Única conexão retida artificialmente | 3.003,08 | 0,52 | Não, prazo esgotado |
+| Banco livre ao final | 47,44 | 0,31 | Sim |
+
+Cada tentativa retornou HTTP 200 com uma única mensagem recebida. As seis
+medições da ZYL-4 ficaram abaixo de 100 ms. O catálogo foi salvo nos mesmos
+três cenários de antes. As falhas registraram duração e causa (`sqlite_5`
+ou `timeout`) sem identificadores. O aviso antigo não permite atribuir a
+ocorrência original da ZYL-3 a uma causa específica.
+
+O [teste de regressão](internal/engine/whatsapp_chats_test.go#L19) falhou
+antes da mudança e passou depois. A revisão independente pediu cobertura
+da desvinculação e do fechamento. Após acrescentar o [teste de espera](internal/engine/whatsapp_chats_test.go#L80),
+a nova revisão ficou sem achados. Uma prova temporária no Linux também
+confirmou que o fechamento aguarda a gravação e que a conversa continua
+na lista após reabrir o banco.
+
+Passaram `go test ./...` e `go test -race ./...` no Windows e no Linux
+(Ubuntu em WSL), além de `go vet ./...` e compilação do servidor no
+Windows. Nenhuma conta real foi usada.
+
+Uma interrupção abrupta do processo ou uma falha de gravação pode deixar
+a última atividade fora do catálogo. O envio confirmado não é repetido.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1587,3 +1629,4 @@ criterio de aceite.
 | 2026-12-28 | ZYL-2, isolamento de sessões | Lista e operações da segunda sessão em menos de 1 s nos três cenários. Suítes comum e com detector de concorrência aprovadas no Windows e no Linux. | `86f04e5` local | Revisar a ZYL-2 antes de integrar à `main`. |
 | 2026-12-28 | ZYL-2, revisão e correções | Avisos repetidos preservados, trava restaurada após panic e abertura do SQLite isolada por sessão. Testes aprovados nos dois sistemas. Nova revisão independente sem achados. | `3ab3867` local | Avaliar o efeito de um envio travado na própria sessão. |
 | 2026-12-28 | ZYL-3, estado e QR durante um envio | Ambas as consultas ficaram abaixo de 100 ms com a confirmação retida por 5 s. Revisão independente sem achados. | `555afa5` local | Investigar o atraso pontual após a confirmação antes de ampliar o escopo. |
+| 2026-12-28 | ZYL-4, catálogo após a confirmação | Seis respostas HTTP abaixo de 100 ms, uma mensagem por tentativa. Revisão independente final sem achados. | `12daec4` local | Avaliar se o catálogo precisa recuperar gravações que falharam. |
