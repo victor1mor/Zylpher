@@ -7,7 +7,7 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-28`
-- Fase atual: **ZYL-7 revisada localmente em `42f632d`.** A ZYL-6 chegou à `origin/main` em `6625d28` com CI aprovada. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
+- Fase atual: **ZYL-8 validada localmente em `c921bbb`.** A ZYL-7 chegou à `origin/main` em `12b4ba9`. O item 6 foi publicado em `13fd7d6`. A conferência de 28/12 está na matriz. O item 7 ainda não começou. A prova da Cloud no item 3 segue separada.
 
 ## Inicio de toda nova sessao
 
@@ -1649,6 +1649,25 @@ No código final passaram `go test ./...` e `go test -race ./...` no Windows
 e no Linux, além de `go vet ./...` e compilação do servidor no Windows.
 As provas usaram dados sintéticos e nenhuma conta real.
 
+## ZYL-8 | Aviso de gravação lenta em 28/12/2026
+
+A [fila de envios](internal/engine/whatsapp_pending.go#L104) emite o aviso
+`slow WhatsApp chat queue write` quando inserir ou atualizar uma pendência
+leva mais de 100 ms. O campo `duration` mede o comando SQL, incluindo a
+sincronização em disco. A espera pela conexão e a atualização posterior do
+catálogo ficam fora da medição. O SQLite continua em WAL com `synchronous=FULL`.
+
+O [teste](internal/engine/whatsapp_pending_test.go#L22) atrasou a confirmação
+do SQLite com relógio virtual. Com 100 ms exatos não houve aviso. Com 1 ns
+a mais houve um único aviso, só com a duração. O teste falhou antes da mudança
+e detectou duas falhas introduzidas em cópias temporárias, uma no limite e
+outra que expunha o contato.
+
+No Windows e no Linux em WSL passaram as suítes comum e com `-race`, além
+de dez repetições do novo teste com `-race` em cada sistema. No Windows
+também passaram `go vet ./...` e a compilação do servidor. A revisão
+independente ficou sem achados. A prova usou dados sintéticos.
+
 ## Registro de checkpoint
 
 | Data | Fase | Estado | Commit | Proximo ciclo |
@@ -1809,3 +1828,4 @@ criterio de aceite.
 | 2026-12-28 | ZYL-5, recuperação do catálogo de envios | Três falhas temporárias recuperadas. Sete respostas abaixo de 100 ms, sem reenvio. Revisão independente sem achados. | `bd61869` local | Avaliar se é necessário preservar pendências após interrupção abrupta. |
 | 2026-12-28 | ZYL-6, persistência do catálogo de envios | Recuperação após queda e bloqueios de 7, 30 e 60 s. Novo pareamento corrigido. Revisão final sem achados. | `6c8c383` local | Avaliar a espera da mesma sessão durante as duas tentativas iniciais. |
 | 2026-12-28 | ZYL-7, operações da mesma sessão | A lista exibe as pendências e o próximo envio não espera pela gravação já enfileirada. Revisão independente final sem achados. | `42f632d` local | Avaliar a latência da sincronização da fila em disco sem perder durabilidade. |
+| 2026-12-28 | ZYL-8, aviso de gravação lenta | Aviso acima de 100 ms sem identificadores. Sincronização completa preservada. Testes aprovados nos dois sistemas. | `c921bbb` local | Medir a frequência dos avisos sob carga representativa. |

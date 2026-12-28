@@ -364,6 +364,11 @@ um SQLite separado por sessão, com sufixo `.pending.db`, antes de responder
 recente, sem conteúdo da mensagem. Inclua esse banco no backup da sessão.
 
 Um disco lento pode atrasar a confirmação da fila e a resposta HTTP.
+Quando a gravação da atividade na fila leva mais de 100 ms, o motor emite
+o aviso `slow WhatsApp chat queue write` com a duração em `duration`.
+A medição inclui a sincronização em disco e começa depois de obter a
+conexão com a fila. O aviso não contém identificadores nem interrompe a gravação.
+
 Assim que a fila grava a atividade, a sessão pode prosseguir. O catálogo é
 atualizado em segundo plano, inclusive ao reabrir a sessão, sem reenviar
 a mensagem. A listagem combina pendências e registros do catálogo, com
