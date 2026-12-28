@@ -86,24 +86,31 @@ func (w *WhatsApp) renewPendingChats() error {
 func (q *pendingChats) enqueue(device, chat string, at int64) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
 	defer cancel()
+	conn, err := q.db.Conn(ctx)
+	if err != nil {
+		slog.Warn("failed to acquire WhatsApp chat queue connection")
+		return false
+	}
+	defer conn.Close()
 	if q.reset {
-		if _, err := q.db.ExecContext(ctx, "DELETE FROM pending"); err != nil {
+		if _, err := conn.ExecContext(ctx, "DELETE FROM pending"); err != nil {
 			slog.Warn("failed to clear previous WhatsApp chat pairing")
 			return false
 		}
 		q.reset = false
 	}
-	_, err := q.db.ExecContext(ctx, `
+	// SQLite bounds writer contention at 50 ms. Do not interrupt a commit
+	// during disk sync: a late success would trigger a second, blocking write.
+	_, err = conn.ExecContext(context.Background(), `
 		INSERT INTO pending (pairing, device, chat, at_ms) VALUES (?, ?, ?, ?)
 		ON CONFLICT(chat) DO UPDATE SET at_ms = excluded.at_ms
 		WHERE excluded.at_ms > pending.at_ms`, q.pairing[:], device, chat, at)
 	if err != nil {
-		// A timed-out INSERT may already be durable. Check the same pairing
-		// with a fresh, short deadline before starting a direct write.
+		// An earlier observation of this chat may already cover this timestamp.
 		check, stop := context.WithTimeout(context.Background(), 10*time.Millisecond)
 		defer stop()
 		var saved bool
-		if err := q.db.QueryRowContext(check, `
+		if err := conn.QueryRowContext(check, `
 			SELECT EXISTS(SELECT 1 FROM pending
 				WHERE pairing = ? AND device = ? AND chat = ? AND at_ms >= ?)
 		`, q.pairing[:], device, chat, at).Scan(&saved); err == nil && saved {
