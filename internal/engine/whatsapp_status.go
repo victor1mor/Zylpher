@@ -152,9 +152,6 @@ func (w *WhatsApp) GetStatusAudience(ctx context.Context, session domain.Session
 func (w *WhatsApp) InteractWithStatus(ctx context.Context, session domain.Session, request domain.StatusAction) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if request.Action == "reply" {
-		w.sentChat.Wait()
-	}
 	if w.loggingOut || w.session != session.Name || w.client.Store.GetJID().IsEmpty() {
 		return domain.ErrSessionNotWorking
 	}

@@ -48,7 +48,6 @@ func (w *WhatsApp) SendAlbum(ctx context.Context, session domain.Session, to str
 	if w.loggingOut {
 		return domain.AlbumResult{}, domain.ErrSessionNotWorking
 	}
-	w.sentChat.Wait()
 	// Prepare every attachment before publishing a parent that expects all of them.
 	messages := make([]*waE2E.Message, len(items)+1)
 	messages[0] = &waE2E.Message{AlbumMessage: &waE2E.AlbumMessage{ExpectedImageCount: &images, ExpectedVideoCount: &videos}}

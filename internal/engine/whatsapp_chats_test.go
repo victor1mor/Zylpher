@@ -113,60 +113,45 @@ func TestSentChatRetriesAfterDeadline(t *testing.T) {
 
 func TestSentChatWhenQueueIsUnavailable(t *testing.T) {
 	ctx := t.Context()
-	w, err := NewWhatsApp(ctx, filepath.Join(t.TempDir(), "catalog.db"))
+	server := newFakeServer(t)
+	w := server.connect(t)
+	server.set(func(s *fakeServer) { s.unanswered = 1 })
+	session := domain.Session{Name: "default"}
+	sent := make(chan error, 1)
+	go func() {
+		_, err := w.SendText(ctx, session, domain.TextMessageRequest{To: "300000000000@lid", Text: "oi"})
+		sent <- err
+	}()
+	waitUntil(t, "message at the server", func() bool { return len(server.messages()) == 1 })
+
+	// Force the fallback, then block it until we check the response.
+	queue, err := w.pending.db.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
-	owner := types.NewJID("1001", types.DefaultUserServer)
-	saveTestDevice(t, w, owner)
-	held, err := w.pending.db.Conn(ctx)
+	defer queue.Close()
+	w.chatDB.SetMaxOpenConns(1)
+	catalog, err := w.chatDB.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Close()
-	w.recordSentChat(types.NewJID("2001", types.HiddenUserServer), time.Now())
-	w.sentChat.Wait()
-	held.Close()
-	got, err := w.listChats(ctx, owner)
-	if err != nil || len(got) != 1 || got[0].JID != "2001@lid" || pendingCount(t, w) != 0 {
-		t.Fatalf("direct write: %v, %v", got, err)
+	defer catalog.Close()
+	before := w.chatDB.Stats().WaitCount
+	server.send(messageAck(server.messages()[0]))
+	waitUntil(t, "blocked fallback", func() bool { return w.chatDB.Stats().WaitCount > before })
+	select {
+	case err := <-sent:
+		t.Fatalf("send returned before the fallback: %v", err)
+	case <-time.After(100 * time.Millisecond):
 	}
-}
-
-func TestPendingSentChatFallback(t *testing.T) {
-	for _, action := range []string{"next send", "logout", "close"} {
-		t.Run(action, func(t *testing.T) {
-			server := newFakeServer(t)
-			w := server.connect(t)
-			session := domain.Session{Name: "default", Status: domain.SessionWorking}
-
-			// Only a failed enqueue needs this guard for the unpersisted write.
-			w.sentChat.Add(1)
-			done := make(chan error, 1)
-			go func() {
-				switch action {
-				case "next send":
-					_, err := w.SendText(t.Context(), session, domain.TextMessageRequest{To: "300000000000@lid", Text: "oi"})
-					done <- err
-				case "logout":
-					done <- w.Logout(t.Context(), session)
-				case "close":
-					done <- w.Close()
-				}
-			}()
-			select {
-			case err := <-done:
-				w.sentChat.Done()
-				t.Fatalf("returned before the pending write: %v", err)
-			case <-time.After(100 * time.Millisecond):
-			}
-			received := len(server.messages())
-			w.sentChat.Done()
-			if err := <-done; err != nil || received != 0 {
-				t.Fatalf("err = %v, messages before release = %d", err, received)
-			}
-		})
+	catalog.Close()
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	queue.Close()
+	got, err := w.ListChats(ctx, session)
+	if err != nil || len(got) != 1 || got[0].JID != "300000000000@lid" || pendingCount(t, w) != 0 || len(server.messages()) != 1 {
+		t.Fatalf("direct write: %v, %v, messages = %d", got, err, len(server.messages()))
 	}
 }
 

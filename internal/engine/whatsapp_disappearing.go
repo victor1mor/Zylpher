@@ -14,6 +14,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func (p *WhatsAppPool) SetDisappearingTimer(ctx context.Context, session domain.Session, chat string, seconds uint32) error {
@@ -91,6 +93,11 @@ func (w *WhatsApp) applyDisappearing(ctx context.Context, chat types.JID, msg *w
 		return nil
 	}
 	seconds, changed, err := w.chatTimer(ctx, chat)
+	if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok && sqliteErr.Code()&0xff == sqlite3.SQLITE_BUSY {
+		retryCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		seconds, changed, err = w.chatTimer(retryCtx, chat)
+		cancel()
+	}
 	if errors.Is(err, sql.ErrNoRows) && chat.Server == types.GroupServer {
 		// Devices paired before timer tracking may never see an initial sync.
 		// Keep the send locked and fail closed if the group cannot be checked.

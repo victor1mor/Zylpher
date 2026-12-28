@@ -15,6 +15,7 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -212,6 +213,70 @@ func checkProtectedRetry(t *testing.T, event domain.WebhookEvent) {
 			}
 		case <-ctx.Done():
 			t.Fatal("protected event was not retried")
+		}
+	}
+}
+
+type timerLookup struct {
+	store.NoopStore
+	beforeRead func(context.Context)
+}
+
+func (l timerLookup) GetPNForLID(ctx context.Context, _ types.JID) (types.JID, error) {
+	l.beforeRead(ctx)
+	return types.EmptyJID, nil
+}
+
+func TestDisappearingTimerBusy(t *testing.T) {
+	ctx := t.Context()
+	w, err := NewWhatsApp(ctx, filepath.Join(t.TempDir(), "timers.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	saveTestDevice(t, w, types.NewJID("111", types.DefaultUserServer))
+	peer := types.NewJID("222", types.HiddenUserServer)
+	seconds := uint32(86400)
+	if err := w.storeTimer(peer, &seconds, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Lock the database until the desired read, without relying on sleeps.
+	w.chatDB.SetMaxOpenConns(2)
+	lock, err := w.chatDB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if _, err := w.chatDB.Exec("PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lock.ExecContext(ctx, "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range []bool{false, true} {
+		reads := 0
+		w.client.Store.LIDs = &timerLookup{beforeRead: func(ctx context.Context) {
+			reads++
+			if reads != 2 {
+				return
+			}
+			if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 500*time.Millisecond {
+				t.Fatal("unbounded timer retry")
+			}
+			if release {
+				if _, err := lock.ExecContext(ctx, "ROLLBACK"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}}
+		msg := textMessage("timed")
+		err := w.applyDisappearing(ctx, peer, msg)
+		if reads != 2 || (err == nil) != release {
+			t.Fatalf("release=%t, reads=%d, err=%v", release, reads, err)
+		}
+		if release && contentContext(msg, false).GetExpiration() != seconds {
+			t.Fatal("lost expiration after timer retry")
 		}
 	}
 }

@@ -48,24 +48,24 @@ func validChatJID(jid types.JID) bool {
 		jid.Server == types.HiddenUserServer || jid.Server == types.GroupServer)
 }
 
-// The session worker owns all durable writes, including the first attempt.
+// The caller holds w.mu until the queue or the direct write finishes.
 func (w *WhatsApp) recordSentChat(chat types.JID, at time.Time) {
 	if device := w.client.Store.GetJID(); !device.IsEmpty() && !at.IsZero() {
 		id := chat.ToNonAD().String()
 		q := &w.pending
 		q.mu.Lock()
-		defer q.mu.Unlock()
 		ctx := q.active
 		if ctx.Err() != nil {
+			q.mu.Unlock()
 			return
 		}
 		queued := q.enqueue(device.String(), id, at.UnixMilli())
 		// A timeout can be reported after commit, even if the read-back fails.
 		q.wakeUp()
-		if queued {
-			return
+		q.mu.Unlock()
+		if !queued {
+			w.recordChat(ctx, device, chat, at, true)
 		}
-		w.sentChat.Go(func() { w.recordChat(ctx, device, chat, at, true) })
 	}
 }
 
@@ -121,7 +121,6 @@ func (w *WhatsApp) ListChats(ctx context.Context, _ domain.Session) ([]domain.Ch
 }
 
 func (w *WhatsApp) listChats(ctx context.Context, device types.JID) ([]domain.Chat, error) {
-	w.sentChat.Wait()
 	q := &w.pending
 	q.mu.Lock()
 	active, pairing, reset := q.active, q.pairing, q.reset

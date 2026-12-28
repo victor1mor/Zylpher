@@ -84,15 +84,17 @@ func (w *WhatsApp) renewPendingChats() error {
 }
 
 func (q *pendingChats) enqueue(device, chat string, at int64) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	conn, err := q.db.Conn(ctx)
+	cancel()
 	if err != nil {
 		slog.Warn("failed to acquire WhatsApp chat queue connection")
 		return false
 	}
 	defer conn.Close()
 	if q.reset {
+		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
+		defer cancel()
 		if _, err := conn.ExecContext(ctx, "DELETE FROM pending"); err != nil {
 			slog.Warn("failed to clear previous WhatsApp chat pairing")
 			return false

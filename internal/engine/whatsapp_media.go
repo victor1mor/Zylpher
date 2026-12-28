@@ -342,7 +342,6 @@ func (w *WhatsApp) SendMedia(ctx context.Context, session domain.Session, reques
 		return domain.MessageResult{}, domain.ErrSessionNotWorking
 	}
 
-	w.sentChat.Wait()
 	uploadRegion := trace.StartRegion(ctx, "media.upload")
 	uploadCtx := ctx
 	if trace.IsEnabled() {

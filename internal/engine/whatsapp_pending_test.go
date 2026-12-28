@@ -82,6 +82,12 @@ func TestSentChatSurvivesExit(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer conn.Close()
+		// A previous queue commit can hold the only connection past 75 ms.
+		held, err := w.pending.db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.AfterFunc(200*time.Millisecond, func() { held.Close() })
 		w.recordSentChat(chat, when)
 		os.Exit(42) // No Close, no opportunity to flush the blocked catalog.
 	}
@@ -206,16 +212,15 @@ func TestPendingChatAlreadyDurableAfterEnqueueError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	w.recordSentChat(chat, when)
-	if _, err := writer.ExecContext(ctx, "ROLLBACK"); err != nil {
-		t.Fatal(err)
-	}
 	done := make(chan struct{})
-	go func() { w.sentChat.Wait(); close(done) }()
+	go func() { w.recordSentChat(chat, when); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(time.Second):
 		t.Error("durable activity started a blocking fallback")
+	}
+	if _, err := writer.ExecContext(ctx, "ROLLBACK"); err != nil {
+		t.Fatal(err)
 	}
 	held.Close()
 	waitUntil(t, "worker acknowledged the durable row", func() bool { return pendingCount(t, w) == 0 })
