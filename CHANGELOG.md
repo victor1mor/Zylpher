@@ -1,9 +1,18 @@
 # Changelog do Zylpher
 
-## Não publicado
+## v1.3.1 (29/12/2026)
 
 ### Correções
 
+- Grupos com mensagens temporárias desligadas podem informar o prazo
+  `expiration="0"`. A consulta do grupo e o envio de texto e mídia agora
+  aceitam esse valor. Antes, essas operações podiam retornar HTTP 502.
+- Se o grupo informar um prazo inválido ou omitir o valor no elemento
+  `ephemeral`, o envio continua bloqueado. O log indica o motivo da falha
+  sem expor o identificador do grupo nem o valor recebido.
+- Uma sessão lenta não bloqueia o início, a consulta ou a parada das demais.
+  O motor registra a atividade dos envios confirmados em uma fila local até
+  atualizar o catálogo de conversas, inclusive após reiniciar.
 - Uma sessão que estava ativa agora volta sozinha quando a rede volta, mesmo
   que o programa tenha subido sem rede. Antes, ela virava `FAILED` na primeira
   tentativa e só voltava com um `start` manual.
