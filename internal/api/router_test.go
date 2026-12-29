@@ -609,16 +609,18 @@ func (e groupAdminTestEngine) SetGroupAdmin(ctx context.Context, session domain.
 
 func TestListGroupsMapsEngineErrors(t *testing.T) {
 	for _, tt := range []struct {
-		err        error
-		wantStatus int
-		wantCode   string
+		err         error
+		wantStatus  int
+		wantCode    string
+		wantMessage string
 	}{
-		{domain.ErrSessionNotWorking, http.StatusConflict, "session_not_working"},
-		{fmt.Errorf("%w: list WhatsApp groups: timeout", domain.ErrRemoteFailure), http.StatusBadGateway, "remote_failure"},
+		{domain.ErrSessionNotWorking, http.StatusConflict, "session_not_working", "session must be WORKING"},
+		{fmt.Errorf("%w: list WhatsApp groups: timeout", domain.ErrRemoteFailure), http.StatusBadGateway, "remote_failure", "WhatsApp group query failed"},
 	} {
 		t.Run(tt.wantCode, func(t *testing.T) {
+			var logs bytes.Buffer
 			router := NewRouter(
-				slog.New(slog.NewTextHandler(io.Discard, nil)),
+				slog.New(slog.NewTextHandler(&logs, nil)),
 				session.NewManager(),
 				groupErrorEngine{Fake: engine.NewFake(), err: tt.err},
 				nil,
@@ -626,9 +628,13 @@ func TestListGroupsMapsEngineErrors(t *testing.T) {
 			doJSON[domain.Session](t, router, http.MethodPost, "/sessions", `{"name":"default"}`, http.StatusCreated)
 			doJSON[domain.Session](t, router, http.MethodPost, "/sessions/default/start", "", http.StatusOK)
 			for _, path := range []string{"/sessions/default/groups", "/sessions/default/groups/123@g.us", "/sessions/default/groups/123@g.us/participants"} {
+				logs.Reset()
 				response := doJSON[domain.ErrorResponse](t, router, http.MethodGet, path, "", tt.wantStatus)
-				if response.Error != tt.wantCode || strings.Contains(response.Message, "timeout") {
-					t.Fatalf("%s error = %#v, want code %q without internal detail", path, response, tt.wantCode)
+				if response.Error != tt.wantCode || response.Message != tt.wantMessage {
+					t.Fatalf("%s error = %#v, want %q and %q", path, response, tt.wantCode, tt.wantMessage)
+				}
+				if tt.wantStatus == http.StatusBadGateway && !strings.Contains(logs.String(), fmt.Sprintf("error=%q", tt.err)) {
+					t.Errorf("%s missing group error in log: %s", path, logs.String())
 				}
 			}
 		})

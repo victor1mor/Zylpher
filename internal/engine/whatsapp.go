@@ -912,12 +912,54 @@ func (w *WhatsApp) groupInfo(ctx context.Context, groupJID string) (*types.Group
 }
 
 func fetchGroupInfo(ctx context.Context, client *whatsmeow.Client, jid types.JID) (*types.GroupInfo, error) {
-	info, err := client.GetGroupInfo(ctx, jid)
+	// GetGroupInfo discards child attribute errors and truncates expiration to
+	// uint32. Validate the same reply before parsing or caching the group.
+	raw := client.DangerousInternals()
+	reply, err := raw.SendGroupIQ(ctx, "get", jid, waBinary.Node{
+		Tag: "query", Attrs: waBinary.Attrs{"request": "interactive"},
+	})
+	if errors.Is(err, whatsmeow.ErrIQNotFound) || errors.Is(err, whatsmeow.ErrIQForbidden) {
+		return nil, domain.ErrGroupNotFound
+	}
 	if err != nil {
 		return nil, groupQueryError(err)
 	}
-	if info == nil || info.JID != jid || (info.IsEphemeral && info.DisappearingTimer == 0) {
-		return nil, domain.ErrRemoteFailure
+	if reply == nil {
+		return nil, fmt.Errorf("%w: empty group response", domain.ErrRemoteFailure)
+	}
+	groups := reply.GetChildrenByTag("group")
+	if len(groups) != 1 {
+		return nil, fmt.Errorf("%w: expected one group in response", domain.ErrRemoteFailure)
+	}
+	group := &groups[0]
+	if _, ok := group.Content.([]waBinary.Node); !ok && group.Content != nil {
+		return nil, fmt.Errorf("%w: invalid group content", domain.ErrRemoteFailure)
+	}
+	timers := group.GetChildrenByTag("ephemeral")
+	if len(timers) > 1 {
+		return nil, fmt.Errorf("%w: multiple group timers", domain.ErrRemoteFailure)
+	}
+	if len(timers) == 1 {
+		value, present := timers[0].Attrs["expiration"]
+		if !present {
+			return nil, fmt.Errorf("%w: missing group expiration", domain.ErrRemoteFailure)
+		}
+		text, _ := value.(string)
+		if _, err := strconv.ParseUint(text, 10, 32); err != nil {
+			return nil, fmt.Errorf("%w: invalid group expiration", domain.ErrRemoteFailure)
+		}
+	}
+	info, err := raw.ParseGroupNode(group)
+	if err != nil || info == nil || info.JID != jid {
+		return nil, fmt.Errorf("%w: invalid or mismatched group response", domain.ErrRemoteFailure)
+	}
+	// Preserve the participant cache and contact updates of GetGroupInfo.
+	lids, phones := raw.CacheGroupInfo(info, true)
+	if err := client.Store.LIDs.PutManyLIDMappings(ctx, lids); err != nil {
+		slog.Warn("could not save group member mappings")
+	}
+	if err := client.Store.Contacts.PutManyRedactedPhones(ctx, phones); err != nil {
+		slog.Warn("could not save group member contacts")
 	}
 	return info, nil
 }
@@ -987,9 +1029,11 @@ func groupQueryError(err error) error {
 	case errors.Is(err, whatsmeow.ErrNotConnected), errors.Is(err, whatsmeow.ErrNotLoggedIn):
 		return domain.ErrSessionNotWorking
 	case errors.Is(err, context.Canceled):
-		return err
+		return context.Canceled
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, whatsmeow.ErrIQTimedOut):
+		return fmt.Errorf("%w: WhatsApp group query timed out", domain.ErrRemoteFailure)
 	default:
-		return fmt.Errorf("%w: WhatsApp group query: %w", domain.ErrRemoteFailure, err)
+		return fmt.Errorf("%w: WhatsApp group query failed", domain.ErrRemoteFailure)
 	}
 }
 
@@ -1361,7 +1405,7 @@ func sendError(err error) error {
 		// registered before the ninth digit and dialed with it.
 		return domain.ErrRecipientNotOnWhatsApp
 	case errors.Is(err, whatsmeow.ErrServerReturnedError):
-		return domain.ErrRemoteFailure
+		return fmt.Errorf("%w: WhatsApp rejected the message", domain.ErrRemoteFailure)
 	default:
 		return fmt.Errorf("send WhatsApp text: %w", err)
 	}

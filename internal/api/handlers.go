@@ -550,6 +550,9 @@ func (s *Server) groupTarget(w http.ResponseWriter, r *http.Request) (domain.Ses
 
 func writeGroupQueryError(w http.ResponseWriter, err error) {
 	if errors.Is(err, domain.ErrRemoteFailure) {
+		if recorder, ok := w.(errorRecorder); ok {
+			recorder.recordError(err)
+		}
 		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp group query failed")
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ import (
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waCert"
+	waE2E "go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/socket"
 	"go.mau.fi/whatsmeow/store"
@@ -75,6 +77,7 @@ type fakeServer struct {
 	lifted chan struct{}
 	// answers, when set, holds the answer to every question until it is closed.
 	answers chan struct{}
+	group   *waBinary.Node
 	// unanswered messages are received and not acknowledged; received keeps the ID of each one.
 	unanswered int
 	tokens     int // privacy tokens answered
@@ -228,6 +231,18 @@ func (s *fakeServer) pair(t *testing.T, w *WhatsApp) {
 
 // route sends a client to the server. An unpaired device dials with the pre-login client.
 func (s *fakeServer) route(w *WhatsApp) {
+	s.mu.Lock()
+	group := s.group
+	s.mu.Unlock()
+	if group != nil {
+		w.client.UseRetryMessageStore = true
+		w.client.SetMediaHTTPClient(&http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host != "media.invalid" || r.Method != http.MethodPost {
+				return nil, errors.New("unexpected upload")
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"url":"https://media.invalid/test","direct_path":"/test"}`))}, nil
+		})})
+	}
 	client := func(dial func(context.Context, string, string) (net.Conn, error)) *http.Client {
 		return &http.Client{Transport: s.count(&http.Transport{DialContext: dial, DialTLSContext: dial})}
 	}
@@ -402,7 +417,7 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 			}
 		case "iq":
 			s.mu.Lock()
-			answers := s.answers
+			answers, group := s.answers, s.group
 			s.mu.Unlock()
 			if answers != nil {
 				select {
@@ -412,8 +427,17 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 				}
 			}
 			content := waBinary.Node{Tag: "count", Attrs: waBinary.Attrs{"value": "100"}}
-			if node.Attrs["xmlns"] == "usync" {
+			switch node.Attrs["xmlns"] {
+			case "usync":
 				content = deviceLists(*node)
+			case "w:g2":
+				if group != nil {
+					content = *group
+				}
+			case "w:m":
+				content = waBinary.Node{Tag: "media_conn",
+					Attrs:   waBinary.Attrs{"auth": "test", "ttl": "60", "auth_ttl": "60", "max_buckets": "1"},
+					Content: []waBinary.Node{{Tag: "host", Attrs: waBinary.Attrs{"hostname": "media.invalid"}}}}
 			}
 			peer.send(waBinary.Node{
 				Tag: "iq", Attrs: waBinary.Attrs{"id": node.Attrs["id"], "type": "result", "from": types.ServerJID},
@@ -683,6 +707,28 @@ func TestPackageCannotReachTheRealNetwork(t *testing.T) {
 type FakeServer = fakeServer
 
 var NewFakeServer = newFakeServer
+
+// SetGroupReply configures the synthetic group before the client connects.
+func (s *fakeServer) SetGroupReply(group waBinary.Node) {
+	s.set(func(s *fakeServer) { s.group = &group })
+}
+
+func (s *fakeServer) MessageCount() int { return len(s.messages()) }
+
+// Check the exact outgoing protobuf saved by whatsmeow for retries.
+func (p *WhatsAppPool) SentExpiration(t *testing.T, session string, chat types.JID, id string) uint32 {
+	t.Helper()
+	store := p.existing(session).client.Store.EventBuffer
+	format, data, err := store.GetOutgoingEvent(t.Context(), chat, types.EmptyJID, id)
+	if err != nil || format != "wa" || len(data) == 0 {
+		t.Fatalf("outgoing event: format=%q err=%v", format, err)
+	}
+	var msg waE2E.Message
+	if err := proto.Unmarshal(data, &msg); err != nil {
+		t.Fatal(err)
+	}
+	return contentContext(&msg, false).GetExpiration()
+}
 
 func (s *fakeServer) SetSilent(silent bool) {
 	s.set(func(s *fakeServer) {
