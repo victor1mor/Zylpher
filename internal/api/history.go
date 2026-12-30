@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
@@ -38,7 +39,7 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(query["cursor"]) > 1 {
+	if err != nil || len(query["cursor"]) > 1 || (query.Has("download") && (len(query["download"]) != 1 || (query.Get("download") != "true" && query.Get("download") != "false"))) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
@@ -52,7 +53,12 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
-	period := domain.TextHistoryPeriod{FromMS: from, ToMS: to}
+	search := query.Get("search")
+	if query.Has("search") && (len(query["search"]) != 1 || strings.TrimSpace(search) == "" || !utf8.ValidString(search) || utf8.RuneCountInString(search) > 128 || strings.ContainsRune(search, 0)) {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	period := domain.TextHistoryPeriod{FromMS: from, ToMS: to, Search: search}
 	session, err := s.sessions.Get(ctx, r.PathValue("name"))
 	if err != nil {
 		writeDomainError(w, err)
@@ -86,6 +92,9 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		response.NextCursor = base64.RawURLEncoding.EncodeToString(raw)
 	}
+	if query.Get("download") == "true" {
+		w.Header().Set("Content-Disposition", `attachment; filename="historico.json"`)
+	}
 	writeJSON(w, http.StatusOK, response)
 }
 
@@ -111,7 +120,7 @@ func parseTextHistoryCursor(value, session, chat string, period domain.TextHisto
 	var cursor textHistoryCursor
 	raw, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil || json.Unmarshal(raw, &cursor) != nil ||
-		cursor.Session != session || cursor.Chat != chat ||
+		cursor.Session != session || cursor.Chat != chat || cursor.Search != period.Search ||
 		!sameHistoryBound(cursor.FromMS, period.FromMS) || !sameHistoryBound(cursor.ToMS, period.ToMS) ||
 		cursor.Timestamp.IsZero() || cursor.From == "" || cursor.ID == "" {
 		return nil, domain.ErrInvalidInput

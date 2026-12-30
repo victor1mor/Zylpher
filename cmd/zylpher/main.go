@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -74,15 +75,29 @@ func main() {
 			log.Error("failed to open webhook outbox", "error", err)
 			os.Exit(1)
 		}
-		defer func() {
-			if err := webhooks.Close(); err != nil {
-				log.Error("failed to close webhook outbox", "error", err)
-			}
-		}()
 	}
+	if err := webhook.ConfigureDestinations(ctx, webhooks, os.Getenv); err != nil {
+		log.Error("invalid event destination configuration", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := webhooks.Close(); err != nil {
+			log.Error("failed to close webhook outbox", "error", err)
+		}
+	}()
 	store := storage.NewFileSessionStore(filepath.Join(cfg.DataDir, "sessions.json"))
-	attachments := media.NewStore(filepath.Join(cfg.DataDir, "media"), cfg.MediaMaxBytes)
+	attachments, err := media.NewConfiguredStore(filepath.Join(cfg.DataDir, "media"), cfg.MediaMaxBytes, os.Getenv)
+	if err != nil {
+		log.Error("failed to open media store", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := attachments.Close(); err != nil {
+			log.Error("failed to close media store", "error", err)
+		}
+	}()
 	messages := engine.NewWhatsAppPoolWithTextHistory(cfg.DataDir, cfg.RecordReceivedText, cfg.HistoryTTL, cfg.SyncReceivedText)
+	messages.SetExtendedHistory(os.Getenv("ZYLPHER_HISTORY_EXTENDED") == "true")
 	defer func() {
 		if err := messages.Close(); err != nil {
 			log.Error("failed to close WhatsApp sessions", "error", err)
@@ -107,7 +122,27 @@ func main() {
 			}
 		}
 	}
-	if cfg.WebhookURL != "" {
+	routes := api.RequireAPIKey(api.NewRouterWithCloud(log, sessions, messages, webhooks, attachments, cloudSender), cfg.APIKey)
+	handler, err := cloud.WithWebhook(routes, cloudSender, webhooks, attachments, cfg.Cloud, os.Getenv)
+	if err != nil {
+		log.Error("invalid Cloud webhook setup", "error", err)
+		os.Exit(1)
+	}
+
+	server := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	// A second instance must fail before it can consume the same outbox.
+	listener, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		log.Error("server failed", "error", err)
+		os.Exit(1)
+	}
+	defer listener.Close()
+	if webhooks.Enabled() {
 		deliver := func(event domain.WebhookEvent) {
 			enqueueCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -117,6 +152,9 @@ func main() {
 		}
 		messages.SetMediaStore(attachments)
 		messages.SetEventHandler(deliver)
+		if os.Getenv("ZYLPHER_ACTIVITY_EVENTS") == "true" {
+			messages.SetActivityHandler(deliver)
+		}
 		sessions.SetEventHandler(deliver)
 		done := make(chan struct{})
 		go func() {
@@ -136,14 +174,10 @@ func main() {
 	// Sessions come back in background, so the API opens even without network.
 	defer startReconnections(log, sessions)()
 
-	server := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           api.RequireAPIKey(api.NewRouterWithCloud(log, sessions, messages, webhooks, attachments, cloudSender), cfg.APIKey),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
 	// Sweep attachments at startup and hourly. Open session databases also get hourly text retention.
+	sweepDone := make(chan struct{})
 	go func() {
+		defer close(sweepDone)
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
@@ -167,13 +201,15 @@ func main() {
 
 	go func() {
 		log.Info("server starting", "addr", cfg.Addr)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("server failed", "error", err)
 			os.Exit(1)
 		}
 	}()
 
 	<-ctx.Done()
+	attachments.Cancel()
+	defer func() { <-sweepDone }()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

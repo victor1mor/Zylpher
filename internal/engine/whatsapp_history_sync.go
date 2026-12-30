@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
@@ -14,12 +15,17 @@ import (
 const textHistorySyncBatchSize = 100
 
 type historySyncText struct {
+	kind string
 	info types.MessageInfo
 	text string
 }
 
 func (w *WhatsApp) handleHistorySync(event *events.HistorySync) {
 	if event == nil || event.Data == nil || event.Data.SyncType == nil {
+		return
+	}
+	if event.Data.GetSyncType() == waHistorySync.HistorySync_ON_DEMAND {
+		w.receiveRequestedHistory(event)
 		return
 	}
 	for _, conversation := range event.Data.GetConversations() {
@@ -46,6 +52,9 @@ func (w *WhatsApp) handleHistorySync(event *events.HistorySync) {
 	w.incoming.Add(1)
 	w.mu.Unlock()
 	defer w.incoming.Done()
+	if err := w.syncChatList(w.statusCtx, device, event.Data); err != nil && w.statusCtx.Err() == nil {
+		slog.Warn("failed to import WhatsApp chat list")
+	}
 
 	// whatsmeow dispatches these batches on its history loop. Keeping the
 	// import synchronous there avoids starting a goroutine per event.
@@ -91,24 +100,37 @@ func (w *WhatsApp) importTextHistory(ctx context.Context, device types.JID, hist
 func (w *WhatsApp) parseHistorySyncText(chat types.JID, webMessage *waWeb.WebMessageInfo, cutoff time.Time) (historySyncText, bool) {
 	key := webMessage.GetKey()
 	raw := webMessage.GetMessage()
-	text := receivedTextBody(raw)
-	if key.GetFromMe() || key.GetID() == "" || text == "" ||
-		raw.GetProtocolMessage() != nil || raw.GetReactionMessage() != nil || isDisappearing(raw) ||
-		webMessage.GetEphemeralDuration() != 0 || webMessage.GetEphemeralStartTimestamp() != 0 {
+	if (key.GetFromMe() && !w.extendedHistory) || key.GetID() == "" ||
+		raw.GetReactionMessage() != nil || isDisappearing(raw) ||
+		webMessage.GetEphemeralDuration() != 0 || webMessage.GetEphemeralStartTimestamp() != 0 ||
+		webMessage.GetEphemeralExpirationTimestamp() != 0 || webMessage.GetEphemeralOutOfSync() {
 		return historySyncText{}, false
 	}
-	if _, media := mediaPart(raw); media {
+
+	control := raw.GetProtocolMessage()
+	if control != nil && (!w.extendedHistory || key.FromMe == nil || control.Type == nil || control.GetType() != waE2E.ProtocolMessage_REVOKE) {
 		return historySyncText{}, false
 	}
 	message, err := w.client.ParseWebMessage(chat, webMessage)
-	if err != nil || message.Info.Sender.IsEmpty() {
+	if err != nil || message.Info.Sender.IsEmpty() || message.IsEdit || message.IsEphemeral || viewOnceMessage(message) {
 		return historySyncText{}, false
 	}
 	at := message.Info.Timestamp
 	if at.Unix() <= 0 || at.Year() > 9999 || at.Before(cutoff) {
 		return historySyncText{}, false
 	}
-	return historySyncText{info: message.Info, text: text}, true
+	if control != nil {
+		if !historyRevoke(message.Info, control) || key.GetRemoteJID() != "" && key.GetRemoteJID() != chat.String() {
+			return historySyncText{}, false
+		}
+		message.Info.ID = control.GetKey().GetID()
+		return historySyncText{info: message.Info, kind: "revoked"}, true
+	}
+	text, kind, ok := historyContent(message.Message)
+	if !ok || (!w.extendedHistory && kind != "") {
+		return historySyncText{}, false
+	}
+	return historySyncText{info: message.Info, text: text, kind: kind}, true
 }
 
 func (w *WhatsApp) insertHistorySyncBatch(ctx context.Context, device types.JID, batch []historySyncText) error {
@@ -123,7 +145,7 @@ func (w *WhatsApp) insertHistorySyncBatch(ctx context.Context, device types.JID,
 	}
 	defer tx.Rollback()
 	for _, item := range batch {
-		if _, err := tx.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, item.info, item.text)...); err != nil {
+		if _, err := tx.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, item.info, item.text, item.kind)...); err != nil {
 			return err
 		}
 	}

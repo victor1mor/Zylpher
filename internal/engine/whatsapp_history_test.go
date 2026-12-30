@@ -171,6 +171,12 @@ func TestListTextHistoryPages(t *testing.T) {
 	record(whatsapp, private, firstSender, at, "direct", "private conversation")
 	record(other, group, firstSender, at, "other", "other session")
 
+	for search, want := range map[string]int{"boundary": 2, "Boundary": 0, "%": 0, "private": 0, "other session": 0, "message-0": 10} {
+		got, next, err := whatsapp.listTextHistory(ctx, owner, group.String(), domain.TextHistoryPeriod{Search: search}, nil)
+		if err != nil || len(got) != want || next != nil {
+			t.Errorf("search %q: got %d, want %d, err=%v", search, len(got), want, err)
+		}
+	}
 	// Reopen a temporary database with the previous schema, which had only the table.
 	if _, err := whatsapp.chatDB.ExecContext(ctx, "DROP INDEX IF EXISTS zylpher_received_texts_by_chat"); err != nil {
 		t.Fatal(err)

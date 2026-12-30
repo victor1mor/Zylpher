@@ -38,19 +38,24 @@ import (
 )
 
 type WhatsApp struct {
-	mu         sync.Mutex
-	client     *whatsmeow.Client
-	container  *sqlstore.Container
-	chatDB     *sql.DB
-	pending    pendingChats
-	session    string
-	events     domain.EventHandler
-	statuses   StatusHandler
-	qrCode     string
-	pairCancel context.CancelFunc
-	media      *media.Store
-	loggingOut bool
-	incoming   sync.WaitGroup
+	historyRequest  *historyRequest
+	labels          labelCatalog
+	extendedHistory bool
+	historyTail     chan struct{}
+	activity        domain.EventHandler
+	mu              sync.Mutex
+	client          *whatsmeow.Client
+	container       *sqlstore.Container
+	chatDB          *sql.DB
+	pending         pendingChats
+	session         string
+	events          domain.EventHandler
+	statuses        StatusHandler
+	qrCode          string
+	pairCancel      context.CancelFunc
+	media           *media.Store
+	loggingOut      bool
+	incoming        sync.WaitGroup
 
 	// cancelSocket ends the last opened socket and whatsmeow's automatic reconnection of it.
 	cancelSocket context.CancelFunc
@@ -188,6 +193,12 @@ func (w *WhatsApp) Connect(ctx context.Context, session domain.Session) error {
 		return err
 	}
 	w.mu.Lock()
+	if w.session == "" {
+		if err := prepareChatReaders(ctx, w.chatDB); err != nil {
+			w.mu.Unlock()
+			return fmt.Errorf("prepare chat readers: %w", err)
+		}
+	}
 	w.session = session.Name
 	if w.client.Store.ID == nil {
 		w.clearStatusesLocked()
@@ -489,6 +500,13 @@ func (w *WhatsApp) QRCode(ctx context.Context, session domain.Session) (string, 
 
 func (w *WhatsApp) SendText(ctx context.Context, session domain.Session, request domain.TextMessageRequest) (domain.MessageResult, error) {
 	return w.sendPayload(ctx, session, request.To, func(recipient types.JID) (*waE2E.Message, error) {
+		// sendPayload holds w.mu through the send. Preserve the device part of the JID.
+		if request.Owner != "" {
+			owner := w.client.Store.GetJID()
+			if owner.IsEmpty() || owner.String() != request.Owner {
+				return nil, domain.ErrConflict
+			}
+		}
 		return buildTextMessage(request, recipient), nil
 	})
 }
@@ -520,6 +538,7 @@ func (w *WhatsApp) sendPayload(ctx context.Context, session domain.Session, dest
 		return domain.MessageResult{}, sendError(err)
 	}
 	w.recordSentChat(recipient, response.Timestamp)
+	w.recordOwnHistory(recipient, response.ID, response.Timestamp, payload)
 	return domain.MessageResult{
 		ID:        string(response.ID),
 		Session:   session.Name,
@@ -573,6 +592,7 @@ func (w *WhatsApp) sendMessageUpdateTo(ctx context.Context, jid types.JID, build
 	if w.loggingOut || !client.IsConnected() || !client.IsLoggedIn() {
 		return domain.ErrSessionNotWorking
 	}
+	original := jid
 	// The embedded message key must use the same LID as the original send.
 	if jid.Server == types.DefaultUserServer {
 		lid, err := client.Store.LIDs.GetLIDForPN(ctx, jid)
@@ -591,9 +611,14 @@ func (w *WhatsApp) sendMessageUpdateTo(ctx context.Context, jid types.JID, build
 		}
 		jid = lid
 	}
-	_, err := client.SendMessage(ctx, jid, build(client, jid))
+	payload := build(client, jid)
+	sent, err := client.SendMessage(ctx, jid, payload)
 	if err != nil {
 		return sendError(err)
+	}
+	w.recordOwnHistory(original, sent.ID, sent.Timestamp, payload)
+	if original != jid {
+		w.recordOwnHistory(jid, sent.ID, sent.Timestamp, payload)
 	}
 	return nil
 }
@@ -621,9 +646,9 @@ func (w *WhatsApp) CheckNumber(ctx context.Context, _ domain.Session, phone stri
 	return results[0].IsIn, nil
 }
 
-// MarkRead sends a receipt for one incoming message in an individual chat.
-func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id string) error {
-	jid, err := ParseIndividualChat(chat)
+// MarkRead needs the original author in a group.
+func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id, sender string) error {
+	jid, author, err := ParseReactionTarget(chat, sender)
 	if err != nil {
 		return err
 	}
@@ -634,7 +659,7 @@ func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id stri
 	if !working {
 		return domain.ErrSessionNotWorking
 	}
-	err = client.MarkRead(ctx, []types.MessageID{id}, time.Now(), jid, types.EmptyJID)
+	err = client.MarkRead(ctx, []types.MessageID{id}, time.Now(), jid, author)
 	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
 		return domain.ErrSessionNotWorking
 	}
@@ -645,7 +670,7 @@ func (w *WhatsApp) MarkRead(ctx context.Context, _ domain.Session, chat, id stri
 }
 
 func (w *WhatsApp) SendChatPresence(ctx context.Context, _ domain.Session, chat, state string) error {
-	jid, err := ParseIndividualChat(chat)
+	jid, err := ParseChatJID(chat)
 	if err != nil {
 		return err
 	}
@@ -656,7 +681,12 @@ func (w *WhatsApp) SendChatPresence(ctx context.Context, _ domain.Session, chat,
 	if !working {
 		return domain.ErrSessionNotWorking
 	}
-	err = client.SendChatPresence(ctx, jid, types.ChatPresence(state), types.ChatPresenceMediaText)
+	media := types.ChatPresenceMediaText
+	if state == "recording" {
+		state = "composing"
+		media = types.ChatPresenceMediaAudio
+	}
+	err = client.SendChatPresence(ctx, jid, types.ChatPresence(state), media)
 	if errors.Is(err, whatsmeow.ErrNotConnected) || errors.Is(err, whatsmeow.ErrNotLoggedIn) {
 		return domain.ErrSessionNotWorking
 	}
@@ -667,7 +697,7 @@ func (w *WhatsApp) SendChatPresence(ctx context.Context, _ domain.Session, chat,
 }
 
 func (w *WhatsApp) SetChatArchived(ctx context.Context, _ domain.Session, chat string, archived bool) error {
-	jid, err := ParseIndividualChat(chat)
+	jid, err := ParseChatJID(chat)
 	if err != nil {
 		return err
 	}
@@ -981,8 +1011,9 @@ func (w *WhatsApp) CreateGroup(ctx context.Context, _ domain.Session, request do
 		return domain.CreatedGroup{}, domain.ErrRemoteFailure
 	}
 	info, err := w.client.CreateGroup(ctx, whatsmeow.ReqCreateGroup{
-		Name:         request.Name,
-		Participants: []types.JID{participant},
+		Name:                        request.Name,
+		MemberShareGroupHistoryMode: types.GroupMemberShareGroupHistoryMode(request.HistorySharing),
+		Participants:                []types.JID{participant},
 	})
 	// A valid JID confirms creation even if parsing the rest of the response failed.
 	if info != nil && info.JID.Server == types.GroupServer && validGroupID(info.JID.User) {
@@ -1171,6 +1202,20 @@ func newReceivedMessage(session string, recipient types.JID, info types.MessageI
 
 func (w *WhatsApp) handleEvent(event any) {
 	switch value := event.(type) {
+	case *events.LabelEdit:
+		w.observeLabel(value)
+	case *events.Receipt:
+		w.handleReceipt(value)
+	case *events.CallOffer:
+		w.callState(value.BasicCallMeta, "offered")
+	case *events.CallOfferNotice:
+		w.callState(value.BasicCallMeta, "notice")
+	case *events.CallAccept:
+		w.callState(value.BasicCallMeta, "accepted")
+	case *events.CallReject:
+		w.callState(value.BasicCallMeta, "rejected")
+	case *events.CallTerminate:
+		w.callState(value.BasicCallMeta, "ended")
 	case *events.Message:
 		w.handleMessage(value)
 	case *events.UndecryptableMessage:
@@ -1288,6 +1333,9 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 			slog.Warn("could not save WhatsApp disappearing timer")
 		}
 	}
+	if w.extendedHistory && !temporary && session != "" && !recipient.IsEmpty() && message.SourceWebMsg == nil && !viewOnceMessage(message) {
+		w.recordExpanded(recipient, message.Info, message.Message, message.IsEdit)
+	}
 	observed := live && message.Message.GetReactionMessage() == nil
 	if (handler == nil && !observed) || session == "" || recipient.IsEmpty() {
 		w.mu.Unlock()
@@ -1313,7 +1361,7 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 		if live && !viewOnceMessage(message) && w.handlePoll(session, recipient, message, handler) {
 			return
 		}
-		recordText := w.recordTextHistory && observed && !message.Info.IsFromMe &&
+		recordText := w.recordTextHistory && !w.extendedHistory && observed && !message.Info.IsFromMe &&
 			message.Info.ID != "" && !message.Info.Sender.IsEmpty()
 		if handler == nil && !recordText {
 			return

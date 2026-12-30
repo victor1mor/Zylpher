@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,40 +16,81 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/victor1mor/Zylpher/internal/domain"
 	_ "modernc.org/sqlite"
 )
 
 const maxRetryDelay = 5 * time.Minute
 
+type outboxFile struct {
+	path       string
+	deliveryMu sync.RWMutex
+	consumers  sync.Map // destination hash -> *outbox
+}
+
 type outbox struct {
 	db               *sql.DB
-	deliveryMu       sync.Mutex
 	destination      [sha256.Size]byte
+	attempt          func(context.Context, []byte) error
+	closeTransport   func()
 	wake             chan struct{}
 	deliveryFailures atomic.Uint64
 	retries          atomic.Uint64
 }
 
+func validEndpoint(endpoint string) bool {
+	target, err := url.Parse(endpoint)
+	return err == nil && target.Hostname() != "" && (target.Scheme == "http" || target.Scheme == "https")
+}
+
 // OpenPersistentDispatcher makes Dispatch persist events. Run delivers them independently.
 func OpenPersistentDispatcher(ctx context.Context, path, endpoint, secret string, client *http.Client) (*Dispatcher, error) {
-	target, err := url.Parse(endpoint)
-	if err != nil || target.Hostname() == "" || (target.Scheme != "http" && target.Scheme != "https") {
+	if !validEndpoint(endpoint) {
 		return nil, errors.New("webhook URL must be absolute HTTP or HTTPS")
 	}
 	if secret == "" {
 		return nil, errors.New("webhook secret is required")
-	}
-	db, err := openOutbox(ctx, path, true)
-	if err != nil {
-		return nil, err
 	}
 	d := NewDispatcher(endpoint, secret, client)
 	// Pending message content belongs to the configured receiver.
 	httpClient := *d.client
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	d.client = &httpClient
-	d.outbox = &outbox{db: db, destination: sha256.Sum256([]byte(endpoint)), wake: make(chan struct{}, 1)}
-	return d, nil
+	// Keep the original HTTP destination key so existing queues resume unchanged.
+	return NewInactiveDispatcher(path).openPersistentDispatcher(ctx, endpoint, d.send)
+}
+
+// OpenPersistentSocketIODispatcher shares deletion coordination with d.
+// Use one persistent or inactive HTTP dispatcher per file in a single process.
+// Each destination can be opened only once until its dispatcher is closed.
+// The adapter must honor the context and return nil only after acknowledgement.
+func (d *Dispatcher) OpenPersistentSocketIODispatcher(ctx context.Context, endpoint string, send func(context.Context, string, []byte) error) (*Dispatcher, error) {
+	if !validEndpoint(endpoint) {
+		return nil, errors.New("Socket.IO URL must be absolute HTTP or HTTPS")
+	}
+	if send == nil {
+		return nil, errors.New("Socket.IO delivery function is required")
+	}
+	return d.openPersistentDispatcher(ctx, "socket.io\x00"+endpoint, func(ctx context.Context, body []byte) error {
+		return send(ctx, endpoint, body)
+	})
+}
+
+func (d *Dispatcher) openPersistentDispatcher(ctx context.Context, key string, attempt func(context.Context, []byte) error) (*Dispatcher, error) {
+	if d == nil || d.file == nil || d.file.path == "" {
+		return nil, errors.New("persistent queue path is required")
+	}
+	q := &outbox{destination: sha256.Sum256([]byte(key)), attempt: attempt, wake: make(chan struct{}, 1)}
+	if _, loaded := d.file.consumers.LoadOrStore(q.destination, q); loaded {
+		return nil, errors.New("queue destination already open")
+	}
+	db, err := openOutbox(ctx, d.file.path, true)
+	if err != nil {
+		d.file.consumers.Delete(q.destination)
+		return nil, err
+	}
+	q.db = db
+	return &Dispatcher{outbox: q, file: d.file}, nil
 }
 
 func openOutbox(ctx context.Context, path string, create bool) (*sql.DB, error) {
@@ -121,39 +163,123 @@ func migrateOutbox(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
+	if version < 2 {
+		if _, err := tx.ExecContext(ctx, `
+			CREATE TABLE webhook_receipts (digest BLOB PRIMARY KEY CHECK(length(digest) = 32)) WITHOUT ROWID;
+			PRAGMA user_version = 2;
+		`); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
-func (q *outbox) enqueue(ctx context.Context, body []byte) error {
+func (d *Dispatcher) queues() []*outbox {
+	queues := make([]*outbox, 0, len(d.targets)+1)
+	if d.outbox != nil {
+		queues = append(queues, d.outbox)
+	}
+	for _, target := range d.targets {
+		queues = append(queues, target.outbox)
+	}
+	return queues
+}
+
+// HasReceipt avoids unnecessary media work. DispatchOnce rechecks atomically.
+func (d *Dispatcher) HasReceipt(ctx context.Context, key [sha256.Size]byte) (bool, error) {
+	if !d.Enabled() || d.file == nil {
+		return false, nil
+	}
+	var seen bool
+	err := d.queues()[0].db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM webhook_receipts WHERE digest = ?)`, key[:]).Scan(&seen)
+	return seen, err
+}
+
+// DispatchOnce commits a durable receipt with all destinations. Direct HTTP
+// dispatchers have no database and retain their original delivery semantics.
+func (d *Dispatcher) DispatchOnce(ctx context.Context, key [sha256.Size]byte, event domain.WebhookEvent) error {
+	if !d.Enabled() {
+		return errors.New("no event destination")
+	}
+	if d.file == nil {
+		return d.Dispatch(ctx, event)
+	}
+	body, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	return d.enqueueWithReceipt(ctx, body, key[:])
+}
+
+func (d *Dispatcher) enqueue(ctx context.Context, body []byte) error {
+	return d.enqueueWithReceipt(ctx, body, nil)
+}
+
+func (d *Dispatcher) enqueueWithReceipt(ctx context.Context, body, receipt []byte) error {
+	queues := d.queues()
+	db := queues[0].db
+	exec := db.ExecContext
+	var tx *sql.Tx
+	if receipt != nil {
+		var err error
+		tx, err = db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		result, err := tx.ExecContext(ctx, `INSERT INTO webhook_receipts (digest) VALUES (?) ON CONFLICT(digest) DO NOTHING`, receipt)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		exec = tx.ExecContext
+	}
+	// All destinations share the same SQLite file. One INSERT commits all copies or none.
 	now := time.Now().UnixMilli()
-	_, err := q.db.ExecContext(ctx, `
+	args := make([]any, 0, 4*len(queues))
+	for _, q := range queues {
+		args = append(args, q.destination[:], body, now, now)
+	}
+	result, err := exec(ctx, `
 		INSERT INTO webhook_outbox (destination, body, next_attempt, enqueued_at) VALUES (?, ?, ?, ?)
-	`, q.destination[:], body, now, now)
-	if err == nil {
+	`+strings.Repeat(", (?, ?, ?, ?)", len(queues)-1), args...)
+	if err != nil {
+		return err
+	}
+	if tx != nil {
+		if n, err := result.RowsAffected(); err != nil {
+			return err
+		} else if n != int64(len(queues)) {
+			return errors.New("incomplete webhook fanout")
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	for _, q := range queues {
 		select {
 		case q.wake <- struct{}{}:
 		default:
 		}
 	}
-	return err
+	return nil
 }
 
 func (d *Dispatcher) DeleteSession(ctx context.Context, name string) error {
-	if d == nil {
+	if d == nil || d.file == nil || d.file.path == "" {
 		return nil
 	}
+	// Wait for delivery and its acknowledgement or retry update on every destination.
+	d.file.deliveryMu.Lock()
+	defer d.file.deliveryMu.Unlock()
 	var db *sql.DB
 	if d.outbox != nil {
-		// Wait for any delivery already selected by the worker.
-		d.outbox.deliveryMu.Lock()
-		defer d.outbox.deliveryMu.Unlock()
 		db = d.outbox.db
 	} else {
-		if d.path == "" {
-			return nil
-		}
 		var err error
-		db, err = openOutbox(ctx, d.path, false)
+		db, err = openOutbox(ctx, d.file.path, false)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -171,13 +297,40 @@ func (d *Dispatcher) DeleteSession(ctx context.Context, name string) error {
 	return err
 }
 
-// Close releases the outbox after Run has returned.
+// Close releases this dispatcher and its configured destinations after Run returns.
 func (d *Dispatcher) Close() error {
-	return d.outbox.db.Close()
+	if d == nil {
+		return nil
+	}
+	var err error
+	for _, target := range d.targets {
+		err = errors.Join(err, target.Close())
+	}
+	if d.outbox == nil {
+		return err
+	}
+	if d.outbox.closeTransport != nil {
+		d.outbox.closeTransport()
+	}
+	err = errors.Join(err, d.outbox.db.Close())
+	// A repeated Close must not release a newer owner of the same destination.
+	d.file.consumers.CompareAndDelete(d.outbox.destination, d.outbox)
+	return err
 }
 
 // Run delivers pending events until ctx is canceled. Call it once per persistent dispatcher.
 func (d *Dispatcher) Run(ctx context.Context, log *slog.Logger) {
+	var workers sync.WaitGroup
+	for name, target := range d.targets {
+		workers.Go(func() { target.run(ctx, log.With("destination", name)) })
+	}
+	if d.outbox != nil {
+		d.run(ctx, log)
+	}
+	workers.Wait()
+}
+
+func (d *Dispatcher) run(ctx context.Context, log *slog.Logger) {
 	// ponytail: one delivery at a time. Use a bounded worker pool with claims if throughput requires it.
 	for ctx.Err() == nil {
 		delay, err := d.deliverNext(ctx, log)
@@ -200,8 +353,8 @@ func (d *Dispatcher) Run(ctx context.Context, log *slog.Logger) {
 
 func (d *Dispatcher) deliverNext(ctx context.Context, log *slog.Logger) (time.Duration, error) {
 	q := d.outbox
-	q.deliveryMu.Lock()
-	defer q.deliveryMu.Unlock()
+	d.file.deliveryMu.RLock()
+	defer d.file.deliveryMu.RUnlock()
 	var id, nextAttempt int64
 	var attempts int
 	var body []byte
@@ -223,7 +376,7 @@ func (d *Dispatcher) deliverNext(ctx context.Context, log *slog.Logger) (time.Du
 	if attempts > 0 {
 		q.retries.Add(1)
 	}
-	err = d.send(attemptCtx, body)
+	err = q.attempt(attemptCtx, body)
 	cancel()
 	if err == nil {
 		_, err = q.db.ExecContext(ctx, "DELETE FROM webhook_outbox WHERE id = ?", id)
@@ -249,6 +402,22 @@ type QueueMetrics struct {
 	DeliveryFailures uint64
 	Retries          uint64
 	OldestAgeSeconds float64
+}
+
+// DestinationMetrics excludes HTTP, whose existing metrics remain separate.
+func (d *Dispatcher) DestinationMetrics(ctx context.Context) (map[string]QueueMetrics, error) {
+	if d == nil || len(d.targets) == 0 {
+		return nil, nil
+	}
+	result := make(map[string]QueueMetrics, len(d.targets))
+	for name, target := range d.targets {
+		m, err := target.Metrics(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result[name] = m
+	}
+	return result, nil
 }
 
 // Metrics reads pending rows for the configured receiver and this process's counters.

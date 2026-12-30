@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,7 +14,12 @@ const maxBodyBytes = 64 << 10
 
 // Ignoring an unsupported privacy flag or a misspelled deadline would change the user's intent.
 func decodeStrictJSON(w http.ResponseWriter, r *http.Request, value any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if _, valid := domain.InspectJSON(raw); err != nil || !valid {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if dec.Decode(value) != nil || dec.Decode(new(any)) != io.EOF {
 		writeDomainError(w, domain.ErrInvalidInput)

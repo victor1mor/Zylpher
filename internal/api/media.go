@@ -268,21 +268,40 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
-	if err != nil {
-		writeDomainError(w, err)
-		return
-	}
-	if session.Status != domain.SessionWorking {
-		writeDomainError(w, domain.ErrSessionNotWorking)
-		return
+	viaCloud := s.cloud != nil && r.PathValue("name") == s.cloud.Name()
+	var session domain.Session
+	if viaCloud {
+		if strings.HasSuffix(r.URL.Path, "/conditional") {
+			writeError(w, 412, "session_changed", "session version changed")
+			return
+		}
+		if !s.cloudAvailable(w, r) {
+			return
+		}
+		if voice || viewOnce || hd || gif || note || kind == domain.MediaStickerPack || strings.Contains(to, "@") || (fileName != "" && kind != domain.MediaDocument) {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
+	} else {
+		session, err = s.sessions.Get(r.Context(), r.PathValue("name"))
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		if session.Status != domain.SessionWorking {
+			writeDomainError(w, domain.ErrSessionNotWorking)
+			return
+		}
 	}
 
 	ctx, task := trace.NewTask(r.Context(), "media.send")
 	defer task.End()
 	readBody := trace.StartRegion(ctx, "media.read_body")
 	maxBytes := s.maxMediaBytes()
-	if hd {
+	if viaCloud && kind == domain.MediaImage {
+		maxBytes = min(maxBytes, 5<<20)
+	}
+	if hd || (viaCloud && kind != domain.MediaDocument) {
 		maxBytes = min(maxBytes, 16<<20)
 	}
 	if kind == domain.MediaSticker && !convertSticker {
@@ -368,9 +387,13 @@ func (s *Server) handleSendMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	release, err := s.sessions.BeginSend(session)
-	if err != nil {
-		writeDomainError(w, err)
+	if viaCloud {
+		id, err := s.cloud.SendMedia(ctx, domain.MediaMessageRequest{To: to, Kind: kind, MimeType: contentType, Caption: caption, FileName: fileName, Animated: animated, Data: data})
+		s.writeCloudResult(w, r, to, id, err)
+		return
+	}
+	release, ok := s.reserveSend(w, r, session)
+	if !ok {
 		return
 	}
 	defer release()
@@ -409,6 +432,9 @@ func (s *Server) mediaSession(w http.ResponseWriter, r *http.Request) (string, s
 	if !media.ValidID(id) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return "", "", false
+	}
+	if s.cloud != nil && r.PathValue("name") == s.cloud.Name() {
+		return s.cloud.Name(), id, s.cloudAvailable(w, r)
 	}
 	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
 	if err != nil {

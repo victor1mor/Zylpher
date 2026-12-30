@@ -630,7 +630,11 @@ func (failingEngine) CheckNumber(context.Context, domain.Session, string) (bool,
 	return false, nil
 }
 
-func (failingEngine) MarkRead(context.Context, domain.Session, string, string) error {
+func (failingEngine) ChangeChat(context.Context, domain.Session, domain.ChatChange) error {
+	return domain.ErrRemoteFailure
+}
+
+func (failingEngine) MarkRead(context.Context, domain.Session, string, string, string) error {
 	return nil
 }
 

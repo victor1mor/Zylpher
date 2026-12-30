@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
@@ -19,7 +20,12 @@ import (
 
 // Using the device database gives the catalog the same lifetime as the pairing.
 func createChatTable(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS zylpher_timers (
 			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
 			chat_jid TEXT NOT NULL,
@@ -27,6 +33,13 @@ func createChatTable(ctx context.Context, db *sql.DB) error {
 			changed_at INTEGER NOT NULL,
 			PRIMARY KEY (device_jid, chat_jid)
 		);
+        CREATE TABLE IF NOT EXISTS zylpher_chat_sync (
+            device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
+            chat_jid TEXT NOT NULL,
+            at_ms INTEGER NOT NULL, unread INTEGER, marked BOOLEAN NOT NULL,
+            archived BOOLEAN NOT NULL, pinned BOOLEAN NOT NULL, mute_until INTEGER NOT NULL,
+            PRIMARY KEY (device_jid,chat_jid)
+        );
 		CREATE TABLE IF NOT EXISTS zylpher_chats (
 			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
 			chat_jid TEXT NOT NULL,
@@ -34,7 +47,32 @@ func createChatTable(ctx context.Context, db *sql.DB) error {
 			PRIMARY KEY (device_jid, chat_jid)
 		)
 	`)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// A blocked writer, its queued retry and the list reader can run concurrently.
+// Open these connections before traffic, without increasing the busy timeout.
+func prepareChatReaders(ctx context.Context, db *sql.DB) error {
+	count := 3
+	if limit := db.Stats().MaxOpenConnections; limit > 0 {
+		count = min(count, limit)
+	}
+	db.SetMaxIdleConns(count)
+	for range count {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		var exists bool
+		if err := conn.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM zylpher_chats)").Scan(&exists); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func liveChatMessage(message *events.Message) bool {
@@ -71,9 +109,10 @@ func (w *WhatsApp) recordSentChat(chat types.JID, at time.Time) {
 
 func (w *WhatsApp) recordChat(ctx context.Context, device, chat types.JID, at time.Time, retry bool) {
 	start := time.Now()
+	p := pendingChat{device: device.String(), chat: chat.ToNonAD().String(), at: at.UnixMilli()}
 	var cause string
 	for attempt := 1; ; attempt++ {
-		err := w.writeChat(ctx, device.String(), chat.ToNonAD().String(), at.UnixMilli())
+		err := w.writeChats(ctx, p)
 		if err == nil {
 			if attempt > 1 {
 				slog.Info("recovered WhatsApp chat activity", "duration", time.Since(start), "cause", cause)
@@ -98,16 +137,42 @@ func (w *WhatsApp) recordChat(ctx context.Context, device, chat types.JID, at ti
 	}
 }
 
-func (w *WhatsApp) writeChat(ctx context.Context, device, chat string, at int64) error {
+func (w *WhatsApp) writeChats(ctx context.Context, chats ...pendingChat) error {
+	if len(chats) == 0 {
+		return nil
+	}
+	args := make([]any, 0, 3*len(chats))
+	for _, p := range chats {
+		args = append(args, p.device, p.chat, p.at)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	_, err := w.chatDB.ExecContext(ctx, `
-		INSERT INTO zylpher_chats (device_jid, chat_jid, last_message_ms) VALUES (?, ?, ?)
+		INSERT INTO zylpher_chats (device_jid, chat_jid, last_message_ms) VALUES (?, ?, ?)`+strings.Repeat(",(?, ?, ?)", len(chats)-1)+`
 		ON CONFLICT (device_jid, chat_jid) DO UPDATE
 		SET last_message_ms = excluded.last_message_ms
 		WHERE excluded.last_message_ms > zylpher_chats.last_message_ms
-	`, device, chat, at)
+	`, args...)
 	return err
+}
+
+func (w *WhatsApp) savePendingChats(ctx context.Context, batch []pendingChat) int {
+	err := w.writeChats(ctx, batch...)
+	if err == nil {
+		// A newer timestamp already in the catalog also covers the queued row.
+		return len(batch)
+	}
+	dbErr, ok := errors.AsType[*sqlite.Error](err)
+	if len(batch) == 1 || ctx.Err() != nil || !ok || dbErr.Code()&0xff != sqlite3.SQLITE_CONSTRAINT {
+		return 0
+	}
+	// A rejected row can roll back the whole statement. Recover the valid prefix.
+	for i, p := range batch {
+		if w.writeChats(ctx, p) != nil {
+			return i
+		}
+	}
+	return len(batch)
 }
 
 func (w *WhatsApp) ListChats(ctx context.Context, _ domain.Session) ([]domain.Chat, error) {
@@ -154,9 +219,16 @@ func (w *WhatsApp) listChats(ctx context.Context, device types.JID) ([]domain.Ch
 	if err := read(w.chatDB, "SELECT chat_jid, last_message_ms FROM zylpher_chats WHERE device_jid = ?", device.String()); err != nil {
 		return nil, err
 	}
+	settings, err := w.chatSettings(ctx, device, latest)
+	if err != nil {
+		return nil, err
+	}
 	chats := make([]domain.Chat, 0, len(latest))
 	for jid, at := range latest {
-		chats = append(chats, domain.Chat{JID: jid, LastMessageAt: time.UnixMilli(at).UTC()})
+		item := settings[jid]
+		item.JID = jid
+		item.LastMessageAt = time.UnixMilli(at).UTC()
+		chats = append(chats, item)
 	}
 	slices.SortFunc(chats, func(a, b domain.Chat) int {
 		if order := b.LastMessageAt.Compare(a.LastMessageAt); order != 0 {

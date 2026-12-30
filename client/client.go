@@ -57,6 +57,7 @@ func (e *APIError) Error() string {
 }
 
 type requestOptions struct {
+	ifMatch     string
 	query       url.Values
 	contentType string
 	body        io.Reader
@@ -72,6 +73,9 @@ func (c *Client) request(ctx context.Context, method, path string, status int, o
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	if options.ifMatch != "" {
+		req.Header.Set("If-Match", options.ifMatch)
+	}
 	if options.contentType != "" {
 		req.Header.Set("Content-Type", options.contentType)
 	}
@@ -88,16 +92,21 @@ func (c *Client) request(ctx context.Context, method, path string, status int, o
 	return nil, apiErr
 }
 
-func writeJSON[T any](ctx context.Context, c *Client, method, path string, status int, input any) (T, error) {
-	return readJSON[T](c.requestJSON(ctx, method, path, status, input))
+func writeJSON[T any](ctx context.Context, c *Client, method, path string, status int, input any, ifMatch ...string) (T, error) {
+	return readJSON[T](c.requestJSON(ctx, method, path, status, input, ifMatch...))
 }
 
-func (c *Client) requestJSON(ctx context.Context, method, path string, status int, input any) (*http.Response, error) {
+func (c *Client) requestJSON(ctx context.Context, method, path string, status int, input any, ifMatch ...string) (*http.Response, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
 	}
+	var version string
+	if len(ifMatch) > 0 {
+		version = ifMatch[0]
+	}
 	return c.request(ctx, method, path, status, requestOptions{
+		ifMatch:     version,
 		contentType: "application/json",
 		body:        bytes.NewReader(body),
 	})

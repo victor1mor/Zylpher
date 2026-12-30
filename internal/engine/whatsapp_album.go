@@ -68,6 +68,7 @@ func (w *WhatsApp) SendAlbum(ctx context.Context, session domain.Session, to str
 		sent, err := w.client.SendMessage(ctx, recipient, msg)
 		if err == nil {
 			last = sent
+			w.recordOwnHistory(recipient, sent.ID, sent.Timestamp, msg)
 		}
 		return sent, err
 	})

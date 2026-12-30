@@ -1,5 +1,22 @@
 # Changelog do Zylpher
 
+## v1.4.0 (30/12/2026)
+
+### Novidades
+
+- A API passa de 47 para 100 operações autenticadas. O [cliente Go](client) acompanha o [contrato OpenAPI](openapi.json).
+- O [painel Aurea](docs/painel.md) permite gerenciar sessões, ver o QR, acompanhar filas, consultar contatos e conversar com envio de texto e arquivos.
+- A [Cloud](docs/cloud-entrada.md) recebe eventos assinados e oferece texto, mídia e templates. O [receptor](docs/integracoes.md) ganha integrações opcionais com Chatwoot, Typebot, Dify, OpenAI e transcrição.
+- A fila distribui eventos para [HTTP, Socket.IO, RabbitMQ, SQS e Kafka](docs/destinos.md). O [armazenamento de mídia](docs/armazenamento.md) aceita disco, S3 e MinIO.
+- Novas operações para conversas, contatos, perfil, privacidade, grupos, canais, comunidades, rótulos comerciais e recusa de chamada.
+- O [histórico ampliado opcional](docs/historico.md) inclui direção, edições, revogações, tipos de mídia, busca e exportação paginada.
+
+### Correções e atualização
+
+- A recuperação da fila preserva atividades anteriores a um horário inválido. A pausa continua em 32 ms após lotes incompletos. O catálogo prepara conexões de leitura antes do tráfego.
+- O painel impede envios em abas que pertencem a uma versão anterior da sessão. O receptor confere o aparelho de origem antes da resposta automática.
+- Antes de atualizar, preserve uma cópia consistente dos dados. Confira as [orientações de migração e os limites de validação](docs/entrega-local.md#antes-de-ativar). O painel acompanha o código-fonte e requer Node.js 24.
+
 ## v1.3.1 (29/12/2026)
 
 ### Correções

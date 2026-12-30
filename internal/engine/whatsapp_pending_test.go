@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -70,12 +72,23 @@ func TestSentChatSurvivesExit(t *testing.T) {
 	owner := types.NewJID("1001", types.DefaultUserServer)
 	chat := types.NewJID("2001", types.HiddenUserServer)
 	when := time.Unix(1798000000, 0).UTC()
-	if os.Getenv("ZYL_TEST_EXIT") == "1" {
+	if mode := os.Getenv("ZYL_TEST_EXIT"); mode == "before" || mode == "after" {
 		w, err := NewWhatsApp(ctx, "session.db")
 		if err != nil {
 			t.Fatal(err)
 		}
 		saveTestDevice(t, w, owner)
+		if mode == "after" {
+			// Stop exactly between the catalog commit and the queue acknowledgement.
+			if !w.pending.enqueue(owner.String(), chat.String(), when.UnixMilli()) {
+				t.Fatal("enqueue")
+			}
+			rows, err := w.pending.batch(ctx, w.pending.pairing)
+			if err != nil || len(rows) != 1 || w.savePendingChats(ctx, rows) != 1 || pendingCount(t, w) != 1 {
+				t.Fatalf("expected one committed chat and an unacknowledged row: %v", err)
+			}
+			os.Exit(42)
+		}
 		w.chatDB.SetMaxOpenConns(1)
 		conn, err := w.chatDB.Conn(ctx)
 		if err != nil {
@@ -92,23 +105,27 @@ func TestSentChatSurvivesExit(t *testing.T) {
 		os.Exit(42) // No Close, no opportunity to flush the blocked catalog.
 	}
 
-	dir := t.TempDir()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestSentChatSurvivesExit$")
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "ZYL_TEST_EXIT=1")
-	out, err := cmd.CombinedOutput()
-	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 42 {
-		t.Fatalf("child: %v %s", err, out)
+	for _, mode := range []string{"before", "after"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestSentChatSurvivesExit$")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "ZYL_TEST_EXIT="+mode)
+			out, err := cmd.CombinedOutput()
+			if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 42 {
+				t.Fatalf("child: %v %s", err, out)
+			}
+			w, err := NewWhatsApp(ctx, filepath.Join(dir, "session.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			waitUntil(t, "replay after abrupt exit", func() bool {
+				got, err := w.listChats(ctx, owner)
+				return err == nil && len(got) == 1 && got[0].JID == chat.String() && got[0].LastMessageAt.Equal(when) && pendingCount(t, w) == 0
+			})
+		})
 	}
-	w, err := NewWhatsApp(ctx, filepath.Join(dir, "session.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer w.Close()
-	waitUntil(t, "replay after abrupt exit", func() bool {
-		got, err := w.listChats(ctx, owner)
-		return err == nil && len(got) == 1 && got[0].JID == chat.String() && got[0].LastMessageAt.Equal(when) && pendingCount(t, w) == 0
-	})
 }
 
 func pendingCount(t *testing.T, w *WhatsApp) int {
@@ -118,6 +135,152 @@ func pendingCount(t *testing.T, w *WhatsApp) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+func TestPendingChatBurst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, err := NewWhatsApp(t.Context(), filepath.Join(t.TempDir(), "session.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+		owner := types.NewJID("1001", types.DefaultUserServer)
+		saveTestDevice(t, w, owner)
+		send := func(i int) {
+			w.recordSentChat(types.NewJID(fmt.Sprint(i), types.HiddenUserServer), time.Now())
+		}
+		// A full batch must not delay the remaining row.
+		for i := 1; i <= 17; i++ {
+			if !w.pending.enqueue(owner.String(), fmt.Sprintf("%d@lid", i), int64(i)) {
+				t.Fatal("seed backlog")
+			}
+		}
+		w.pending.wakeUp()
+		synctest.Wait()
+		if pendingCount(t, w) != 0 {
+			t.Fatal("paused during backlog")
+		}
+		send(18)
+		synctest.Wait()
+		time.Sleep(31 * time.Millisecond)
+		send(19)
+		synctest.Wait()
+		if pendingCount(t, w) != 2 {
+			t.Fatal("expected two durable rows for the next batch")
+		}
+		time.Sleep(time.Millisecond)
+		synctest.Wait()
+		if pendingCount(t, w) != 0 {
+			t.Fatal("a new send extended the wait")
+		}
+		send(20)
+		synctest.Wait()
+		if pendingCount(t, w) != 1 {
+			t.Fatal("expected a pause after the two-row batch")
+		}
+		time.Sleep(time.Second)
+		send(21)
+		synctest.Wait()
+		if chats, err := w.listChats(t.Context(), owner); err != nil || len(chats) != 21 || pendingCount(t, w) != 0 {
+			t.Fatalf("idle send: chats=%d err=%v", len(chats), err)
+		}
+	})
+}
+
+func TestPendingChatBatch(t *testing.T) {
+	ctx := t.Context()
+	w := newFakeServer(t).newWhatsApp(t)
+	q := &w.pending
+	owner := w.client.Store.GetJID()
+	// Seed a backlog before waking the worker.
+	for i := 1; i <= 17; i++ {
+		if !q.enqueue(owner.String(), fmt.Sprintf("%d@lid", i), int64(i)) {
+			t.Fatal("seed pending chat")
+		}
+	}
+	previous := q.pairing
+	previous[0] ^= 1
+	if !q.complete(ctx, previous, []pendingChat{{chat: "1@lid", at: 1}, {chat: "2@lid", at: 2}}) || pendingCount(t, w) != 17 {
+		t.Fatal("completion from a previous pairing removed current activity")
+	}
+	countCommits := func(db *sql.DB) *atomic.Int32 {
+		db.SetMaxOpenConns(1)
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		var commits atomic.Int32
+		if err := conn.Raw(func(raw any) error {
+			raw.(sqlite.HookRegisterer).RegisterCommitHook(func() int32 {
+				commits.Add(1)
+				return 0
+			})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return &commits
+	}
+	queue, catalog := countCommits(q.db), countCommits(w.chatDB)
+	q.wakeUp()
+	waitUntil(t, "drained backlog", func() bool { return pendingCount(t, w) == 0 })
+	chats, err := w.listChats(ctx, owner)
+	if err != nil || len(chats) != 17 || queue.Load() != 2 || catalog.Load() != 2 {
+		t.Fatalf("chats=%d queue=%d catalog=%d err=%v", len(chats), queue.Load(), catalog.Load(), err)
+	}
+	for i, chat := range chats {
+		if chat.JID != fmt.Sprintf("%d@lid", 17-i) || chat.LastMessageAt.UnixMilli() != int64(17-i) {
+			t.Fatal("wrong chat or timestamp")
+		}
+	}
+}
+
+func TestPendingChatBatchStopsAtFailure(t *testing.T) {
+	t.Run("read", func(t *testing.T) {
+		w := newFakeServer(t).newWhatsApp(t)
+		testPendingChatFailure(t, w, w.pending.db,
+			"UPDATE pending SET at_ms = 'invalid' WHERE chat = '3@lid'",
+			"UPDATE pending SET at_ms = 3 WHERE chat = '3@lid'")
+	})
+	t.Run("write", func(t *testing.T) {
+		w := newFakeServer(t).newWhatsApp(t)
+		testPendingChatFailure(t, w, w.chatDB,
+			`CREATE TRIGGER reject_chat BEFORE INSERT ON zylpher_chats
+			 WHEN NEW.chat_jid = '3@lid' BEGIN SELECT RAISE(ABORT, 'blocked'); END`,
+			"DROP TRIGGER reject_chat")
+	})
+}
+
+func testPendingChatFailure(t *testing.T, w *WhatsApp, db *sql.DB, fail, repair string) {
+	t.Helper()
+	q := &w.pending
+	owner := w.client.Store.GetJID()
+	for i := 1; i <= 4; i++ {
+		if !q.enqueue(owner.String(), fmt.Sprintf("%d@lid", i), int64(i)) {
+			t.Fatal("seed pending chat")
+		}
+	}
+	if _, err := db.Exec(fail); err != nil {
+		t.Fatal(err)
+	}
+	q.wakeUp()
+	waitUntil(t, "only saved rows removed", func() bool { return pendingCount(t, w) == 2 })
+	var left int
+	if err := q.db.QueryRow("SELECT count(*) FROM pending WHERE chat IN ('3@lid','4@lid')").Scan(&left); err != nil || left != 2 {
+		t.Fatalf("lost unsaved rows: %d, %v", left, err)
+	}
+	var total, saved int
+	if err := w.chatDB.QueryRow("SELECT count(*), sum(chat_jid IN ('1@lid','2@lid')) FROM zylpher_chats").Scan(&total, &saved); err != nil || total != 2 || saved != 2 {
+		t.Fatalf("catalog before retry: total=%d prefix=%d err=%v", total, saved, err)
+	}
+	if _, err := db.Exec(repair); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "retry without another send", func() bool { return pendingCount(t, w) == 0 })
+	if chats, err := w.listChats(t.Context(), owner); err != nil || len(chats) != 4 {
+		t.Fatalf("recovered chats=%d err=%v", len(chats), err)
+	}
 }
 
 func TestPendingChatsWhileBlocked(t *testing.T) {
@@ -158,9 +321,11 @@ func TestPendingChatsWhileBlocked(t *testing.T) {
 		t.Fatalf("other session: %v %v", got, err)
 	}
 	q := &slow.pending
+	// The newer timestamp belongs to a different chat in this old batch.
+	stale := []pendingChat{{chat: chat.String(), at: when.UnixMilli()}, {chat: other.String(), at: newer.UnixMilli()}}
 	if !q.enqueue(owner.String(), chat.String(), newer.UnixMilli()) ||
 		!q.enqueue(owner.String(), chat.String(), when.UnixMilli()) ||
-		!q.complete(ctx, chat.String(), when.UnixMilli()) || pendingCount(t, slow) != 1 {
+		!q.complete(ctx, q.pairing, stale) || pendingCount(t, slow) != 1 {
 		t.Fatal("stale completion removed newer activity")
 	}
 	slow.recordSentChat(other, when)

@@ -60,7 +60,7 @@ type incomingMedia struct {
 
 func viewOnceMessage(event *events.Message) bool {
 	message := event.Message
-	return event.IsViewOnce || message.GetImageMessage().GetViewOnce() ||
+	return event.IsViewOnce || message.GetExtendedTextMessage().GetViewOnce() || message.GetImageMessage().GetViewOnce() ||
 		message.GetVideoMessage().GetViewOnce() || message.GetAudioMessage().GetViewOnce() ||
 		message.GetPtvMessage().GetViewOnce()
 }
@@ -396,6 +396,9 @@ func (w *WhatsApp) SendMedia(ctx context.Context, session domain.Session, reques
 	result.Session, result.To = session.Name, to
 	chatWrite := trace.StartRegion(ctx, "media.schedule_chat")
 	w.recordSentChat(recipient, result.Timestamp)
+	if result.Status == "sent" {
+		w.recordOwnHistory(recipient, result.ID, result.Timestamp, payload)
+	}
 	chatWrite.End()
 	return result, nil
 }

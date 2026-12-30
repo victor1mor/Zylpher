@@ -4,14 +4,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
 
 const pendingSuffix = ".pending.db"
+const pendingBatchSize = 16
 
 // A writer on the credential database must not block the durable handoff.
 type pendingChats struct {
@@ -136,9 +137,42 @@ func (q *pendingChats) discard() error {
 	return err
 }
 
-func (q *pendingChats) complete(ctx context.Context, chat string, at int64) bool {
-	// A newer observation may have arrived during replay.
-	_, err := q.db.ExecContext(ctx, "DELETE FROM pending WHERE chat = ? AND at_ms <= ?", chat, at)
+type pendingChat struct {
+	device, chat string
+	at           int64
+}
+
+func (q *pendingChats) batch(ctx context.Context, pairing [32]byte) ([]pendingChat, error) {
+	// Take only the existing backlog. Release the queue before writing the catalog.
+	rows, err := q.db.QueryContext(ctx, "SELECT device, chat, at_ms FROM pending WHERE pairing = ? ORDER BY rowid LIMIT ?", pairing[:], pendingBatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var batch []pendingChat
+	for rows.Next() {
+		var p pendingChat
+		if err := rows.Scan(&p.device, &p.chat, &p.at); err != nil {
+			// Save the readable prefix and retry from the failing row.
+			return batch, err
+		}
+		batch = append(batch, p)
+	}
+	return batch, rows.Err()
+}
+
+func (q *pendingChats) complete(ctx context.Context, pairing [32]byte, saved []pendingChat) bool {
+	if len(saved) == 0 {
+		return false
+	}
+	// Match the exact versions copied to the catalog, never a newer observation.
+	args := make([]any, 1, 1+2*len(saved))
+	args[0] = pairing[:]
+	for _, p := range saved {
+		args = append(args, p.chat, p.at)
+	}
+	_, err := q.db.ExecContext(ctx, "DELETE FROM pending WHERE pairing = ? AND (chat, at_ms) IN (VALUES (?,?)"+
+		strings.Repeat(",(?,?)", len(saved)-1)+")", args...)
 	return err == nil
 }
 
@@ -159,24 +193,32 @@ func (w *WhatsApp) retryPendingChats() {
 		}
 		delay := time.Second
 		for ctx.Err() == nil {
-			var device, chat string
-			var at int64
 			q.mu.Lock()
-			active, reset := q.active, q.reset
+			active, reset, pairing := q.active, q.reset, q.pairing
 			q.mu.Unlock()
 			if reset {
 				break
 			}
-			err := q.db.QueryRowContext(active, "SELECT device, chat, at_ms FROM pending ORDER BY rowid LIMIT 1").Scan(&device, &chat, &at)
-			if active.Err() != nil {
+			batch, err := q.batch(active, pairing)
+			if active.Err() != nil || (err == nil && len(batch) == 0) {
 				break
 			}
-			if errors.Is(err, sql.ErrNoRows) {
-				break
-			}
-			if err == nil && w.writeChat(active, device, chat, at) == nil && q.complete(active, chat, at) {
+			saved := w.savePendingChats(active, batch)
+			if q.complete(active, pairing, batch[:saved]) {
 				delay = time.Second
-				continue
+				if err == nil && saved == len(batch) {
+					// After a short batch, let the next burst accumulate without
+					// holding the queue connection. Full batches drain immediately.
+					if saved < pendingBatchSize {
+						select {
+						case <-ctx.Done():
+							return
+						case <-active.Done():
+						case <-time.After(32 * time.Millisecond):
+						}
+					}
+					continue
+				}
 			}
 			if ctx.Err() == nil && delay == time.Second {
 				slog.Warn("WhatsApp chat activity still pending, retry scheduled")

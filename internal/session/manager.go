@@ -634,9 +634,17 @@ func (m *Manager) Logout(ctx context.Context, name string) (domain.Session, erro
 
 // BeginSend keeps a message and its webhook associated with the same session until release.
 func (m *Manager) BeginSend(session domain.Session) (release func(), err error) {
+	return m.BeginSendAt(session, "")
+}
+
+// BeginSendAt checks the displayed session version under the same lock as the send reservation.
+func (m *Manager) BeginSendAt(session domain.Session, version string) (release func(), err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	current, exists := m.sessions[session.Name]
+	if version != "" && (!exists || !current.CreatedAt.Equal(session.CreatedAt) || current.UpdatedAt.Format(time.RFC3339Nano) != version) {
+		return nil, domain.ErrPrecondition
+	}
 	if !exists || !current.CreatedAt.Equal(session.CreatedAt) {
 		return nil, domain.ErrNotFound
 	}

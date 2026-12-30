@@ -125,6 +125,7 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 	args := []string{"ctx context.Context"}
 	pathArgs := make(map[string]string)
 	var query []parameter
+	var ifMatch bool
 	for _, param := range parameters {
 		if param.Ref != "" {
 			param = g.doc.Components.Parameters[strings.TrimPrefix(param.Ref, "#/components/parameters/")]
@@ -135,6 +136,12 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 			pathArgs["{"+param.Name+"}"] = "url.PathEscape(" + param.Name + ")"
 		case "query":
 			query = append(query, param)
+		case "header":
+			if param.Name != "If-Match" || !param.Required {
+				log.Fatalf("%s: unsupported header %q", op.OperationID, param.Name)
+			}
+			ifMatch = true
+			args = append(args, "ifMatch string")
 		default:
 			log.Fatalf("%s: unsupported parameter %q", op.OperationID, param.In)
 		}
@@ -152,6 +159,9 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 	}
 
 	var options []string
+	if ifMatch {
+		options = append(options, "ifMatch: ifMatch")
+	}
 	var queryCode strings.Builder
 	if len(query) != 0 {
 		args = append(args, "params "+name+"Params")
@@ -215,6 +225,9 @@ func (g *generator) writeOperation(method, path string, parameters []parameter, 
 		result = "(" + kind + ", error)"
 		if jsonInput {
 			call = fmt.Sprintf("writeJSON[%s](ctx, c, %q, %s, %s, body)", kind, method, pathExpr, status)
+			if ifMatch {
+				call = strings.TrimSuffix(call, ")") + ", ifMatch)"
+			}
 		} else {
 			call = "readJSON[" + kind + "](" + call + ")"
 		}

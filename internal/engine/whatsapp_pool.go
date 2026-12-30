@@ -17,14 +17,16 @@ import (
 )
 
 type WhatsAppPool struct {
-	mu       sync.RWMutex
-	dataDir  string
-	clients  map[string]*WhatsApp
-	opening  map[string]chan struct{}
-	closed   bool
-	events   domain.EventHandler
-	statuses StatusHandler
-	media    *media.Store
+	extendedHistory bool
+	activity        domain.EventHandler
+	mu              sync.RWMutex
+	dataDir         string
+	clients         map[string]*WhatsApp
+	opening         map[string]chan struct{}
+	closed          bool
+	events          domain.EventHandler
+	statuses        StatusHandler
+	media           *media.Store
 
 	recordTextHistory bool
 	historyTTL        time.Duration
@@ -59,6 +61,17 @@ func NewWhatsAppPoolWithTextHistory(dataDir string, enabled bool, ttl time.Durat
 		dataDir: dataDir, clients: make(map[string]*WhatsApp), opening: make(map[string]chan struct{}),
 		recordTextHistory: enabled, historyTTL: ttl,
 		syncTextHistory: syncInitial,
+	}
+}
+
+func (p *WhatsAppPool) SetActivityHandler(handler domain.EventHandler) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.activity = handler
+	for _, w := range p.clients {
+		w.mu.Lock()
+		w.activity = handler
+		w.mu.Unlock()
 	}
 }
 
@@ -273,12 +286,12 @@ func (p *WhatsAppPool) CheckNumber(ctx context.Context, session domain.Session, 
 	return client.CheckNumber(ctx, session, phone)
 }
 
-func (p *WhatsAppPool) MarkRead(ctx context.Context, session domain.Session, chat, id string) error {
+func (p *WhatsAppPool) MarkRead(ctx context.Context, session domain.Session, chat, id, sender string) error {
 	client := p.existing(session.Name)
 	if client == nil {
 		return domain.ErrSessionNotWorking
 	}
-	return client.MarkRead(ctx, session, chat, id)
+	return client.MarkRead(ctx, session, chat, id, sender)
 }
 
 func (p *WhatsAppPool) SendChatPresence(ctx context.Context, session domain.Session, chat, state string) error {
@@ -454,6 +467,10 @@ func (p *WhatsAppPool) client(ctx context.Context, name string) (*WhatsApp, erro
 		return nil, err
 	}
 	client.SetEventHandler(p.events)
+	client.mu.Lock()
+	client.activity = p.activity
+	client.extendedHistory = p.extendedHistory && p.recordTextHistory
+	client.mu.Unlock()
 	client.SetStatusHandler(p.statuses)
 	client.SetMediaStore(p.media)
 	p.clients[name] = client

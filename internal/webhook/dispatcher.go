@@ -14,11 +14,12 @@ import (
 )
 
 type Dispatcher struct {
-	url    string
-	secret []byte
-	client *http.Client
-	outbox *outbox
-	path   string
+	url     string
+	secret  []byte
+	client  *http.Client
+	outbox  *outbox
+	file    *outboxFile
+	targets map[string]*Dispatcher
 }
 
 func NewDispatcher(url string, secret string, client *http.Client) *Dispatcher {
@@ -30,17 +31,22 @@ func NewDispatcher(url string, secret string, client *http.Client) *Dispatcher {
 
 // NewInactiveDispatcher allows deletion from an existing queue while delivery is disabled.
 func NewInactiveDispatcher(path string) *Dispatcher {
-	return &Dispatcher{path: path}
+	return &Dispatcher{file: &outboxFile{path: path}}
+}
+
+// Enabled reports whether Dispatch has at least one destination.
+func (d *Dispatcher) Enabled() bool {
+	return d != nil && (d.url != "" || d.outbox != nil || len(d.targets) > 0)
 }
 
 func (d *Dispatcher) Dispatch(ctx context.Context, event domain.WebhookEvent) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if d == nil || d.url == "" {
+	if !d.Enabled() {
 		return nil
 	}
-	if len(d.secret) == 0 {
+	if d.url != "" && len(d.secret) == 0 {
 		return errors.New("webhook secret is required")
 	}
 
@@ -48,8 +54,8 @@ func (d *Dispatcher) Dispatch(ctx context.Context, event domain.WebhookEvent) er
 	if err != nil {
 		return err
 	}
-	if d.outbox != nil {
-		return d.outbox.enqueue(ctx, body)
+	if d.file != nil {
+		return d.enqueue(ctx, body)
 	}
 	return d.send(ctx, body)
 }

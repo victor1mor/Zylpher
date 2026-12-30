@@ -13,9 +13,12 @@ import (
 const textHistoryPageSize = 50
 
 const insertReceivedText = `
-	INSERT INTO zylpher_received_texts (device_jid, chat_jid, sender_jid, message_id, timestamp_ms, body)
-	VALUES (?, ?, ?, ?, ?, ?)
-	ON CONFLICT (device_jid, chat_jid, sender_jid, message_id) DO NOTHING
+	INSERT INTO zylpher_received_texts (device_jid, chat_jid, sender_jid, message_id, timestamp_ms, body, from_me, kind)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT (device_jid, chat_jid, sender_jid, message_id) DO UPDATE
+    SET body='',kind='revoked',edited_ms=0
+    WHERE excluded.kind='revoked' AND zylpher_received_texts.kind<>'revoked'
+        AND zylpher_received_texts.from_me=excluded.from_me
 `
 
 func createTextHistoryTable(ctx context.Context, db *sql.DB, retentionEnabled bool) error {
@@ -32,7 +35,24 @@ func createTextHistoryTable(ctx context.Context, db *sql.DB, retentionEnabled bo
 		CREATE INDEX IF NOT EXISTS zylpher_received_texts_by_chat
 		ON zylpher_received_texts (device_jid, chat_jid, timestamp_ms DESC, sender_jid DESC, message_id DESC);
 	`)
-	if err != nil || !retentionEnabled {
+	if err != nil {
+		return err
+	}
+	// Older databases have only received text. Existing bodies remain unchanged.
+	for _, column := range []struct{ name, definition string }{
+		{"from_me", "INTEGER NOT NULL DEFAULT 0"}, {"kind", "TEXT NOT NULL DEFAULT ''"}, {"edited_ms", "INTEGER NOT NULL DEFAULT 0"},
+	} {
+		var exists bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('zylpher_received_texts') WHERE name=?)", column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := db.ExecContext(ctx, "ALTER TABLE zylpher_received_texts ADD COLUMN "+column.name+" "+column.definition); err != nil {
+				return err
+			}
+		}
+	}
+	if !retentionEnabled {
 		return err
 	}
 	_, err = db.ExecContext(ctx, `
@@ -84,11 +104,20 @@ func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, period doma
 
 func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	query := `
-		SELECT timestamp_ms, sender_jid, message_id, body
+		SELECT timestamp_ms, sender_jid, message_id, body, from_me, kind, edited_ms>0
 		FROM zylpher_received_texts
 		WHERE device_jid = ? AND chat_jid = ?
 	`
 	args := []any{device.String(), chat}
+	if w.extendedHistory {
+		query += " AND kind<>'revoked'"
+	} else {
+		query += " AND from_me=0 AND kind=''"
+	}
+	if period.Search != "" {
+		query += " AND instr(body, ?) > 0"
+		args = append(args, period.Search)
+	}
 	if period.FromMS != nil {
 		query += " AND timestamp_ms >= ?"
 		args = append(args, *period.FromMS)
@@ -116,7 +145,7 @@ func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat s
 		}
 		var item domain.ReceivedText
 		var timestampMS int64
-		if err := rows.Scan(&timestampMS, &item.From, &item.ID, &item.Text); err != nil {
+		if err := rows.Scan(&timestampMS, &item.From, &item.ID, &item.Text, &item.FromMe, &item.Kind, &item.Edited); err != nil {
 			return nil, nil, err
 		}
 		item.Timestamp = time.UnixMilli(timestampMS).UTC()
@@ -131,13 +160,16 @@ func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat s
 func (w *WhatsApp) recordReceivedText(device types.JID, info types.MessageInfo, text string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, err := w.chatDB.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, info, text)...)
+	_, err := w.chatDB.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, info, text, "")...)
 	if err != nil {
 		// ponytail: best-effort capture after webhook dispatch; durable retries need a separate queue.
 		slog.Warn("failed to record received WhatsApp text")
 	}
 }
 
-func receivedTextArgs(device types.JID, info types.MessageInfo, text string) []any {
-	return []any{device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), string(info.ID), info.Timestamp.UnixMilli(), text}
+func receivedTextArgs(device types.JID, info types.MessageInfo, text, kind string) []any {
+	if info.IsFromMe {
+		info.Sender = device.ToNonAD()
+	}
+	return []any{device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), string(info.ID), info.Timestamp.UnixMilli(), text, info.IsFromMe, kind}
 }

@@ -42,8 +42,9 @@ const (
 )
 
 type CreateGroupRequest struct {
-	Name        string `json:"name"`
-	Participant string `json:"participant"`
+	HistorySharing string `json:"history_sharing,omitempty"`
+	Name           string `json:"name"`
+	Participant    string `json:"participant"`
 }
 
 type CreatedGroup struct {

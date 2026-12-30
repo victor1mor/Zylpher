@@ -43,6 +43,8 @@ func TestTextHistoryRoute(t *testing.T) {
 		first.Items[0].Text != "first text" || first.NextCursor == nil || *first.NextCursor == "" {
 		t.Fatalf("first page = %+v, err = %v", first, err)
 	}
+	_, err = sdk.ListTextHistory(ctx, "default", "9876@g.us", client.ListTextHistoryParams{Cursor: *first.NextCursor, Search: "first"})
+	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
 	const oldFormat = `{"session":"default","chat":"9876@g.us","timestamp":"1970-01-01T00:00:12.345Z","from":"1234@lid","id":"first"}`
 	oldCursor := base64.RawURLEncoding.EncodeToString([]byte(oldFormat))
 	for _, cursor := range []string{*first.NextCursor, oldCursor} {
@@ -89,6 +91,14 @@ func TestTextHistoryRoute(t *testing.T) {
 		t.Fatalf("HTTP %d, Cache-Control = %q", res.Code, res.Header().Get("Cache-Control"))
 	}
 
+	req = httptest.NewRequest(http.MethodGet, target+"?download=true", nil)
+	req.Header.Set("Authorization", "Bearer test-key")
+	res = httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	if res.Code != 200 || res.Header().Get("Content-Disposition") != `attachment; filename="historico.json"` || res.Header().Get("Cache-Control") != "no-store" || !json.Valid(res.Body.Bytes()) {
+		t.Fatalf("export: %d %+v", res.Code, res.Header())
+	}
+
 	suffix := "?cursor=" + url.QueryEscape(*first.NextCursor)
 	filteredSuffix := "?cursor=" + url.QueryEscape(*filtered.NextCursor)
 	for _, tc := range []struct {
@@ -97,6 +107,8 @@ func TestTextHistoryRoute(t *testing.T) {
 		code   string
 	}{
 		{target, 401, "unauthorized"},
+		{target + "?download=yes", 400, "invalid_input"},
+		{target + "?download=true&download=false", 400, "invalid_input"},
 		{target + "?cursor=invalid", 400, "invalid_input"},
 		{target + "?cursor=", 400, "invalid_input"},
 		{target + suffix + "&cursor=other", 400, "invalid_input"},

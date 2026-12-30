@@ -1,0 +1,65 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Zylpher • Callback da Meta", "version": "1.4.0" },
+  "paths": {
+    "/cloud/webhook": {
+      "get": {
+        "operationId": "verifyMetaCallback",
+        "summary": "Verificar o callback configurado na Meta",
+        "security": [{ "verifyToken": [] }],
+        "parameters": [
+          { "name": "hub.mode", "in": "query", "required": true, "schema": { "const": "subscribe" } },
+          { "name": "hub.challenge", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 256 } }
+        ],
+        "responses": {
+          "200": { "description": "Valor recebido em hub.challenge.", "content": { "text/plain": { "schema": { "type": "string" } } } },
+          "403": { "description": "Verificação inválida." }
+        }
+      },
+      "post": {
+        "operationId": "receiveMetaNotifications",
+        "summary": "Receber mensagens e recibos assinados da sessão Cloud",
+        "security": [{ "metaSignature": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["object", "entry"],
+          "properties": {
+            "object": { "const": "whatsapp_business_account" },
+            "entry": { "type": "array", "minItems": 1, "items": {
+              "type": "object",
+              "properties": {
+                "changes": { "type": "array", "items": {
+                  "type": "object", "required": ["field", "value"],
+                  "properties": {
+                    "field": { "type": "string" },
+                    "value": {
+                      "type": "object",
+                      "properties": {
+                        "metadata": { "type": "object", "properties": { "phone_number_id": { "type": "string" } } },
+                        "messages": { "type": "array", "items": { "type": "object" } },
+                        "statuses": { "type": "array", "items": { "type": "object" } }
+                      }
+                    }
+                  }
+                } }
+              }
+            } }
+          }
+        } } } },
+        "responses": {
+          "200": { "description": "Lote processado. Tipos desconhecidos podem ser ignorados." },
+          "400": { "description": "Lote inválido." },
+          "401": { "description": "Assinatura inválida." },
+          "403": { "description": "Número comercial divergente." },
+          "413": { "description": "O corpo excede o limite." },
+          "503": { "description": "Falha no download, armazenamento ou registro na fila." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "verifyToken": { "type": "apiKey", "in": "query", "name": "hub.verify_token" },
+      "metaSignature": { "type": "apiKey", "in": "header", "name": "X-Hub-Signature-256", "description": "sha256= seguido do HMAC-SHA256 hexadecimal do corpo original, usando o segredo do aplicativo." }
+    }
+  }
+}

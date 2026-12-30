@@ -12,10 +12,25 @@ O Zylpher gerencia várias sessões, envia e recebe texto e mídia e entrega
 eventos por webhooks assinados. O WhatsApp é acessado por um cliente
 independente baseado no `whatsmeow`.
 
+## Novidades da v1.4.0
+
+A API autenticada passou de 47 para 100 operações. A [visão geral da versão](docs/entrega-local.md) reúne as provas e as limitações. Confira também o [histórico de alterações](CHANGELOG.md) e o [roadmap](ROADMAP.md#plano-de-evolução-após-a-v129).
+
+Antes de atualizar, pare o serviço e preserve uma cópia consistente dos bancos e anexos. Use uma instância por diretório de dados. Atualize o motor, o receptor e o cliente Go juntos. Consulte os [cuidados de migração](docs/entrega-local.md#antes-de-ativar) antes de habilitar o histórico ampliado ou trocar o armazenamento.
+
+| Recurso | Guia |
+| --- | --- |
+| Sessões, QR, fila, mensagens e anexos | [Painel](docs/painel.md) |
+| Conta vinculada e conversas | [Contatos e privacidade](docs/contatos-privacidade.md), [conversas e chamadas](docs/conversas.md), [histórico](docs/historico.md) |
+| Grupos e contas comerciais | [Grupos](docs/grupos.md), [canais e comunidades](docs/canais-comunidades.md), [rótulos](docs/rotulos.md) |
+| WhatsApp Business Cloud | [Configuração e eventos da Meta](docs/cloud-entrada.md), [contrato do callback](docs/cloud-webhook.openapi.json) |
+| Atendimento e transcrição | [Chatwoot, Typebot, Dify e OpenAI](docs/integracoes.md) |
+| Entregas e armazenamento | [Destinos de eventos](docs/destinos.md), [S3 e MinIO](docs/armazenamento.md) |
+
 ## Requisitos
 
 Para instalar a partir dos binários, baixe um pacote da
-[release v1.3.1](https://github.com/victor1mor/Zylpher/releases/tag/v1.3.1)
+[release v1.4.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0)
 para o seu sistema e arquitetura. Os pacotes incluem `zylpher`,
 `zylpher-probe` e `zylpher-webhook-receiver`.
 
@@ -23,6 +38,43 @@ Para compilar o motor e o receptor, instale Go 1.27.4 ou uma versão mais
 recente seguindo as [instruções oficiais de instalação do Go](https://go.dev/doc/install).
 O [go.mod](go.mod) indica a toolchain Go 1.27.4 e declara Go 1.26.0
 como versão mínima do módulo.
+
+## Painel local de sessões
+
+O [painel](panel/) usa a Aurea UDS e permite gerenciar sessões, ler o QR, consultar as [filas](#métricas-da-fila), abrir conversas e enviar texto ou mídia.
+
+A pasta `panel/` acompanha o [código-fonte da versão](https://github.com/victor1mor/Zylpher/tree/v1.4.0/panel). Os pacotes de executáveis trazem os três programas Go. Para abrir o painel, use o código-fonte da mesma versão, Node.js 24 atualizado e a API em execução no mesmo computador. Na raiz do projeto, rode
+
+```sh
+cd panel
+npm ci
+npm test
+npm start
+```
+
+Acesse `http://127.0.0.1:7362/`. Use `zylpher` como usuário e a chave da
+API como senha. O navegador pode manter a autenticação enquanto estiver
+aberto. Use uma janela privada em um computador compartilhado.
+O painel consulta a API em `127.0.0.1:7360` por padrão. Para outra porta,
+defina `ZYLPHER_ADDR` como `127.0.0.1:PORTA` no processo do painel.
+
+O painel é executado a partir do código local. Os comandos afetam a sessão
+indicada na linha e usam a mesma chave da API.
+
+- **Iniciar** tenta conectar uma sessão parada ou com falha.
+- **Ver QR** fica disponível enquanto a sessão está iniciando. O painel
+  consulta o código ao abrir a tela ou ao selecionar **Atualizar QR**.
+  Leia o código com o WhatsApp no celular. Não compartilhe a tela.
+- **Parar** interrompe uma sessão conectada ou em início de conexão.
+  O aparelho continua vinculado. Para retomar, use **Iniciar**.
+- **Atualizar** consulta as sessões e a fila. Se aparecer um aviso de
+  conflito ou falha, confira o estado atual antes de repetir o comando.
+
+Atualizar a página não repete o último comando. O painel aceita comandos
+somente da própria origem e pede ao navegador que não armazene as páginas.
+O painel permite criar, consultar, desvincular e excluir sessões. Ao enviar
+texto ou mídia, o motor compara a versão exibida com a sessão atual. Se
+o vínculo mudar, reabra a conversa antes de enviar. Veja o [guia de uso](docs/painel.md).
 
 ## Instalar como serviço no Debian 13
 
@@ -44,7 +96,7 @@ case "$arquitetura" in
   *) printf 'Arquitetura sem pacote: %s\n' "$arquitetura" >&2; exit 1 ;;
 esac
 
-versao=v1.3.1
+versao=v1.4.0
 pacote="zylpher-$versao-linux-$arquitetura.tar.gz"
 release="https://github.com/victor1mor/Zylpher/releases/download/$versao"
 curl -fLO "$release/$pacote" &&
@@ -62,7 +114,7 @@ repositório. Depois, siga o mesmo procedimento de configuração do serviço.
 ```bash
 sudo apt update
 sudo apt install ca-certificates curl git openssl
-git clone --branch v1.3.1 --depth 1 https://github.com/victor1mor/Zylpher.git
+git clone --branch v1.4.0 --depth 1 https://github.com/victor1mor/Zylpher.git
 cd Zylpher
 go build -mod=readonly -o zylpher ./cmd/zylpher
 go build -mod=readonly -o zylpher-probe ./cmd/zylpher-probe
@@ -178,7 +230,7 @@ $arquitetura = switch ([System.Runtime.InteropServices.RuntimeInformation]::OSAr
     default { throw 'Esta arquitetura do Windows não tem pacote na release.' }
 }
 
-$versao = 'v1.3.1'
+$versao = 'v1.4.0'
 $pasta = "zylpher-$versao-windows-$arquitetura"
 $pacote = "$pasta.zip"
 $release = "https://github.com/victor1mor/Zylpher/releases/download/$versao"
@@ -229,7 +281,7 @@ executáveis na raiz do repositório. Em seguida, siga as instruções em
 [Iniciar o Zylpher no Windows](#iniciar-o-zylpher-no-windows).
 
 ```powershell
-git clone --branch v1.3.1 --depth 1 https://github.com/victor1mor/Zylpher.git
+git clone --branch v1.4.0 --depth 1 https://github.com/victor1mor/Zylpher.git
 Set-Location -LiteralPath Zylpher
 go build -mod=readonly -o zylpher.exe ./cmd/zylpher
 go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
@@ -257,9 +309,9 @@ existentes, confira o endereço dos clientes da API, o valor de
 
 ## API
 
-O contrato [OpenAPI 3.1](openapi.json) descreve as 47 operações HTTP deste
-código e os eventos de webhook. A coluna **Versão** da tabela abaixo diz onde
-cada rota está:
+O contrato [OpenAPI 3.1](openapi.json) descreve as 100 operações da API
+autenticada local e os eventos de webhook. Os guias acima descrevem as
+53 operações novas da v1.4.0. A tabela abaixo indica a versão de estreia das 47 rotas anteriores.
 
 - `v1.2.9`: a rota existe desde a `v1.2.9` ou antes.
 - `v1.3.0`: a rota entrou na `v1.3.0`. Na `v1.2.9`, chamá-la retorna `404`
@@ -267,7 +319,9 @@ cada rota está:
 
 Use o contrato da versão instalada na sua instância.
 
-Todas as rotas, inclusive `/health`, exigem `Authorization: Bearer`.
+Todas as rotas da API, inclusive `/health`, exigem `Authorization: Bearer`.
+O callback opcional `/cloud/webhook` usa a autenticação da Meta e tem
+[contrato separado](docs/cloud-webhook.openapi.json).
 Os corpos JSON têm limite de 64 KiB. Os nomes de sessão aceitam até
 64 caracteres alfanuméricos, `_` ou `-`.
 
@@ -299,7 +353,7 @@ Os corpos JSON têm limite de 64 KiB. Os nomes de sessão aceitam até
 | `POST` | `/sessions/{name}/groups/{jid}/participants` | Adiciona um participante pelo JID individual. | `v1.3.0` |
 | `PATCH` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Altera o papel de administrador de um participante. | `v1.3.0` |
 | `DELETE` | `/sessions/{name}/groups/{jid}/participants/{participant}` | Remove um participante pelo JID individual. | `v1.3.0` |
-| `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessao `WORKING`. | `v1.2.9` |
+| `POST` | `/sessions/{name}/messages/text` | Envia texto pela sessão `WORKING`. Na v1.4.0 também aceita a sessão Cloud configurada. | `v1.2.9` para QR |
 | `POST` | `/sessions/{name}/messages/template` | Envia `hello_world` pela sessão Cloud de teste. | `v1.3.0` |
 | `POST` | `/sessions/{name}/messages/edit` | Edita texto enviado pela sessão `WORKING` no privado ou em grupo. | `v1.3.0` |
 | `POST` | `/sessions/{name}/messages/revoke` | Apaga para todos uma mensagem própria no privado ou em grupo pela sessão `WORKING`. | `v1.3.0` |
@@ -308,9 +362,9 @@ Os corpos JSON têm limite de 64 KiB. Os nomes de sessão aceitam até
 | `POST` | `/sessions/{name}/messages/contact` | Envia um vCard com `name` e `phone`, ou vários vCards com `contacts`. Cada telefone inclui o DDI. | `v1.3.0` |
 | `POST` | `/sessions/{name}/messages/poll` | Cria uma enquete de texto. | `v1.3.0` |
 | `POST` | `/sessions/{name}/messages/poll/vote` | Registra, substitui ou retira o voto da sessão. | `v1.3.0` |
-| `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura de uma mensagem individual pela sessão `WORKING`. | `v1.3.0` |
-| `POST` | `/sessions/{name}/presence` | Atualiza o indicador de digitação de uma conversa individual pela sessão `WORKING`. | `v1.3.0` |
-| `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva uma conversa individual pela sessão `WORKING`. | `v1.3.0` |
+| `POST` | `/sessions/{name}/messages/read` | Envia recibo de leitura. Em grupo, informe também o autor da mensagem. | `v1.3.0` |
+| `POST` | `/sessions/{name}/presence` | Atualiza digitação ou gravação no privado ou em grupo. | `v1.3.0` |
+| `POST` | `/sessions/{name}/chats/archive` | Arquiva ou desarquiva conversas privadas e grupos. | `v1.3.0` |
 | `POST` | `/sessions/{name}/messages/media` | Envia imagem, áudio, vídeo, documento, figurinha ou pacote. | `v1.2.9` |
 | `POST` | `/sessions/{name}/messages/album` | Envia de 2 a 10 imagens ou vídeos em um álbum. | `v1.3.0` |
 | `GET` | `/sessions/{name}/media/{id}` | Baixa um anexo recebido. | `v1.2.9` |
@@ -376,6 +430,11 @@ a mensagem. A listagem combina pendências e registros do catálogo, com
 uma linha por conversa e o horário mais recente. A leitura ainda precisa
 de acesso aos dois bancos. Desvincular ou excluir a sessão limpa a fila.
 
+O catálogo processa até 16 pendências por lote. Depois de concluir um
+lote menor, aguarda 32 ms antes da próxima leitura. Se um horário estiver
+ilegível, salva as atividades válidas anteriores e mantém o restante na
+fila. As tentativas continuam mesmo sem outro envio.
+
 Se a fila não confirmar a gravação, o Zylpher registra um aviso e tenta
 atualizar o catálogo diretamente. A resposta do próprio envio aguarda o
 fim dessa tentativa de emergência, inclusive uma eventual repetição local.
@@ -384,6 +443,12 @@ ela pode faltar no catálogo. O envio já confirmado continua válido.
 O Zylpher não reenvia a mensagem.
 
 ### Histórico opcional
+
+A [extensão opcional do histórico](docs/historico.md) permite busca por trecho,
+exportação por página e pedido de mensagens anteriores ao celular.
+Com `ZYLPHER_HISTORY_EXTENDED=true`, o histórico ativo inclui mensagens
+próprias, tipos de anexos, edições e revogações observadas. O valor padrão
+mantém o comportamento abaixo.
 
 Com `ZYLPHER_HISTORY_ENABLED=true`, o SQLite da sessão guarda textos
 recebidos e a [apuração das enquetes](#apuração-local-de-enquetes) observadas
@@ -458,6 +523,10 @@ o prazo da requisição. Se a consulta continuar falhando, o envio é suspenso.
 só aplica um prazo observado ou configurado. Importa mudanças com prazo e
 horário explícitos de todos os lotes de sincronização, mesmo sem histórico.
 Em grupos, consulta o WhatsApp se ainda desconhecer a configuração.
+Na resposta do grupo, `ephemeral` com `expiration="0"` ou a ausência de
+`ephemeral` indica prazo desligado. Se o elemento vier repetido, sem
+`expiration` ou com valor inválido, a consulta falha com `502` e a mensagem
+que depende dela fica bloqueada. O motivo aparece no log local.
 
 Sem indício de prazo no privado, o Zylpher envia normalmente e registra um aviso
 local sem identificadores uma vez por instância. Se a expiração for
@@ -473,13 +542,14 @@ Mudar o prazo não apaga dados anteriores nem cópias já entregues.
 ### Ações na conversa
 
 `POST /sessions/{name}/chats/archive` requer uma sessão `WORKING`.
-Envie o JID individual em `chat` e o booleano obrigatório `archived`
+Envie o JID individual ou de grupo em `chat` e o booleano obrigatório `archived`
 com `true` para arquivar ou `false` para desarquivar. O estado é atualizado
 no WhatsApp. Arquivar também desafixa a conversa. A rota retorna `204`
 sem corpo, `400` para entrada inválida, `409` para sessão parada e
 `502` para falha na atualização. No cliente Go, use `SetChatArchived`.
 
 `POST /sessions/{name}/messages/read` requer uma sessão `WORKING`.
+Em grupo, use `payload.group_jid` em `chat`, `payload.from` em `sender` e `payload.id` em `id`.
 Para uma mensagem recebida **em conversa individual**, envie o `payload.id`
 do evento `message.received` em `id` e o `payload.from` em `chat`, usando
 a sessão do próprio evento. O HTTP `204` indica o envio pelo motor. A
@@ -562,8 +632,8 @@ rótulos em UTF-8 e use `poll_vote.timestamp_ms` para ordenar as seleções.
 ### Presença, texto e grupos
 
 `POST /sessions/{name}/presence` requer uma sessão `WORKING`. Envie
-o JID individual em `chat` e use `state: "composing"` para exibir
-“digitando…” ou `state: "paused"` para limpar o indicador. Cada chamada
+o JID individual ou de grupo em `chat` e use `state: "composing"` para exibir
+“digitando…”, `state: "recording"` para gravação ou `state: "paused"` para limpar o indicador. Cada chamada
 envia um estado e retorna `204` sem corpo. Entrada inválida retorna
 `400`, sessão parada retorna `409` e falha no envio retorna `502`.
 No cliente Go, use `SendChatPresence`.
@@ -710,9 +780,30 @@ o envio. Confira a entrega no WhatsApp do destinatário. No cliente Go,
 use `SendHelloWorld`. A instância habilita o canal Cloud por configuração,
 enquanto `/sessions` gerencia as sessões vinculadas por QR.
 
+Na v1.4.0, `POST /sessions/cloud-teste/messages/text` usa a mesma
+configuração quando o nome coincide exatamente com `ZYLPHER_CLOUD_SESSION`.
+Envie `to` com DDI e sinal `+` opcional e `text` com até 4.096 caracteres.
+Esse canal aceita apenas mensagens individuais sem `context`. Em caso de
+falha, a requisição termina sem tentar o canal QR.
+
+O HTTP `200` e o evento `message.sent` informam o aceite com o ID
+`wamid.…`, o estado `sent` e o horário do aceite registrado pelo motor
+em UTC. A entrega ao aparelho ainda precisa de confirmação. A prova de
+texto usou uma API Graph simulada.
+
+Para outro template aprovado, use `POST /sessions/{name}/messages/template/custom`
+com `to`, `name`, `language` e, quando necessário, `parameters` como lista
+ordenada de textos para o corpo. A rota original continua enviando apenas
+`hello_world`. No cliente Go, use `SendTemplate` para a nova rota.
+
+Para mídia, a rota normal faz primeiro o upload e depois envia pelo ID
+devolvido pela Meta. Em caso de falha após o upload, o objeto pode continuar
+na Meta. Uma falha de confirmação não autoriza repetir automaticamente o envio.
+Acompanhe os recibos pelo [callback da Cloud](docs/cloud-entrada.md).
+
 ### Cliente Go gerado
 
-O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 47
+O pacote [`github.com/victor1mor/Zylpher/client`](client) oferece as 100
 operações HTTP do `openapi.json` e usa apenas a biblioteca padrão.
 
 ```go
@@ -748,11 +839,11 @@ go mod edit -replace=github.com/victor1mor/Zylpher=../Zylpher
 go mod tidy
 ```
 
-Para instalar a v1.3.1 pública, remova a diretiva local `replace` caso
+Para instalar a v1.4.0 pública, remova a diretiva local `replace` caso
 tenha configurado uma e execute o comando abaixo.
 
 ```bash
-go get github.com/victor1mor/Zylpher/client@v1.3.1
+go get github.com/victor1mor/Zylpher/client@v1.4.0
 ```
 
 #### Prova contra o serviço no Debian 13
@@ -779,12 +870,17 @@ go test -count=1 -v ./internal/api -run '^TestGeneratedClientAgainstService$/^af
 
 Na sessão vinculada por QR, `ZYLPHER_MEDIA_MAX_BYTES` limita os anexos
 nos dois sentidos. O padrão é 16 MiB e o máximo configurável é 100 MiB.
-O WhatsApp pode aplicar limites próprios. A sessão Cloud de teste só envia
-o template e não oferece upload de mídia.
+O WhatsApp pode aplicar limites próprios. Na sessão Cloud configurada, o
+motor aceita JPEG ou PNG até 5 MiB, áudio e vídeo até 16 MiB, documentos
+compatíveis até 100 MiB e figurinhas WebP sob os limites da rota. Vale
+sempre o menor limite entre a configuração local e o tipo de arquivo.
+Nesse canal, use número individual e reserve `file_name` para documentos.
+Visualização única, voz, GIF, vídeo circular, HD e pacote de figurinhas
+não estão disponíveis para envio na Cloud.
 
 ### Recebimento
 
-Com `ZYLPHER_WEBHOOK_URL` configurada, o Zylpher baixa anexos comuns em
+Com ao menos um [destino de eventos](docs/destinos.md) ativo, o Zylpher baixa anexos comuns. Por padrão, usa
 `<ZYLPHER_DATA_DIR>/media/<sessao>/` (pasta `0700`, arquivos `0600`).
 O webhook `message.received` traz a legenda em `text` e os dados em `media`.
 
@@ -907,6 +1003,13 @@ Use `album.index` quando disponível. O Zylpher numera a partir de zero.
 
 ## Webhooks
 
+A [fila de destinos](docs/destinos.md) também permite Socket.IO, RabbitMQ,
+SQS e Kafka, com métricas por destino. O armazenamento padrão de mídia pode
+ser substituído por [S3 ou MinIO](docs/armazenamento.md) ao iniciar o motor.
+Os [recibos e estados de chamada](docs/conversas.md) do vínculo são opcionais.
+O [receptor local](docs/integracoes.md) só encaminha mensagens quando uma
+integração está configurada.
+
 Quando `ZYLPHER_WEBHOOK_URL` estiver configurada, o Zylpher envia `POST` com
 `Content-Type: application/json`. O envelope usa timestamp Unix em
 milissegundos:
@@ -944,7 +1047,7 @@ identifica quem reagiu. Em grupos, `payload.group_jid` identifica a conversa.
 `payload.reaction.emoji` contém o emoji atual na adição ou troca e uma
 string vazia na remoção.
 
-`POST /sessions/{name}/messages/text` aceita `context` opcional. O webhook
+Em sessões por QR, `POST /sessions/{name}/messages/text` aceita `context` opcional. O webhook
 `message.received` expõe esses metadados de texto em `payload.context`.
 
 | Campo de `context` | Uso |
@@ -1072,12 +1175,12 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 
 - O cliente WhatsApp não é oficial. Mudanças de protocolo podem interromper
   o funcionamento ou causar restrições na conta.
-- A API não publica Status, não altera sua audiência e não oferece chamadas.
+- A API não publica Status nem altera sua audiência. O vínculo pode observar eventos e [recusar uma chamada individual](docs/conversas.md). Voz e vídeo ao vivo continuam fora da API.
 - O envio de localização cobre um ponto fixo. O evento inicial de localização
   ao vivo não comprova atualizações, expiração ou encerramento na sessão
   vinculada. A transcrição nativa não chegou ao dispositivo vinculado nos
   testes. A avaliação de um transcritor local fica no item 8 do roteiro.
-- Os anexos ficam em claro no disco até a exclusão pela API ou pela limpeza
+- No modo padrão, os anexos ficam em claro no disco até a exclusão pela API ou pela limpeza
   periódica. Proteja a pasta de dados como as credenciais.
 - Uma indisponibilidade prolongada do receptor pode aumentar a fila de
   webhooks. O banco guarda conteúdo de mensagens em disco, sob as mesmas
@@ -1094,7 +1197,7 @@ permissões do diretório para `0700` antes de iniciar o serviço.
 | Criação de grupos | Publicada na `main`. A prova retornou HTTP 201 e confirmou dois participantes pela API. A exibição no segundo aparelho aguarda confirmação. [Commit da criação](https://github.com/victor1mor/Zylpher/commit/e506263853d5a3b8325fbc2954c08a651b38ca7c) |
 | Detalhes de um grupo | Validados com duas contas no grupo de teste. |
 | Formatos do item 6 | A `main` inclui apuração de enquetes, temporárias, visualização única, álbuns, mídia HD e interações com Status. Consulte as [provas e restrições](docs/cobertura.md#lote-do-item-6). |
-| WhatsApp Business Cloud API | Template de teste disponível com configuração opcional. A Meta aceitou `hello_world` na última prova registrada. A confirmação da entrega está pendente. |
+| WhatsApp Business Cloud API | Texto, mídia, templates e callback na v1.4.0. A Meta aceitou `hello_world` na última prova registrada. A confirmação da entrega está pendente. |
 
 ## Desempenho
 

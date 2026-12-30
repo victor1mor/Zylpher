@@ -26,9 +26,86 @@ type CreateSessionRequest struct {
 	Name string `json:"name"`
 }
 
+type RejectCallRequest struct {
+	From string `json:"from"`
+	ID   string `json:"id"`
+}
+
+type Channel struct {
+	Description string  `json:"description"`
+	Jid         string  `json:"jid"`
+	Mute        *string `json:"mute,omitempty"`
+	Name        string  `json:"name"`
+	Role        *string `json:"role,omitempty"`
+	State       string  `json:"state"`
+	Subscribers int64   `json:"subscribers"`
+	Verified    bool    `json:"verified"`
+}
+
+type CreateChannelRequest struct {
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+}
+
+type PreviewChannelRequest struct {
+	Invite string `json:"invite"`
+}
+
+type ListChannelMessagesParams struct {
+	Limit  int64
+	Before int64
+}
+
+type ChannelReactionCount struct {
+	Count int64  `json:"count"`
+	Emoji string `json:"emoji"`
+}
+
+type ChannelMessage struct {
+	Forwards  int64                  `json:"forwards"`
+	ID        *string                `json:"id,omitempty"`
+	Reactions []ChannelReactionCount `json:"reactions"`
+	ServerID  int64                  `json:"server_id"`
+	Text      *string                `json:"text,omitempty"`
+	Timestamp time.Time              `json:"timestamp"`
+	Type      *string                `json:"type,omitempty"`
+	Views     int64                  `json:"views"`
+}
+
+type PostChannelTextRequest struct {
+	Text string `json:"text"`
+}
+
+type ChannelPost struct {
+	ID       string `json:"id"`
+	ServerID *int64 `json:"server_id,omitempty"`
+}
+
+type EditChannelTextRequest struct {
+	Text string `json:"text"`
+}
+
+type ReactToChannelMessageRequest struct {
+	Emoji string `json:"emoji"`
+}
+
+type SetChannelMuteRequest struct {
+	Muted bool `json:"muted"`
+}
+
+type ListChannelUpdatesParams struct {
+	Limit int64
+	After int64
+}
+
 type Chat struct {
-	Jid           string    `json:"jid"`
-	LastMessageAt time.Time `json:"last_message_at"`
+	Archived           *bool     `json:"archived,omitempty"`
+	Jid                string    `json:"jid"`
+	LastMessageAt      time.Time `json:"last_message_at"`
+	MarkedUnreadAtSync *bool     `json:"marked_unread_at_sync,omitempty"`
+	Muted              *bool     `json:"muted,omitempty"`
+	Pinned             *bool     `json:"pinned,omitempty"`
+	UnreadAtSync       *int64    `json:"unread_at_sync,omitempty"`
 }
 
 type SetChatArchivedRequest struct {
@@ -41,15 +118,34 @@ type SetDisappearingTimerRequest struct {
 	Seconds int64  `json:"seconds"`
 }
 
+type ChangeChatRequest struct {
+	Action  string  `json:"action"`
+	Chat    string  `json:"chat"`
+	Enabled bool    `json:"enabled"`
+	ID      *string `json:"id,omitempty"`
+	Sender  *string `json:"sender,omitempty"`
+}
+
+type RequestHistoryResponse struct {
+	Limit     int64  `json:"limit"`
+	RequestID string `json:"request_id"`
+	Status    string `json:"status"`
+}
+
 type ListTextHistoryParams struct {
-	Cursor string
-	From   string
-	To     string
+	Download bool
+	Search   string
+	Cursor   string
+	From     string
+	To       string
 }
 
 type ReceivedText struct {
+	Edited    *bool     `json:"edited,omitempty"`
 	From      string    `json:"from"`
+	FromMe    *bool     `json:"from_me,omitempty"`
 	ID        string    `json:"id"`
+	Kind      *string   `json:"kind,omitempty"`
 	Text      string    `json:"text"`
 	Timestamp time.Time `json:"timestamp"`
 }
@@ -77,25 +173,91 @@ type ClosePollTallyRequest struct {
 	CloseAt *string `json:"close_at,omitempty"`
 }
 
-type Contact struct {
-	Jid  string  `json:"jid"`
-	Name *string `json:"name,omitempty"`
-}
-
 type Group struct {
 	Jid  string `json:"jid"`
 	Name string `json:"name"`
 }
 
+type CreateCommunityRequest struct {
+	Name string `json:"name"`
+}
+
+type CommunityGroup struct {
+	Announcements bool   `json:"announcements"`
+	Jid           string `json:"jid"`
+	Name          string `json:"name"`
+}
+
+type Community struct {
+	Description string           `json:"description"`
+	Jid         string           `json:"jid"`
+	Name        string           `json:"name"`
+	Subgroups   []CommunityGroup `json:"subgroups"`
+}
+
+type CreateCommunityGroupRequest struct {
+	Name string `json:"name"`
+}
+
+type Contact struct {
+	Jid  string  `json:"jid"`
+	Name *string `json:"name,omitempty"`
+}
+
+type ResolveContactQRRequest struct {
+	Link string `json:"link"`
+}
+
+type SearchContactsRequest struct {
+	Limit *int64 `json:"limit,omitempty"`
+	Query string `json:"query"`
+}
+
+type GetContactResponse struct {
+	BusinessName *string `json:"business_name,omitempty"`
+	FirstName    *string `json:"first_name,omitempty"`
+	FullName     *string `json:"full_name,omitempty"`
+	Jid          string  `json:"jid"`
+	Lid          *string `json:"lid,omitempty"`
+	PhoneJid     *string `json:"phone_jid,omitempty"`
+	PushName     *string `json:"push_name,omitempty"`
+}
+
+type GetContactAvatarResponse struct {
+	ID  string `json:"id"`
+	Url string `json:"url"`
+}
+
+type GetContactProfileResponse struct {
+	About        *string `json:"about,omitempty"`
+	Jid          string  `json:"jid"`
+	PictureID    *string `json:"picture_id,omitempty"`
+	PushName     *string `json:"push_name,omitempty"`
+	VerifiedName *string `json:"verified_name,omitempty"`
+}
+
 type CreateGroupRequest struct {
-	Name        string `json:"name"`
-	Participant string `json:"participant"`
+	HistorySharing *string `json:"history_sharing,omitempty"`
+	Name           string  `json:"name"`
+	Participant    string  `json:"participant"`
 }
 
 type CreatedGroup struct {
 	Jid              string `json:"jid"`
 	Name             string `json:"name"`
 	ParticipantAdded *bool  `json:"participant_added,omitempty"`
+}
+
+type JoinGroupRequest struct {
+	Link string `json:"link"`
+}
+
+type JoinGroupResponse struct {
+	Jid string `json:"jid"`
+}
+
+type PreviewGroupInviteRequest struct {
+	Link string `json:"link"`
 }
 
 type GroupDetails struct {
@@ -107,8 +269,16 @@ type GroupDetails struct {
 	ParticipantCount    *int64  `json:"participant_count,omitempty"`
 }
 
+type SetGroupDescriptionRequest struct {
+	Description string `json:"description"`
+}
+
 type GroupInvite struct {
 	Link string `json:"link"`
+}
+
+type SetGroupNameRequest struct {
+	Name string `json:"name"`
 }
 
 type GroupParticipant struct {
@@ -127,6 +297,49 @@ type GroupParticipantAddResult struct {
 
 type GroupAdminRequest struct {
 	IsAdmin bool `json:"is_admin"`
+}
+
+type GetGroupPermissionsResponse struct {
+	JoinApprovalRequired bool  `json:"join_approval_required"`
+	OnlyAdminsCanAdd     *bool `json:"only_admins_can_add,omitempty"`
+	OnlyAdminsCanEdit    bool  `json:"only_admins_can_edit"`
+	OnlyAdminsCanSend    bool  `json:"only_admins_can_send"`
+}
+
+type SetGroupPermissionRequest struct {
+	Enabled    bool   `json:"enabled"`
+	Permission string `json:"permission"`
+}
+
+type ListGroupJoinRequestsResponse struct {
+	Jid         string    `json:"jid"`
+	RequestedAt time.Time `json:"requested_at"`
+}
+
+type DecideGroupJoinRequestRequest struct {
+	Action string `json:"action"`
+}
+
+type ListBusinessLabelsResponse struct {
+	Color    int64  `json:"color"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Revision string `json:"revision"`
+}
+
+type RenameBusinessLabelRequest struct {
+	Name     string `json:"name"`
+	Revision string `json:"revision"`
+}
+
+type SetChatBusinessLabelRequest struct {
+	Labeled  bool   `json:"labeled"`
+	Revision string `json:"revision"`
+}
+
+type SetMessageBusinessLabelRequest struct {
+	Labeled  bool   `json:"labeled"`
+	Revision string `json:"revision"`
 }
 
 type SendAlbumParams struct {
@@ -188,6 +401,20 @@ type SendMediaParams struct {
 	PackName        string
 }
 
+type SendConditionalMediaParams struct {
+	To              string
+	Kind            string
+	ViewOnce        bool
+	HD              bool
+	Caption         string
+	FileName        string
+	Voice           bool
+	GIF             bool
+	VideoNote       bool
+	DurationSeconds int64
+	PackName        string
+}
+
 type SendPollRequest struct {
 	MaxSelections *int64   `json:"max_selections,omitempty"`
 	Options       []string `json:"options"`
@@ -210,8 +437,9 @@ type SendReactionRequest struct {
 }
 
 type MarkReadRequest struct {
-	Chat string `json:"chat"`
-	ID   string `json:"id"`
+	Chat   string  `json:"chat"`
+	ID     string  `json:"id"`
+	Sender *string `json:"sender,omitempty"`
 }
 
 type RevokeMessageRequest struct {
@@ -224,6 +452,18 @@ type SendHelloWorldRequest struct {
 }
 
 type SendHelloWorldResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+type SendTemplateRequest struct {
+	Language   string    `json:"language"`
+	Name       string    `json:"name"`
+	Parameters *[]string `json:"parameters,omitempty"`
+	To         string    `json:"to"`
+}
+
+type SendTemplateResponse struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 }
@@ -258,6 +498,18 @@ type SendTextRequest struct {
 	To      string              `json:"to"`
 }
 
+type SendConditionalTextRequest struct {
+	Context *TextMessageContext `json:"context,omitempty"`
+	Text    string              `json:"text"`
+	To      string              `json:"to"`
+}
+
+type SendVerifiedTextRequest struct {
+	Owner string `json:"owner"`
+	Text  string `json:"text"`
+	To    string `json:"to"`
+}
+
 type CheckNumberRequest struct {
 	Phone string `json:"phone"`
 }
@@ -269,6 +521,45 @@ type CheckNumberResponse struct {
 type SendChatPresenceRequest struct {
 	Chat  string `json:"chat"`
 	State string `json:"state"`
+}
+
+type GetPrivacySettingsResponse struct {
+	CallAdd      *string `json:"call_add,omitempty"`
+	Defense      *string `json:"defense,omitempty"`
+	GroupAdd     *string `json:"group_add,omitempty"`
+	LastSeen     *string `json:"last_seen,omitempty"`
+	Messages     *string `json:"messages,omitempty"`
+	Online       *string `json:"online,omitempty"`
+	Profile      *string `json:"profile,omitempty"`
+	ReadReceipts *string `json:"read_receipts,omitempty"`
+	Status       *string `json:"status,omitempty"`
+	Stickers     *string `json:"stickers,omitempty"`
+}
+
+type GetOwnProfileResponse struct {
+	About        *string `json:"about,omitempty"`
+	Jid          string  `json:"jid"`
+	PictureID    *string `json:"picture_id,omitempty"`
+	PushName     *string `json:"push_name,omitempty"`
+	VerifiedName *string `json:"verified_name,omitempty"`
+}
+
+type SetOwnProfileAboutRequest struct {
+	DurationSeconds int64  `json:"duration_seconds"`
+	Text            string `json:"text"`
+}
+
+type GetOwnAvatarResponse struct {
+	ID  string `json:"id"`
+	Url string `json:"url"`
+}
+
+type SetOwnProfileNameRequest struct {
+	Name string `json:"name"`
+}
+
+type GetContactQRResponse struct {
+	Link string `json:"link"`
 }
 
 type GetSessionQRResponse struct {
@@ -334,12 +625,101 @@ func (c *Client) DeleteSession(ctx context.Context, name string) error {
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s", url.PathEscape(name)), 204, requestOptions{}))
 }
 
+// RejectCall Recusar uma chamada individual recebida.
+func (c *Client) RejectCall(ctx context.Context, name string, body RejectCallRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/calls/reject", url.PathEscape(name)), 204, body))
+}
+
+// ListChannels Listar canais seguidos pela sessão.
+func (c *Client) ListChannels(ctx context.Context, name string) ([]Channel, error) {
+	return readJSON[[]Channel](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/channels", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// CreateChannel Criar um canal sem aceitar termos automaticamente.
+func (c *Client) CreateChannel(ctx context.Context, name string, body CreateChannelRequest) (Channel, error) {
+	return writeJSON[Channel](ctx, c, "POST", fmt.Sprintf("/sessions/%s/channels", url.PathEscape(name)), 201, body)
+}
+
+// PreviewChannel Consultar um canal pelo código ou link de convite.
+func (c *Client) PreviewChannel(ctx context.Context, name string, body PreviewChannelRequest) (Channel, error) {
+	return writeJSON[Channel](ctx, c, "POST", fmt.Sprintf("/sessions/%s/channels/preview", url.PathEscape(name)), 200, body)
+}
+
+// GetChannel Consultar o canal e o papel da sessão.
+func (c *Client) GetChannel(ctx context.Context, name string, channel string) (Channel, error) {
+	return readJSON[Channel](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/channels/%s", url.PathEscape(name), url.PathEscape(channel)), 200, requestOptions{}))
+}
+
+// FollowChannel Seguir um canal.
+func (c *Client) FollowChannel(ctx context.Context, name string, channel string) error {
+	return closeResponse(c.request(ctx, "PUT", fmt.Sprintf("/sessions/%s/channels/%s/follow", url.PathEscape(name), url.PathEscape(channel)), 204, requestOptions{}))
+}
+
+// UnfollowChannel Deixar de seguir um canal como assinante.
+func (c *Client) UnfollowChannel(ctx context.Context, name string, channel string) error {
+	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/channels/%s/follow", url.PathEscape(name), url.PathEscape(channel)), 204, requestOptions{}))
+}
+
+// ListChannelMessages Consultar as publicações pelo identificador do servidor.
+func (c *Client) ListChannelMessages(ctx context.Context, name string, channel string, params ListChannelMessagesParams) ([]ChannelMessage, error) {
+	query := url.Values{}
+	if params.Limit != 0 {
+		query.Set("limit", fmt.Sprint(params.Limit))
+	}
+	if params.Before != 0 {
+		query.Set("before", fmt.Sprint(params.Before))
+	}
+	return readJSON[[]ChannelMessage](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/channels/%s/messages", url.PathEscape(name), url.PathEscape(channel)), 200, requestOptions{query: query}))
+}
+
+// PostChannelText Publicar texto para os seguidores do canal.
+func (c *Client) PostChannelText(ctx context.Context, name string, channel string, body PostChannelTextRequest) (ChannelPost, error) {
+	return writeJSON[ChannelPost](ctx, c, "POST", fmt.Sprintf("/sessions/%s/channels/%s/messages", url.PathEscape(name), url.PathEscape(channel)), 200, body)
+}
+
+// EditChannelText Editar um texto pelo ID da publicação.
+func (c *Client) EditChannelText(ctx context.Context, name string, channel string, id string, body EditChannelTextRequest) (ChannelPost, error) {
+	return writeJSON[ChannelPost](ctx, c, "PATCH", fmt.Sprintf("/sessions/%s/channels/%s/messages/%s", url.PathEscape(name), url.PathEscape(channel), url.PathEscape(id)), 200, body)
+}
+
+// RevokeChannelMessage Revogar uma publicação do canal.
+func (c *Client) RevokeChannelMessage(ctx context.Context, name string, channel string, id string) (ChannelPost, error) {
+	return readJSON[ChannelPost](c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/channels/%s/messages/%s", url.PathEscape(name), url.PathEscape(channel), url.PathEscape(id)), 200, requestOptions{}))
+}
+
+// ReactToChannelMessage Reagir à publicação ou remover a reação com uma string vazia.
+func (c *Client) ReactToChannelMessage(ctx context.Context, name string, channel string, serverId string, body ReactToChannelMessageRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/channels/%s/messages/%s/reaction", url.PathEscape(name), url.PathEscape(channel), url.PathEscape(serverId)), 204, body))
+}
+
+// ViewChannelMessage Registrar uma visualização no canal.
+func (c *Client) ViewChannelMessage(ctx context.Context, name string, channel string, serverId string) error {
+	return closeResponse(c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/channels/%s/messages/%s/view", url.PathEscape(name), url.PathEscape(channel), url.PathEscape(serverId)), 204, requestOptions{}))
+}
+
+// SetChannelMute Silenciar ou reativar notificações do canal.
+func (c *Client) SetChannelMute(ctx context.Context, name string, channel string, body SetChannelMuteRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/channels/%s/mute", url.PathEscape(name), url.PathEscape(channel)), 204, body))
+}
+
+// ListChannelUpdates Consultar as atualizações de contadores do canal.
+func (c *Client) ListChannelUpdates(ctx context.Context, name string, channel string, params ListChannelUpdatesParams) ([]ChannelMessage, error) {
+	query := url.Values{}
+	if params.Limit != 0 {
+		query.Set("limit", fmt.Sprint(params.Limit))
+	}
+	if params.After != 0 {
+		query.Set("after", fmt.Sprint(params.After))
+	}
+	return readJSON[[]ChannelMessage](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/channels/%s/updates", url.PathEscape(name), url.PathEscape(channel)), 200, requestOptions{query: query}))
+}
+
 // ListChats Listar as conversas observadas pela sessão.
 func (c *Client) ListChats(ctx context.Context, name string) ([]Chat, error) {
 	return readJSON[[]Chat](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/chats", url.PathEscape(name)), 200, requestOptions{}))
 }
 
-// SetChatArchived Arquivar ou desarquivar uma conversa individual.
+// SetChatArchived Arquivar ou desarquivar uma conversa individual ou de grupo.
 func (c *Client) SetChatArchived(ctx context.Context, name string, body SetChatArchivedRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/archive", url.PathEscape(name)), 204, body))
 }
@@ -349,9 +729,25 @@ func (c *Client) SetDisappearingTimer(ctx context.Context, name string, body Set
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/disappearing", url.PathEscape(name)), 204, body))
 }
 
+// ChangeChat Configurar conversa ou marcar mensagem recebida com estrela.
+func (c *Client) ChangeChat(ctx context.Context, name string, body ChangeChatRequest) error {
+	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/settings", url.PathEscape(name)), 204, body))
+}
+
+// RequestHistory Pedir até 50 mensagens anteriores ao aparelho principal.
+func (c *Client) RequestHistory(ctx context.Context, name string, jid string) (RequestHistoryResponse, error) {
+	return readJSON[RequestHistoryResponse](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/%s/history/request", url.PathEscape(name), url.PathEscape(jid)), 202, requestOptions{}))
+}
+
 // ListTextHistory Consultar textos recebidos em uma conversa.
 func (c *Client) ListTextHistory(ctx context.Context, name string, jid string, params ListTextHistoryParams) (TextHistoryPage, error) {
 	query := url.Values{}
+	if params.Download {
+		query.Set("download", fmt.Sprint(params.Download))
+	}
+	if params.Search != "" {
+		query.Set("search", params.Search)
+	}
 	if params.Cursor != "" {
 		query.Set("cursor", params.Cursor)
 	}
@@ -374,9 +770,64 @@ func (c *Client) ClosePollTally(ctx context.Context, name string, jid string, id
 	return writeJSON[PollTally](ctx, c, "POST", fmt.Sprintf("/sessions/%s/chats/%s/polls/%s/close-tally", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(id)), 200, body)
 }
 
+// ListCommunities Listar as comunidades da sessão.
+func (c *Client) ListCommunities(ctx context.Context, name string) ([]Group, error) {
+	return readJSON[[]Group](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/communities", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// CreateCommunity Criar uma comunidade sem incluir contatos.
+func (c *Client) CreateCommunity(ctx context.Context, name string, body CreateCommunityRequest) (Group, error) {
+	return writeJSON[Group](ctx, c, "POST", fmt.Sprintf("/sessions/%s/communities", url.PathEscape(name)), 201, body)
+}
+
+// GetCommunity Consultar comunidade, subgrupos e grupo de anúncios.
+func (c *Client) GetCommunity(ctx context.Context, name string, community string) (Community, error) {
+	return readJSON[Community](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/communities/%s", url.PathEscape(name), url.PathEscape(community)), 200, requestOptions{}))
+}
+
+// CreateCommunityGroup Criar um subgrupo na comunidade.
+func (c *Client) CreateCommunityGroup(ctx context.Context, name string, community string, body CreateCommunityGroupRequest) (Group, error) {
+	return writeJSON[Group](ctx, c, "POST", fmt.Sprintf("/sessions/%s/communities/%s/groups", url.PathEscape(name), url.PathEscape(community)), 201, body)
+}
+
+// LinkCommunityGroup Vincular um grupo existente à comunidade.
+func (c *Client) LinkCommunityGroup(ctx context.Context, name string, community string, child string) error {
+	return closeResponse(c.request(ctx, "PUT", fmt.Sprintf("/sessions/%s/communities/%s/groups/%s", url.PathEscape(name), url.PathEscape(community), url.PathEscape(child)), 204, requestOptions{}))
+}
+
+// UnlinkCommunityGroup Desvincular um subgrupo comum sem excluí-lo.
+func (c *Client) UnlinkCommunityGroup(ctx context.Context, name string, community string, child string) error {
+	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/communities/%s/groups/%s", url.PathEscape(name), url.PathEscape(community), url.PathEscape(child)), 204, requestOptions{}))
+}
+
 // ListContacts Listar os contatos conhecidos pela sessão.
 func (c *Client) ListContacts(ctx context.Context, name string) ([]Contact, error) {
 	return readJSON[[]Contact](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// ResolveContactQR Resolver o link de um QR de contato.
+func (c *Client) ResolveContactQR(ctx context.Context, name string, body ResolveContactQRRequest) (Contact, error) {
+	return writeJSON[Contact](ctx, c, "POST", fmt.Sprintf("/sessions/%s/contacts/qr/resolve", url.PathEscape(name)), 200, body)
+}
+
+// SearchContacts Buscar por nome ou JID nos contatos da sessão.
+func (c *Client) SearchContacts(ctx context.Context, name string, body SearchContactsRequest) ([]Contact, error) {
+	return writeJSON[[]Contact](ctx, c, "POST", fmt.Sprintf("/sessions/%s/contacts/search", url.PathEscape(name)), 200, body)
+}
+
+// GetContact Consultar nomes e equivalência entre LID e telefone.
+func (c *Client) GetContact(ctx context.Context, name string, jid string) (GetContactResponse, error) {
+	return readJSON[GetContactResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts/%s", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// GetContactAvatar Obter endereço da foto de um contato.
+func (c *Client) GetContactAvatar(ctx context.Context, name string, jid string) (GetContactAvatarResponse, error) {
+	return readJSON[GetContactAvatarResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts/%s/avatar", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// GetContactProfile Consultar perfil público de um contato.
+func (c *Client) GetContactProfile(ctx context.Context, name string, jid string) (GetContactProfileResponse, error) {
+	return readJSON[GetContactProfileResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts/%s/profile", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
 // ListGroups Listar os grupos da sessão.
@@ -389,9 +840,24 @@ func (c *Client) CreateGroup(ctx context.Context, name string, body CreateGroupR
 	return writeJSON[CreatedGroup](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups", url.PathEscape(name)), 201, body)
 }
 
+// JoinGroup Solicitar entrada no grupo por convite.
+func (c *Client) JoinGroup(ctx context.Context, name string, body JoinGroupRequest) (JoinGroupResponse, error) {
+	return writeJSON[JoinGroupResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups/invites/join", url.PathEscape(name)), 200, body)
+}
+
+// PreviewGroupInvite Consultar o grupo de um convite sem entrar.
+func (c *Client) PreviewGroupInvite(ctx context.Context, name string, body PreviewGroupInviteRequest) (Group, error) {
+	return writeJSON[Group](ctx, c, "POST", fmt.Sprintf("/sessions/%s/groups/invites/preview", url.PathEscape(name)), 200, body)
+}
+
 // GetGroup Consultar detalhes de um grupo.
 func (c *Client) GetGroup(ctx context.Context, name string, jid string) (GroupDetails, error) {
 	return readJSON[GroupDetails](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// SetGroupDescription Alterar ou limpar a descrição do grupo.
+func (c *Client) SetGroupDescription(ctx context.Context, name string, jid string, body SetGroupDescriptionRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/groups/%s/description", url.PathEscape(name), url.PathEscape(jid)), 204, body))
 }
 
 // GetGroupInviteLink Consultar o link atual de convite do grupo.
@@ -402,6 +868,16 @@ func (c *Client) GetGroupInviteLink(ctx context.Context, name string, jid string
 // RevokeGroupInviteLink Revogar e substituir o link de convite do grupo.
 func (c *Client) RevokeGroupInviteLink(ctx context.Context, name string, jid string) (GroupInvite, error) {
 	return readJSON[GroupInvite](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/groups/%s/invite/revoke", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// LeaveGroup Sair do grupo.
+func (c *Client) LeaveGroup(ctx context.Context, name string, jid string) error {
+	return closeResponse(c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/groups/%s/leave", url.PathEscape(name), url.PathEscape(jid)), 204, requestOptions{}))
+}
+
+// SetGroupName Alterar o nome do grupo.
+func (c *Client) SetGroupName(ctx context.Context, name string, jid string, body SetGroupNameRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/groups/%s/name", url.PathEscape(name), url.PathEscape(jid)), 204, body))
 }
 
 // ListGroupParticipants Listar participantes de um grupo.
@@ -422,6 +898,56 @@ func (c *Client) SetGroupAdmin(ctx context.Context, name string, jid string, par
 // RemoveGroupParticipant Remover um participante do grupo.
 func (c *Client) RemoveGroupParticipant(ctx context.Context, name string, jid string, participant string) error {
 	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/groups/%s/participants/%s", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(participant)), 204, requestOptions{}))
+}
+
+// GetGroupPermissions Consultar permissões do grupo.
+func (c *Client) GetGroupPermissions(ctx context.Context, name string, jid string) (GetGroupPermissionsResponse, error) {
+	return readJSON[GetGroupPermissionsResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/permissions", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// SetGroupPermission Alterar uma permissão do grupo.
+func (c *Client) SetGroupPermission(ctx context.Context, name string, jid string, body SetGroupPermissionRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/groups/%s/permissions", url.PathEscape(name), url.PathEscape(jid)), 204, body))
+}
+
+// SetGroupPhoto Definir uma foto JPEG para o grupo.
+func (c *Client) SetGroupPhoto(ctx context.Context, name string, jid string, contentType string, body io.Reader) error {
+	return closeResponse(c.request(ctx, "PUT", fmt.Sprintf("/sessions/%s/groups/%s/photo", url.PathEscape(name), url.PathEscape(jid)), 204, requestOptions{contentType: contentType, body: body}))
+}
+
+// RemoveGroupPhoto Remover a foto do grupo.
+func (c *Client) RemoveGroupPhoto(ctx context.Context, name string, jid string) error {
+	return closeResponse(c.request(ctx, "DELETE", fmt.Sprintf("/sessions/%s/groups/%s/photo", url.PathEscape(name), url.PathEscape(jid)), 204, requestOptions{}))
+}
+
+// ListGroupJoinRequests Listar solicitações de entrada.
+func (c *Client) ListGroupJoinRequests(ctx context.Context, name string, jid string) ([]ListGroupJoinRequestsResponse, error) {
+	return readJSON[[]ListGroupJoinRequestsResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/groups/%s/requests", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// DecideGroupJoinRequest Aprovar ou recusar uma solicitação de entrada.
+func (c *Client) DecideGroupJoinRequest(ctx context.Context, name string, jid string, participant string, body DecideGroupJoinRequestRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/groups/%s/requests/%s", url.PathEscape(name), url.PathEscape(jid), url.PathEscape(participant)), 204, body))
+}
+
+// ListBusinessLabels Listar rótulos comerciais observados no vínculo atual.
+func (c *Client) ListBusinessLabels(ctx context.Context, name string) ([]ListBusinessLabelsResponse, error) {
+	return readJSON[[]ListBusinessLabelsResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/labels", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// RenameBusinessLabel Renomear um rótulo comercial observado, preservando a cor.
+func (c *Client) RenameBusinessLabel(ctx context.Context, name string, label string, body RenameBusinessLabelRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/labels/%s", url.PathEscape(name), url.PathEscape(label)), 204, body))
+}
+
+// SetChatBusinessLabel Associar ou desassociar um rótulo comercial de uma conversa.
+func (c *Client) SetChatBusinessLabel(ctx context.Context, name string, label string, jid string, body SetChatBusinessLabelRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PUT", fmt.Sprintf("/sessions/%s/labels/%s/chats/%s", url.PathEscape(name), url.PathEscape(label), url.PathEscape(jid)), 204, body))
+}
+
+// SetMessageBusinessLabel Associar ou desassociar um rótulo comercial de uma mensagem privada recebida.
+func (c *Client) SetMessageBusinessLabel(ctx context.Context, name string, label string, jid string, id string, body SetMessageBusinessLabelRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PUT", fmt.Sprintf("/sessions/%s/labels/%s/chats/%s/messages/%s", url.PathEscape(name), url.PathEscape(label), url.PathEscape(jid), url.PathEscape(id)), 204, body))
 }
 
 // LogoutSession Desvincular o aparelho da sessão.
@@ -461,7 +987,7 @@ func (c *Client) SendLocation(ctx context.Context, name string, body SendLocatio
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/location", url.PathEscape(name)), 200, body)
 }
 
-// SendMedia Enviar um arquivo em uma sessão WORKING.
+// SendMedia Enviar um arquivo em uma sessão WORKING ou Cloud.
 func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaParams, contentType string, body io.Reader) (MessageResult, error) {
 	query := url.Values{}
 	query.Set("to", params.To)
@@ -496,6 +1022,41 @@ func (c *Client) SendMedia(ctx context.Context, name string, params SendMediaPar
 	return readJSON[MessageResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/media", url.PathEscape(name)), 200, requestOptions{query: query, contentType: contentType, body: body}))
 }
 
+// SendConditionalMedia Enviar mídia pela versão exibida da sessão QR.
+func (c *Client) SendConditionalMedia(ctx context.Context, name string, ifMatch string, params SendConditionalMediaParams, contentType string, body io.Reader) (MessageResult, error) {
+	query := url.Values{}
+	query.Set("to", params.To)
+	query.Set("kind", params.Kind)
+	if params.ViewOnce {
+		query.Set("view_once", fmt.Sprint(params.ViewOnce))
+	}
+	if params.HD {
+		query.Set("hd", fmt.Sprint(params.HD))
+	}
+	if params.Caption != "" {
+		query.Set("caption", params.Caption)
+	}
+	if params.FileName != "" {
+		query.Set("file_name", params.FileName)
+	}
+	if params.Voice {
+		query.Set("voice", fmt.Sprint(params.Voice))
+	}
+	if params.GIF {
+		query.Set("gif", fmt.Sprint(params.GIF))
+	}
+	if params.VideoNote {
+		query.Set("video_note", fmt.Sprint(params.VideoNote))
+	}
+	if params.DurationSeconds != 0 {
+		query.Set("duration_seconds", fmt.Sprint(params.DurationSeconds))
+	}
+	if params.PackName != "" {
+		query.Set("pack_name", params.PackName)
+	}
+	return readJSON[MessageResult](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/media/conditional", url.PathEscape(name)), 200, requestOptions{ifMatch: ifMatch, query: query, contentType: contentType, body: body}))
+}
+
 // SendPoll Criar uma enquete de texto.
 func (c *Client) SendPoll(ctx context.Context, name string, body SendPollRequest) (MessageResult, error) {
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/poll", url.PathEscape(name)), 200, body)
@@ -511,7 +1072,7 @@ func (c *Client) SendReaction(ctx context.Context, name string, body SendReactio
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/reaction", url.PathEscape(name)), 204, body))
 }
 
-// MarkRead Enviar recibo de leitura de uma mensagem individual.
+// MarkRead Enviar recibo de leitura de uma mensagem individual ou de grupo.
 func (c *Client) MarkRead(ctx context.Context, name string, body MarkReadRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/messages/read", url.PathEscape(name)), 204, body))
 }
@@ -526,9 +1087,24 @@ func (c *Client) SendHelloWorld(ctx context.Context, name string, body SendHello
 	return writeJSON[SendHelloWorldResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/template", url.PathEscape(name)), 200, body)
 }
 
-// SendText Enviar texto em uma sessão WORKING.
+// SendTemplate Enviar template aprovado pela sessão Cloud.
+func (c *Client) SendTemplate(ctx context.Context, name string, body SendTemplateRequest) (SendTemplateResponse, error) {
+	return writeJSON[SendTemplateResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/template/custom", url.PathEscape(name)), 200, body)
+}
+
+// SendText Enviar texto por uma sessão WORKING ou pela sessão Cloud configurada.
 func (c *Client) SendText(ctx context.Context, name string, body SendTextRequest) (MessageResult, error) {
 	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/text", url.PathEscape(name)), 200, body)
+}
+
+// SendConditionalText Enviar texto pela versão exibida da sessão QR.
+func (c *Client) SendConditionalText(ctx context.Context, name string, ifMatch string, body SendConditionalTextRequest) (MessageResult, error) {
+	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/text/conditional", url.PathEscape(name)), 200, body, ifMatch)
+}
+
+// SendVerifiedText Responder somente pelo aparelho vinculado à mensagem original.
+func (c *Client) SendVerifiedText(ctx context.Context, name string, body SendVerifiedTextRequest) (MessageResult, error) {
+	return writeJSON[MessageResult](ctx, c, "POST", fmt.Sprintf("/sessions/%s/messages/text/verified", url.PathEscape(name)), 200, body)
 }
 
 // CheckNumber Verificar se um número está cadastrado no WhatsApp.
@@ -536,9 +1112,39 @@ func (c *Client) CheckNumber(ctx context.Context, name string, body CheckNumberR
 	return writeJSON[CheckNumberResponse](ctx, c, "POST", fmt.Sprintf("/sessions/%s/numbers/check", url.PathEscape(name)), 200, body)
 }
 
-// SendChatPresence Exibir ou limpar o indicador de digitação em uma conversa individual.
+// SendChatPresence Exibir ou limpar o indicador de digitação ou gravação em uma conversa individual ou de grupo.
 func (c *Client) SendChatPresence(ctx context.Context, name string, body SendChatPresenceRequest) error {
 	return closeResponse(c.requestJSON(ctx, "POST", fmt.Sprintf("/sessions/%s/presence", url.PathEscape(name)), 204, body))
+}
+
+// GetPrivacySettings Consultar as configurações de privacidade do perfil.
+func (c *Client) GetPrivacySettings(ctx context.Context, name string) (GetPrivacySettingsResponse, error) {
+	return readJSON[GetPrivacySettingsResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/privacy", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// GetOwnProfile Consultar o perfil da sessão.
+func (c *Client) GetOwnProfile(ctx context.Context, name string) (GetOwnProfileResponse, error) {
+	return readJSON[GetOwnProfileResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// SetOwnProfileAbout Alterar o recado do próprio perfil.
+func (c *Client) SetOwnProfileAbout(ctx context.Context, name string, body SetOwnProfileAboutRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/profile/about", url.PathEscape(name)), 204, body))
+}
+
+// GetOwnAvatar Obter endereço da foto da sessão.
+func (c *Client) GetOwnAvatar(ctx context.Context, name string) (GetOwnAvatarResponse, error) {
+	return readJSON[GetOwnAvatarResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile/avatar", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// SetOwnProfileName Alterar o nome do perfil próprio.
+func (c *Client) SetOwnProfileName(ctx context.Context, name string, body SetOwnProfileNameRequest) error {
+	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/profile/name", url.PathEscape(name)), 204, body))
+}
+
+// GetContactQR Obter o link do QR de contato da sessão.
+func (c *Client) GetContactQR(ctx context.Context, name string) (GetContactQRResponse, error) {
+	return readJSON[GetContactQRResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile/qr", url.PathEscape(name)), 200, requestOptions{}))
 }
 
 // GetSessionQR Consultar o QR textual do pareamento.

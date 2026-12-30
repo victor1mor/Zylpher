@@ -179,7 +179,7 @@ func (s *Server) handleSetChatArchived(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	chat, err := engine.ParseIndividualChat(request.Chat)
+	chat, err := engine.ParseChatJID(request.Chat)
 	if err != nil || request.Archived == nil {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
@@ -193,6 +193,12 @@ func (s *Server) handleSetChatArchived(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrSessionNotWorking)
 		return
 	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
 	err = s.engine.SetChatArchived(r.Context(), session, chat.String(), *request.Archived)
 	if errors.Is(err, domain.ErrRemoteFailure) {
 		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp archive state update failed")
@@ -240,14 +246,15 @@ func (s *Server) handleCheckNumber(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		ID   string `json:"id"`
-		Chat string `json:"chat"`
+		Sender string `json:"sender"`
+		ID     string `json:"id"`
+		Chat   string `json:"chat"`
 	}
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	chat, err := engine.ParseIndividualChat(request.Chat)
-	if err != nil || !validMessageID(request.ID) {
+	chat, author, err := engine.ParseReactionTarget(request.Chat, request.Sender)
+	if err != nil || !validMessageID(request.ID) || (request.Sender != "" && author.IsEmpty()) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
@@ -260,7 +267,13 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrSessionNotWorking)
 		return
 	}
-	err = s.engine.MarkRead(r.Context(), session, chat.String(), request.ID)
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
+	err = s.engine.MarkRead(r.Context(), session, chat.String(), request.ID, request.Sender)
 	if errors.Is(err, domain.ErrRemoteFailure) {
 		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp read receipt failed")
 		return
@@ -280,8 +293,8 @@ func (s *Server) handleSendChatPresence(w http.ResponseWriter, r *http.Request) 
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	chat, err := engine.ParseIndividualChat(request.Chat)
-	if err != nil || (request.State != "composing" && request.State != "paused") {
+	chat, err := engine.ParseChatJID(request.Chat)
+	if err != nil || (request.State != "composing" && request.State != "paused" && request.State != "recording") {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
@@ -294,6 +307,12 @@ func (s *Server) handleSendChatPresence(w http.ResponseWriter, r *http.Request) 
 		writeDomainError(w, domain.ErrSessionNotWorking)
 		return
 	}
+	release, err := s.sessions.BeginSend(session)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	defer release()
 	err = s.engine.SendChatPresence(r.Context(), session, chat.String(), request.State)
 	if errors.Is(err, domain.ErrRemoteFailure) {
 		writeError(w, http.StatusBadGateway, "remote_failure", "WhatsApp chat presence failed")
@@ -344,12 +363,12 @@ func (s *Server) handleListGroups(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 	var request domain.CreateGroupRequest
-	if !decodeJSON(w, r, &request) {
+	if !decodeStrictJSON(w, r, &request) {
 		return
 	}
 	request.Name = strings.TrimSpace(request.Name)
 	participant, err := engine.ParseIndividualChat(request.Participant)
-	if err != nil || request.Name == "" || utf8.RuneCountInString(request.Name) > 25 {
+	if err != nil || (request.HistorySharing != "" && request.HistorySharing != "admin_share" && request.HistorySharing != "all_member_share") || request.Name == "" || utf8.RuneCountInString(request.Name) > 25 {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
@@ -564,12 +583,44 @@ func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
+	s.sendText(w, r, request)
+}
+
+func (s *Server) handleVerifiedText(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Owner string `json:"owner"`
+		To    string `json:"to"`
+		Text  string `json:"text"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if strings.TrimSpace(body.Owner) == "" || strings.HasSuffix(strings.TrimSpace(body.To), "@g.us") {
+		writeDomainError(w, domain.ErrInvalidInput)
+		return
+	}
+	if s.cloud != nil && r.PathValue("name") == s.cloud.Name() {
+		writeDomainError(w, domain.ErrConflict)
+		return
+	}
+	s.sendText(w, r, domain.TextMessageRequest{Owner: body.Owner, To: body.To, Text: body.Text})
+}
+
+func (s *Server) sendText(w http.ResponseWriter, r *http.Request, request domain.TextMessageRequest) {
 	_, to, err := engine.ParseDestination(request.To)
 	if err != nil || strings.TrimSpace(request.Text) == "" {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
 	request.To = to
+	if s.cloud != nil && r.PathValue("name") == s.cloud.Name() {
+		if strings.HasSuffix(r.URL.Path, "/conditional") {
+			writeError(w, 412, "session_changed", "session version changed")
+			return
+		}
+		s.sendCloudText(w, r, request)
+		return
+	}
 	if !validTextContext(request) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
@@ -585,9 +636,8 @@ func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	release, err := s.sessions.BeginSend(session)
-	if err != nil {
-		writeDomainError(w, err)
+	release, ok := s.reserveSend(w, r, session)
+	if !ok {
 		return
 	}
 	defer release()
@@ -597,10 +647,40 @@ func (s *Server) handleSendText(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
+	s.writeSentText(w, r, result)
+}
+
+func (s *Server) reserveSend(w http.ResponseWriter, r *http.Request, session domain.Session) (func(), bool) {
+	version := ""
+	if strings.HasSuffix(r.URL.Path, "/conditional") || len(r.Header.Values("If-Match")) > 0 {
+		value := r.Header.Get("If-Match")
+		if len(r.Header.Values("If-Match")) != 1 || len(value) < 3 || value[0] != '"' || value[len(value)-1] != '"' {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return nil, false
+		}
+		version = value[1 : len(value)-1]
+		if _, err := time.Parse(time.RFC3339Nano, version); err != nil {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return nil, false
+		}
+	}
+	release, err := s.sessions.BeginSendAt(session, version)
+	if errors.Is(err, domain.ErrPrecondition) {
+		writeError(w, http.StatusPreconditionFailed, "session_changed", "session version changed")
+		return nil, false
+	}
+	if err != nil {
+		writeDomainError(w, err)
+		return nil, false
+	}
+	return release, true
+}
+
+func (s *Server) writeSentText(w http.ResponseWriter, r *http.Request, result domain.MessageResult) {
 	s.dispatchWebhook(r, domain.WebhookEvent{
 		ID:        result.ID,
 		Event:     "message.sent",
-		Session:   session.Name,
+		Session:   result.Session,
 		Timestamp: result.Timestamp.UnixMilli(),
 		Payload:   result,
 	})

@@ -3,6 +3,7 @@ package domain
 import "time"
 
 type TextMessageRequest struct {
+	Owner   string       `json:"-"` // Required only by the verified reply route.
 	To      string       `json:"to"`
 	Text    string       `json:"text"`
 	Context *TextContext `json:"context,omitempty"`

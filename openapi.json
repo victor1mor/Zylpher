@@ -2,12 +2,4213 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Zylpher API",
-    "version": "1.0.0",
+    "version": "1.4.0",
     "description": "Envie a chave ZYLPHER_API_KEY como Bearer nas rotas da API. Os corpos JSON têm limite de 64 KiB. Os webhooks saem do Zylpher para a URL configurada e usam HMAC."
   },
   "servers": [{ "url": "http://127.0.0.1:7360", "description": "Endereço padrão" }],
   "security": [{ "bearerAuth": [] }],
   "paths": {
+    "/sessions/{name}/chats/{jid}/history/request": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "JID explícito da conversa individual ou de grupo."
+        }
+      ],
+      "post": {
+        "operationId": "requestHistory",
+        "summary": "Pedir até 50 mensagens anteriores ao aparelho principal",
+        "description": "Sem corpo. Requer histórico e sincronização habilitados, sessão vinculada ativa e uma mensagem conhecida. A confirmação do pedido não confirma a importação. Um pedido por sessão por vez, com prazo de dois minutos. Consulte a rota de histórico para ler os resultados.",
+        "responses": {
+          "202": {
+            "description": "Pedido aceito para envio ao aparelho principal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "request_id",
+                    "status",
+                    "limit"
+                  ],
+                  "properties": {
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "requested"
+                      ]
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "enum": [
+                        50
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/labels": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "listBusinessLabels",
+        "summary": "Listar rótulos comerciais observados no vínculo atual",
+        "responses": {
+          "200": {
+            "description": "Somente rótulos observados nesta execução e neste vínculo. A lista pode estar incompleta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "color",
+                      "revision"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "color": {
+                        "type": "integer"
+                      },
+                      "revision": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/labels/{label}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "label",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "renameBusinessLabel",
+        "summary": "Renomear um rótulo comercial observado, preservando a cor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "revision",
+                  "name"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Valor observado no vínculo atual por GET /labels."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Comando aceito pelo canal. A sincronização é assíncrona."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/labels/{label}/chats/{jid}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "label",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          }
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "JID de uma conversa privada ou grupo. Uma mensagem específica deve ser privada e recebida."
+        }
+      ],
+      "put": {
+        "operationId": "setChatBusinessLabel",
+        "summary": "Associar ou desassociar um rótulo comercial de uma conversa",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "revision",
+                  "labeled"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Valor observado no vínculo atual por GET /labels."
+                  },
+                  "labeled": {
+                    "type": "boolean",
+                    "description": "true associa. false remove a associação, mantendo o rótulo."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Comando aceito pelo canal. A sincronização é assíncrona."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/labels/{label}/chats/{jid}/messages/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "label",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          }
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "JID de uma conversa privada ou grupo. Uma mensagem específica deve ser privada e recebida."
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "description": "ID da mensagem recebida no privado."
+        }
+      ],
+      "put": {
+        "operationId": "setMessageBusinessLabel",
+        "summary": "Associar ou desassociar um rótulo comercial de uma mensagem privada recebida",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "revision",
+                  "labeled"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Valor observado no vínculo atual por GET /labels."
+                  },
+                  "labeled": {
+                    "type": "boolean",
+                    "description": "true associa. false remove a associação, mantendo o rótulo."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Comando aceito pelo canal. A sincronização é assíncrona."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/search": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "post": {
+        "operationId": "searchContacts",
+        "summary": "Buscar por nome ou JID nos contatos da sessão",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "query"
+                ],
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Contatos encontrados na ordem da listagem.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Contact"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/{jid}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+@(s\\.whatsapp\\.net|lid)$"
+          },
+          "description": "JID individual de telefone ou LID."
+        }
+      ],
+      "get": {
+        "operationId": "getContact",
+        "summary": "Consultar nomes e equivalência entre LID e telefone",
+        "responses": {
+          "200": {
+            "description": "Dados conhecidos pela sessão. A outra identidade só aparece quando existe correspondência registrada.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "jid"
+                  ],
+                  "properties": {
+                    "jid": {
+                      "type": "string"
+                    },
+                    "phone_jid": {
+                      "type": "string"
+                    },
+                    "lid": {
+                      "type": "string"
+                    },
+                    "first_name": {
+                      "type": "string"
+                    },
+                    "full_name": {
+                      "type": "string"
+                    },
+                    "push_name": {
+                      "type": "string"
+                    },
+                    "business_name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/{jid}/profile": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+@(s\\.whatsapp\\.net|lid)$"
+          },
+          "description": "JID individual de telefone ou LID."
+        }
+      ],
+      "get": {
+        "operationId": "getContactProfile",
+        "summary": "Consultar perfil público de um contato",
+        "responses": {
+          "200": {
+            "description": "Dados visíveis à sessão.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "jid"
+                  ],
+                  "properties": {
+                    "jid": {
+                      "type": "string"
+                    },
+                    "push_name": {
+                      "type": "string"
+                    },
+                    "verified_name": {
+                      "type": "string"
+                    },
+                    "about": {
+                      "type": "string"
+                    },
+                    "picture_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/{jid}/avatar": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+@(s\\.whatsapp\\.net|lid)$"
+          },
+          "description": "JID individual de telefone ou LID."
+        }
+      ],
+      "get": {
+        "operationId": "getContactAvatar",
+        "summary": "Obter endereço da foto de um contato",
+        "responses": {
+          "200": {
+            "description": "URL HTTPS temporária e identificador da imagem.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "url"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/profile": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "getOwnProfile",
+        "summary": "Consultar o perfil da sessão",
+        "responses": {
+          "200": {
+            "description": "Perfil próprio com o nome sincronizado no aparelho.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "jid"
+                  ],
+                  "properties": {
+                    "jid": {
+                      "type": "string"
+                    },
+                    "push_name": {
+                      "type": "string"
+                    },
+                    "verified_name": {
+                      "type": "string"
+                    },
+                    "about": {
+                      "type": "string"
+                    },
+                    "picture_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/profile/avatar": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "getOwnAvatar",
+        "summary": "Obter endereço da foto da sessão",
+        "responses": {
+          "200": {
+            "description": "URL HTTPS temporária e identificador da imagem.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "url"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/profile/qr": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "getContactQR",
+        "summary": "Obter o link do QR de contato da sessão",
+        "responses": {
+          "200": {
+            "description": "Link de compartilhamento do contato. Não é um código de pareamento.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "link"
+                  ],
+                  "properties": {
+                    "link": {
+                      "type": "string",
+                      "pattern": "^https://(wa\\.me|api\\.whatsapp\\.com)/qr/[A-Za-z0-9_-]{1,128}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/qr/resolve": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "post": {
+        "operationId": "resolveContactQR",
+        "summary": "Resolver o link de um QR de contato",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "link"
+                ],
+                "properties": {
+                  "link": {
+                    "type": "string",
+                    "pattern": "^https://(wa\\.me|api\\.whatsapp\\.com)/qr/[A-Za-z0-9_-]{1,128}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JID e nome retornados pelo canal.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/privacy": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "getPrivacySettings",
+        "summary": "Consultar as configurações de privacidade do perfil",
+        "responses": {
+          "200": {
+            "description": "Somente valores recebidos do canal.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "group_add": {
+                      "type": "string"
+                    },
+                    "last_seen": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "profile": {
+                      "type": "string"
+                    },
+                    "read_receipts": {
+                      "type": "string"
+                    },
+                    "call_add": {
+                      "type": "string"
+                    },
+                    "online": {
+                      "type": "string"
+                    },
+                    "messages": {
+                      "type": "string"
+                    },
+                    "defense": {
+                      "type": "string"
+                    },
+                    "stickers": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/profile/name": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "patch": {
+        "operationId": "setOwnProfileName",
+        "summary": "Alterar o nome do perfil próprio",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "O canal confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/profile/about": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "patch": {
+        "operationId": "setOwnProfileAbout",
+        "summary": "Alterar o recado do próprio perfil",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "duration_seconds"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 139
+                  },
+                  "duration_seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 604800
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "A releitura confirmou o texto. O canal não permite verificar a duração efetiva.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Operação vedada pelo canal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão ou recurso ausente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a essa operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A operação não pôde ser confirmada. Consulte o estado antes de repetir.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "listChannels",
+        "summary": "Listar canais seguidos pela sessão",
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createChannel",
+        "summary": "Criar um canal sem aceitar termos automaticamente",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/preview": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "post": {
+        "operationId": "previewChannel",
+        "summary": "Consultar um canal pelo código ou link de convite",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "invite"
+                ],
+                "properties": {
+                  "invite": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getChannel",
+        "summary": "Consultar o canal e o papel da sessão",
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/follow": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "followChannel",
+        "summary": "Seguir um canal",
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unfollowChannel",
+        "summary": "Deixar de seguir um canal como assinante",
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/mute": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "setChannelMute",
+        "summary": "Silenciar ou reativar notificações do canal",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "muted"
+                ],
+                "properties": {
+                  "muted": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/messages": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listChannelMessages",
+        "summary": "Consultar as publicações pelo identificador do servidor",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelMessage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postChannelText",
+        "summary": "Publicar texto para os seguidores do canal",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPost"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listChannelUpdates",
+        "summary": "Consultar as atualizações de contadores do canal",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelMessage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/messages/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "editChannelText",
+        "summary": "Editar um texto pelo ID da publicação",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPost"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "revokeChannelMessage",
+        "summary": "Revogar uma publicação do canal",
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPost"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/messages/{serverId}/reaction": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        },
+        {
+          "name": "serverId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reactToChannelMessage",
+        "summary": "Reagir à publicação ou remover a reação com uma string vazia",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "emoji"
+                ],
+                "properties": {
+                  "emoji": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/channels/{channel}/messages/{serverId}/view": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "channel",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          }
+        },
+        {
+          "name": "serverId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "viewChannelMessage",
+        "summary": "Registrar uma visualização no canal",
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/communities": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "get": {
+        "operationId": "listCommunities",
+        "summary": "Listar as comunidades da sessão",
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Group"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCommunity",
+        "summary": "Criar uma comunidade sem incluir contatos",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/communities/{community}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "community",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getCommunity",
+        "summary": "Consultar comunidade, subgrupos e grupo de anúncios",
+        "responses": {
+          "200": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Community"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/communities/{community}/groups": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "community",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createCommunityGroup",
+        "summary": "Criar um subgrupo na comunidade",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Resultado da operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/communities/{community}/groups/{child}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "community",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        },
+        {
+          "name": "child",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "linkCommunityGroup",
+        "summary": "Vincular um grupo existente à comunidade",
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unlinkCommunityGroup",
+        "summary": "Desvincular um subgrupo comum sem excluí-lo",
+        "responses": {
+          "204": {
+            "description": "Solicitação enviada."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A conta não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Motor sem suporte a canais e comunidades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/RemoteFailure"
+          },
+          "504": {
+            "$ref": "#/components/responses/SendTimeout"
+          }
+        }
+      }
+    },
+    "/sessions/{name}/calls/reject": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "rejectCall",
+        "summary": "Recusar uma chamada individual recebida",
+        "description": "Copie from e id do evento call.status da mesma sessão. A confirmação indica envio do comando ao vínculo.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["id","from"], "additionalProperties": false,
+          "properties": { "from": { "type": "string" }, "id": { "type": "string", "minLength": 1, "maxLength": 256 } }
+        } } } },
+        "responses": {
+          "204": { "description": "Recusa enviada." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/name": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "setGroupName",
+        "summary": "Alterar o nome do grupo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/description": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "setGroupDescription",
+        "summary": "Alterar ou limpar a descrição do grupo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "description"
+                ],
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "A string vazia remove a descrição."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/photo": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "setGroupPhoto",
+        "summary": "Definir uma foto JPEG para o grupo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "JPEG válido de até 4 MiB e 2048 pixels em cada dimensão."
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "JPEG válido de até 4 MiB e 2048 pixels em cada dimensão."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "A foto ultrapassa o limite de 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeGroupPhoto",
+        "summary": "Remover a foto do grupo",
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/permissions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getGroupPermissions",
+        "summary": "Consultar permissões do grupo",
+        "responses": {
+          "200": {
+            "description": "A permissão para adicionar participantes aparece quando informada pelo canal.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "only_admins_can_edit",
+                    "only_admins_can_send",
+                    "join_approval_required"
+                  ],
+                  "properties": {
+                    "only_admins_can_edit": {
+                      "type": "boolean"
+                    },
+                    "only_admins_can_send": {
+                      "type": "boolean"
+                    },
+                    "join_approval_required": {
+                      "type": "boolean"
+                    },
+                    "only_admins_can_add": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "setGroupPermission",
+        "summary": "Alterar uma permissão do grupo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "permission",
+                  "enabled"
+                ],
+                "properties": {
+                  "permission": {
+                    "type": "string",
+                    "enum": [
+                      "only_admins_can_edit",
+                      "only_admins_can_send",
+                      "join_approval_required",
+                      "only_admins_can_add"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/invites/preview": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "post": {
+        "operationId": "previewGroupInvite",
+        "summary": "Consultar o grupo de um convite sem entrar",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "link"
+                ],
+                "properties": {
+                  "link": {
+                    "type": "string",
+                    "pattern": "^https://chat\\.whatsapp\\.com/[A-Za-z0-9_-]{1,128}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Identificação do grupo.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/invites/join": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        }
+      ],
+      "post": {
+        "operationId": "joinGroup",
+        "summary": "Solicitar entrada no grupo por convite",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "link"
+                ],
+                "properties": {
+                  "link": {
+                    "type": "string",
+                    "pattern": "^https://chat\\.whatsapp\\.com/[A-Za-z0-9_-]{1,128}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JID retornado pelo canal. O pedido ainda pode depender de aprovação. Consulte os grupos da sessão para confirmar a entrada.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "jid"
+                  ],
+                  "properties": {
+                    "jid": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/leave": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "leaveGroup",
+        "summary": "Sair do grupo",
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/requests": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listGroupJoinRequests",
+        "summary": "Listar solicitações de entrada",
+        "responses": {
+          "200": {
+            "description": "Solicitações pendentes de aprovação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "jid",
+                      "requested_at"
+                    ],
+                    "properties": {
+                      "jid": {
+                        "type": "string"
+                      },
+                      "requested_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{name}/groups/{jid}/requests/{participant}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/SessionName"
+        },
+        {
+          "name": "jid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          }
+        },
+        {
+          "name": "participant",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "JID individual informado na solicitação de entrada."
+        }
+      ],
+      "patch": {
+        "operationId": "decideGroupJoinRequest",
+        "summary": "Aprovar ou recusar uma solicitação de entrada",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "O WhatsApp confirmou a operação.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A sessão não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessão, grupo ou solicitação não encontrada ou convite revogado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "O motor não suporta administração de grupos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O WhatsApp não confirmou a operação. Confira o estado antes de tentar novamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
@@ -320,6 +4521,8 @@
         "summary": "Consultar textos recebidos em uma conversa",
         "description": "Lê o SQLite da sessão WORKING com o histórico ativado. Retorna até 50 textos, dos mais recentes aos mais antigos. Use next_cursor para continuar na mesma sessão e conversa. Mensagens novas que precedem o cursor aparecem ao reiniciar a consulta.",
         "parameters": [
+          { "name": "download", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "Baixar a página JSON como anexo." },
+          { "name": "search", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 128 }, "description": "Trecho literal, sensível a maiúsculas e acentos. Repita o filtro ao paginar." },
           { "name": "cursor", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }, "description": "Cursor recebido na página anterior. Omita na primeira página e repita os mesmos limites do período nas páginas seguintes." },
           { "name": "from", "in": "query", "schema": { "type": "string", "examples": ["2026-12-09T00:00:00-03:00"] }, "description": "Início inclusivo em RFC 3339 com fuso explícito e até três dígitos fracionários." },
           { "name": "to", "in": "query", "schema": { "type": "string", "examples": ["2026-12-10T00:00:00-03:00"] }, "description": "Fim exclusivo em RFC 3339 com fuso explícito e até três dígitos fracionários. Deve ser posterior a from quando ambos forem enviados." }
@@ -338,18 +4541,45 @@
         }
       }
     },
+    "/sessions/{name}/chats/settings": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "changeChat",
+        "summary": "Configurar conversa ou marcar mensagem recebida com estrela",
+        "description": "A ação pin fixa a conversa, mute silencia sem prazo, unread marca como não lida e block bloqueia o contato privado. Para star, informe id da mensagem recebida e, em grupo, o sender individual. Use enabled=false para desfazer.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["chat", "action", "enabled"],
+          "properties": {
+            "chat": { "type": "string" },
+            "action": { "type": "string", "enum": ["pin","mute","unread","block","star"] },
+            "enabled": { "type": "boolean" },
+            "id": { "type": "string" },
+            "sender": { "type": "string" }
+          }
+        } } } },
+        "responses": {
+          "204": { "description": "Estado atualizado no WhatsApp, sem corpo na resposta." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha na atualização da conversa com o WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/sessions/{name}/chats/archive": {
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "setChatArchived",
-        "summary": "Arquivar ou desarquivar uma conversa individual",
+        "summary": "Arquivar ou desarquivar uma conversa individual ou de grupo",
         "description": "Exige uma sessão WORKING. Arquivar também desafixa a conversa no WhatsApp.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
             "required": ["chat", "archived"],
             "properties": {
-              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] },
+              "chat": { "type": "string", "description": "JID individual ou de grupo.", "examples": ["12025550123@s.whatsapp.net"] },
               "archived": { "type": "boolean", "description": "Use true para arquivar e false para desarquivar." }
             }
           } }
@@ -427,15 +4657,16 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "markRead",
-        "summary": "Enviar recibo de leitura de uma mensagem individual",
-        "description": "Exige uma sessão WORKING. Para uma mensagem recebida em conversa individual, informe payload.id em id e payload.from em chat. A visibilidade do recibo segue a privacidade do WhatsApp.",
+        "summary": "Enviar recibo de leitura de uma mensagem individual ou de grupo",
+        "description": "Exige uma sessão WORKING. Para uma mensagem recebida em conversa individual, informe payload.id em id e payload.from em chat. Para grupos informe group_jid em chat e from em sender. A visibilidade do recibo segue a privacidade do WhatsApp.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
             "required": ["id", "chat"],
             "properties": {
               "id": { "type": "string", "minLength": 1, "description": "ID da mensagem recebida." },
-              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] }
+              "sender": { "type": "string", "description": "JID do autor. Obrigatório apenas em grupo." },
+              "chat": { "type": "string", "description": "JID individual ou de grupo.", "examples": ["12025550123@s.whatsapp.net"] }
             }
           } }
         } },
@@ -454,15 +4685,15 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "sendChatPresence",
-        "summary": "Exibir ou limpar o indicador de digitação em uma conversa individual",
-        "description": "Exige uma sessão WORKING. Envie composing para indicar digitação e paused para limpar o indicador.",
+        "summary": "Exibir ou limpar o indicador de digitação ou gravação em uma conversa individual ou de grupo",
+        "description": "Exige uma sessão WORKING. Envie composing para indicar digitação, recording para gravação e paused para limpar o indicador.",
         "requestBody": { "required": true, "content": {
           "application/json": { "schema": {
             "type": "object",
             "required": ["chat", "state"],
             "properties": {
-              "chat": { "type": "string", "description": "JID individual, com final @s.whatsapp.net ou @lid.", "examples": ["12025550123@s.whatsapp.net"] },
-              "state": { "type": "string", "enum": ["composing", "paused"] }
+              "chat": { "type": "string", "description": "JID individual ou de grupo.", "examples": ["12025550123@s.whatsapp.net"] },
+              "state": { "type": "string", "enum": ["composing", "recording", "paused"] }
             }
           } }
         } },
@@ -671,7 +4902,8 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "sendText",
-        "summary": "Enviar texto em uma sessão WORKING",
+        "summary": "Enviar texto por uma sessão WORKING ou pela sessão Cloud configurada",
+        "description": "Em sessão QR, o cabeçalho opcional If-Match aceita o updated_at da sessão em RFC 3339 entre aspas duplas. Um valor inválido retorna 400. O nome exato da sessão Cloud seleciona a Graph API. Nesse canal, informe um número individual com DDI, com ou sem +, e até 4096 caracteres de texto sem context. A resposta sent e o evento message.sent indicam que a Meta aceitou o envio. A entrega ainda depende de confirmação. As sessões vinculadas por QR exigem o estado WORKING e também aceitam JIDs e context.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
           "type": "object",
           "required": ["to", "text"],
@@ -679,6 +4911,64 @@
             "to": { "$ref": "#/components/schemas/Destination" },
             "text": { "type": "string", "pattern": "\\S" },
             "context": { "$ref": "#/components/schemas/TextMessageContext" }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "412": { "description": "A versão da sessão mudou desde o valor informado em If-Match." },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/text/conditional": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }, { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" }, "description": "updated_at da sessão vinculada em RFC 3339, entre aspas duplas." }],
+      "post": {
+        "operationId": "sendConditionalText",
+        "summary": "Enviar texto pela versão exibida da sessão QR",
+        "description": "Mesmo corpo e parâmetros da rota de envio comum. Retorna 412 se a versão de sessão mudou. Nunca repetir sem a condição.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["to", "text"],
+          "properties": {
+            "to": { "$ref": "#/components/schemas/Destination" },
+            "text": { "type": "string", "pattern": "\\S" },
+            "context": { "$ref": "#/components/schemas/TextMessageContext" }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "412": { "description": "A versão da sessão mudou." },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/text/verified": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendVerifiedText",
+        "summary": "Responder somente pelo aparelho vinculado à mensagem original",
+        "description": "Para respostas em privado, copie owner do campo to do evento recebido. O motor compara o JID completo do aparelho na hora do envio. Em divergência, falha com 409. Não repita na rota comum.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["to", "text", "owner"],
+          "properties": {
+            "to": { "$ref": "#/components/schemas/Destination" },
+            "text": { "type": "string", "pattern": "\\S" },
+            "owner": { "type": "string", "minLength": 1 }
           }
         } } } },
         "responses": {
@@ -705,6 +4995,44 @@
             "type": "object",
             "required": ["to"],
             "properties": { "to": { "type": "string", "examples": ["+12025550123"] } }
+          } }
+        } },
+        "responses": {
+          "200": { "description": "A Meta aceitou o envio. O ID começa com wamid.", "content": {
+            "application/json": { "schema": {
+              "type": "object",
+              "required": ["id", "status"],
+              "properties": {
+                "id": { "type": "string", "examples": ["wamid.TEST"] },
+                "status": { "type": "string", "enum": ["accepted"] }
+              }
+            } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "description": "Falha ou resposta inconclusiva da Graph API (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/template/custom": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
+      "post": {
+        "operationId": "sendTemplate",
+        "summary": "Enviar template aprovado pela sessão Cloud",
+        "description": "Informe name e language, com parâmetros posicionais de texto opcionais no corpo. Não há reenvio automático.",
+        "requestBody": { "required": true, "content": {
+          "application/json": { "schema": {
+            "type": "object",
+            "required": ["to", "name", "language"],
+            "properties": {
+              "to": { "type": "string", "examples": ["+12025550123"] },
+              "name": { "type": "string", "pattern": "^[a-z0-9_]{1,512}$" },
+              "language": { "type": "string", "pattern": "^[a-z]{2,3}(_[A-Z]{2})?$" },
+              "parameters": { "type": "array", "maxItems": 100, "items": { "type": "string", "maxLength": 1024 } }
+            }
           } }
         } },
         "responses": {
@@ -1035,8 +5363,8 @@
       "parameters": [{ "$ref": "#/components/parameters/SessionName" }],
       "post": {
         "operationId": "sendMedia",
-        "summary": "Enviar um arquivo em uma sessão WORKING",
-        "description": "Envie os bytes no corpo. Use JPEG, PNG ou WebP para image, OGG, MPEG, MP4, AAC ou AMR para audio, MP4 ou 3GPP para video e qualquer Content-Type válido para document. Stickers WebP de 512 × 512 aceitam até 100 KiB se estáticos e até 500 KiB se animados. Para kind=sticker, PNG e JPEG de até 4096 × 4096 pixels são convertidos localmente em WebP estático quando FFmpeg com libwebp está disponível.",
+        "summary": "Enviar um arquivo em uma sessão WORKING ou Cloud",
+        "description": "Em sessão QR, o cabeçalho opcional If-Match aceita o updated_at da sessão em RFC 3339 entre aspas duplas. Um valor inválido retorna 400. Envie os bytes no corpo. Na sessão Cloud, use número individual, imagem JPEG ou PNG, áudio, vídeo, documento compatível ou figurinha. O upload precede o envio. A Cloud não aceita view_once, hd, voice, video_note, gif ou pacotes. file_name só vale para documento. No canal vinculado, use JPEG, PNG ou WebP para image, OGG, MPEG, MP4, AAC ou AMR para audio, MP4 ou 3GPP para video e qualquer Content-Type válido para document. Stickers WebP de 512 × 512 aceitam até 100 KiB se estáticos e até 500 KiB se animados. Para kind=sticker, PNG e JPEG de até 4096 × 4096 pixels são convertidos localmente em WebP estático quando FFmpeg com libwebp está disponível.",
         "parameters": [
           { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Destination" } },
           { "name": "kind", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/MediaKind" } },
@@ -1059,6 +5387,46 @@
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "$ref": "#/components/responses/NotFound" },
+          "412": { "description": "A versão da sessão mudou desde o valor informado em If-Match." },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/MediaTooLarge" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "422": { "$ref": "#/components/responses/RecipientNotOnWhatsApp" },
+          "502": { "$ref": "#/components/responses/RemoteFailure" },
+          "503": { "description": "Conversão de figurinha (sticker_encoder_unavailable) ou prévia de vídeo HD (video_encoder_unavailable) indisponível.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "504": { "$ref": "#/components/responses/SendTimeout" }
+        }
+      }
+    },
+    "/sessions/{name}/messages/media/conditional": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionName" }, { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" }, "description": "updated_at da sessão vinculada em RFC 3339, entre aspas duplas." }],
+      "post": {
+        "operationId": "sendConditionalMedia",
+        "summary": "Enviar mídia pela versão exibida da sessão QR",
+        "description": "Mesmo corpo e parâmetros da rota de envio comum. Retorna 412 se a versão de sessão mudou. Nunca repetir sem a condição.",
+        "parameters": [
+          { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/Destination" } },
+          { "name": "kind", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/MediaKind" } },
+          { "name": "view_once", "in": "query", "description": "Solicita visualização única para imagem, vídeo comum ou nota de voz OGG Opus. Incompatível com gif, video_note e file_name. Flags devem ser true ou false. A rota rejeita parâmetros desconhecidos, repetidos ou malformados.", "schema": { "type": "boolean", "default": false } },
+          { "name": "hd", "in": "query", "description": "Associa uma prévia SD ao original. kind=image aceita image/jpeg com lado maior de 1280 a 4096 px e menor de pelo menos 720. kind=video requer video/mp4 faststart isom, H.264 1280 × 720 sem áudio, até 10 s e 300 quadros, e FFmpeg com libx264. Use MIME sem parâmetros. Cada versão respeita o menor limite entre 16 MiB e ZYLPHER_MEDIA_MAX_BYTES. Incompatível com view_once, gif, video_note e file_name. O selo depende do cliente. Confira status na resposta antes de repetir o envio.", "schema": { "type": "boolean", "default": false } },
+          { "name": "caption", "in": "query", "description": "Legenda de imagem, vídeo ou documento.", "schema": { "type": "string", "maxLength": 1024 } },
+          { "name": "file_name", "in": "query", "description": "Nome sugerido do documento, sem barras ou caracteres de controle.", "schema": { "type": "string", "maxLength": 255 } },
+          { "name": "voice", "in": "query", "description": "Use true para nota de voz com kind=audio e Content-Type audio/ogg (Opus).", "schema": { "type": "boolean", "default": false } },
+          { "name": "gif", "in": "query", "description": "Use true para reproduzir um MP4 curto como GIF nativo. Requer kind=video.", "schema": { "type": "boolean", "default": false } },
+          { "name": "video_note", "in": "query", "description": "Use true para enviar um MP4 quadrado como vídeo circular. Requer kind=video e duration_seconds. Não admite gif, caption ou file_name.", "schema": { "type": "boolean", "default": false } },
+          { "name": "duration_seconds", "in": "query", "description": "Duração real, em segundos, exigida somente para video_note=true.", "schema": { "type": "integer", "minimum": 1, "maximum": 60 } },
+          { "name": "pack_name", "in": "query", "description": "Nome exigido para kind=sticker_pack. Envie um ZIP com tray.png de 252 × 252 e de 3 a 30 WebPs de 512 × 512 na raiz. caption pode descrever o pacote.", "schema": { "type": "string", "minLength": 1, "maxLength": 128 } }
+        ],
+        "requestBody": { "required": true, "description": "Arquivo não vazio com até ZYLPHER_MEDIA_MAX_BYTES bytes. Limite local de 16 MiB por padrão, configurável entre 1 byte e 100 MiB para o canal vinculado. O WhatsApp pode impor outros limites.",
+          "content": { "image/jpeg": {}, "image/png": {}, "image/webp": {}, "audio/ogg": {}, "audio/mpeg": {}, "audio/mp4": {},
+            "audio/aac": {}, "audio/amr": {}, "video/mp4": {}, "video/3gpp": {}, "application/zip": {}, "application/octet-stream": {}, "*/*": {} }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/MessageSent" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "412": { "description": "A versão da sessão mudou." },
           "409": { "$ref": "#/components/responses/Conflict" },
           "413": { "$ref": "#/components/responses/MediaTooLarge" },
           "500": { "$ref": "#/components/responses/InternalError" },
@@ -1149,6 +5517,166 @@
       "SendTimeout": { "description": "Prazo de envio excedido (send_timeout).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
     },
     "schemas": {
+      "Channel": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jid",
+          "name",
+          "description",
+          "subscribers",
+          "verified",
+          "state"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*@newsletter$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "subscribers": {
+            "type": "integer"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "mute": {
+            "type": "string"
+          }
+        }
+      },
+      "ChannelReactionCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "emoji",
+          "count"
+        ],
+        "properties": {
+          "emoji": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "ChannelMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "server_id",
+          "timestamp",
+          "views",
+          "forwards",
+          "reactions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          },
+          "views": {
+            "type": "integer"
+          },
+          "forwards": {
+            "type": "integer"
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelReactionCount"
+            }
+          }
+        }
+      },
+      "ChannelPost": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "integer"
+          }
+        }
+      },
+      "Community": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jid",
+          "name",
+          "description",
+          "subgroups"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "subgroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommunityGroup"
+            }
+          }
+        }
+      },
+      "CommunityGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jid",
+          "name",
+          "announcements"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "pattern": "^[0-9]+(-[0-9]+)?@g\\.us$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "announcements": {
+            "type": "boolean"
+          }
+        }
+      },
       "SessionName": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
       "MediaID": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
       "SHA256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -1163,7 +5691,12 @@
         "required": ["jid", "last_message_at"],
         "properties": {
           "jid": { "type": "string", "examples": ["12345@lid"] },
-          "last_message_at": { "type": "string", "format": "date-time" }
+          "last_message_at": { "type": "string", "format": "date-time" },
+          "pinned": { "type": "boolean", "default": false },
+          "archived": { "type": "boolean", "default": false },
+          "muted": { "type": "boolean", "default": false },
+          "unread_at_sync": { "type": "integer", "minimum": 0, "description": "Contagem na sincronização. Não é um contador ao vivo." },
+          "marked_unread_at_sync": { "type": "boolean", "default": false }
         }
       },
       "ReceivedText": {
@@ -1173,7 +5706,10 @@
           "id": { "type": "string" },
           "from": { "type": "string", "description": "JID do remetente." },
           "timestamp": { "type": "string", "format": "date-time" },
-          "text": { "type": "string" }
+          "text": { "type": "string" },
+          "kind": { "type": "string" },
+          "from_me": { "type": "boolean" },
+          "edited": { "type": "boolean" }
         }
       },
       "TextHistoryPage": {
@@ -1214,9 +5750,11 @@
       },
       "CreateGroupRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["name", "participant"],
         "properties": {
           "name": { "type": "string", "minLength": 1, "maxLength": 25, "pattern": "\\S", "description": "Nome do grupo. Espaços no início e no fim são removidos." },
+          "history_sharing": { "type": "string", "enum": ["admin_share","all_member_share"], "default": "all_member_share" },
           "participant": { "type": "string", "description": "JID individual @s.whatsapp.net ou @lid do participante inicial, diferente da conta da sessão." }
         }
       },
@@ -1484,6 +6022,23 @@
         },
         "oneOf": [
           { "properties": { "event": { "const": "message.sent" }, "payload": { "$ref": "#/components/schemas/MessageResult" } } },
+          { "properties": { "event": { "enum": ["message.receipt", "call.status"] }, "payload": {
+            "type": "object", "required": ["id","from","state","timestamp"],
+            "properties": {
+              "id": { "type": "string" }, "from": { "type": "string" }, "chat": { "type": "string" },
+              "state": { "type": "string", "enum": ["delivered","read","played","offered","notice","accepted","rejected","ended"] },
+              "timestamp": { "type": "string", "format": "date-time" }
+            }
+          } } },
+          { "properties": { "event": { "const": "message.status" }, "payload": {
+            "type": "object", "required": ["id","session","to","status","timestamp"],
+            "properties": {
+              "id": { "type": "string" }, "session": { "type": "string" }, "to": { "type": "string" },
+              "status": { "type": "string", "enum": ["sent","delivered","read","played","failed","deleted"] },
+              "timestamp": { "type": "string", "format": "date-time" },
+              "error_codes": { "type": "array", "items": { "type": "integer" } }
+            }
+          } } },
           { "properties": { "event": { "const": "message.received" }, "payload": { "$ref": "#/components/schemas/ReceivedMessage" } } },
           { "properties": { "event": { "const": "status.received" }, "payload": { "$ref": "#/components/schemas/StatusUpdate", "not": { "required": ["text"] } } } },
           { "properties": { "event": { "const": "session.status" }, "payload": { "$ref": "#/components/schemas/Session" } } }

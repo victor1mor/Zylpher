@@ -3,6 +3,7 @@ package domain
 import "errors"
 
 var (
+	ErrPrecondition             = errors.New("session version changed")
 	ErrInvalidInput             = errors.New("invalid input")
 	ErrNotFound                 = errors.New("not found")
 	ErrConflict                 = errors.New("conflict")

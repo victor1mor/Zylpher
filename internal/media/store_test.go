@@ -3,6 +3,7 @@ package media
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -23,6 +24,8 @@ func TestSaveOpenDelete(t *testing.T) {
 	if saved.Size != 4 || saved.SHA256 != hex.EncodeToString(sum[:]) || saved.ID != "3EB0ABC" {
 		t.Fatalf("saved = %#v", saved)
 	}
+	// A lower receive limit after restart must not hide a valid attachment.
+	store = NewStore(store.dir, 3)
 	item, data, err := store.Open("default", "3EB0ABC")
 	if err != nil || string(data) != "foto" || item.MimeType != "image/jpeg" || item.Kind != domain.MediaImage || item.SHA256 != saved.SHA256 {
 		t.Fatalf("open = %#v, %q, %v", item, data, err)
@@ -35,6 +38,39 @@ func TestSaveOpenDelete(t *testing.T) {
 	}
 	if err := store.Delete("default", "3EB0ABC"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second delete = %v", err)
+	}
+}
+
+func TestOpenRejectsCorruptMedia(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir, 1024)
+	saved, err := store.Save("default", domain.ReceivedMedia{ID: "a", Kind: domain.MediaImage}, []byte("foto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		data string
+		size int64
+	}{
+		{"fOto", 4},
+		{"foto+", 4},
+		{"fot", 4},
+		{"foto", 5}, // Correct digest, wrong recorded size.
+	} {
+		saved.Size = tc.size
+		meta, err := json.Marshal(Item{ReceivedMedia: saved})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "default", "a.json"), meta, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "default", "a.bin"), []byte(tc.data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if item, data, err := store.Open("default", "a"); err == nil || data != nil || item != (Item{}) {
+			t.Errorf("open %q with size %d = %+v, %q, %v", tc.data, tc.size, item, data, err)
+		}
 	}
 }
 

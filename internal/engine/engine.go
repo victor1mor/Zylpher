@@ -44,7 +44,8 @@ type Engine interface {
 	InteractWithStatus(ctx context.Context, session domain.Session, request domain.StatusAction) error
 	ListTextHistory(ctx context.Context, session domain.Session, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error)
 	CheckNumber(ctx context.Context, session domain.Session, phone string) (bool, error)
-	MarkRead(ctx context.Context, session domain.Session, chat, id string) error
+	ChangeChat(context.Context, domain.Session, domain.ChatChange) error
+	MarkRead(ctx context.Context, session domain.Session, chat, id, sender string) error
 	SendChatPresence(ctx context.Context, session domain.Session, chat, state string) error
 	SetChatArchived(ctx context.Context, session domain.Session, chat string, archived bool) error
 	SetDisappearingTimer(ctx context.Context, session domain.Session, chat string, seconds uint32) error
