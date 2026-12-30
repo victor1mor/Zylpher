@@ -11,6 +11,24 @@ A [v1.4.0](../entrega-local.md), commit `5d8f7ea`, preservou 100 operações. O 
 - [Distribuição](infra-destinos.md). Uma recusa de conexão controlada reproduziu o padrão de tentativas adicionais sem chamadas extras na aplicação. A correção do encerramento normal evita reapresentar uma entrega que já recebeu confirmação. Uma interrupção abrupta ainda exige deduplicação no consumidor.
 - [Gravação](../desempenho.md#duração-das-gravações-e-sincronização-do-disco-na-v150). Em 4.800 medições com rastreamento, cinco excederam 100 ms. A sincronização em disco concentrou a espera. A pausa de 32 ms e a durabilidade foram mantidas.
 
+## Validação integrada da v1.5.0
+
+No Windows com Go 1.27.4, a suíte comum passou. Na primeira execução
+com `-race`, `TestConnectedAfterStopIsNotWorking` capturou um aviso
+`WORKING`. O login pode retornar antes do aviso inicial. Havia um intervalo
+entre instalar o observador e liberar a conexão em que esse aviso era válido.
+O teste isolado passou doze vezes mesmo antes do ajuste.
+
+O teste agora mantém a trava de publicação nesse intervalo e a libera antes
+de injetar os eventos tardios. Assim, avisos na fila precisam consultar o
+estado após a parada. O código de produção e a janela de 200 ms foram
+preservados. Após o ajuste, passaram doze repetições isoladas e a suíte
+completa com `-race`. Também passaram `go vet`, `go build` dos comandos e
+do cliente, os quatro testes do painel, `scripts/test_benchmark.py`,
+o plano e o autoteste de aparelhos e `git diff --check`.
+A conferência do OpenAPI preservou os 100 métodos, caminhos e
+identificadores anteriores e encontrou 106 métodos públicos gerados.
+
 ## Primeira rodada após a v1.4.0
 
 - [Conversas e privacidade](canal-vinculado.md) com favoritos, listas, alertas, contagem contínua e mensagens fixadas no vínculo local. Corrigida a ordenação quando o webhook fica bloqueado. A consulta de bloqueio, a revogação de QR e a alteração de privacidade passaram com transporte sintético.

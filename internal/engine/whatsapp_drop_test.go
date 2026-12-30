@@ -181,10 +181,15 @@ func TestLoginRightAfterStopCounts(t *testing.T) {
 func TestConnectedAfterStopIsNotWorking(t *testing.T) {
 	w := newFakeServer(t).connect(t)
 	reports := make(chan domain.SessionStatus, 10)
+	// Connect can return while its first report is still queued. Keep it
+	// from legitimately reporting WORKING between installing the listener
+	// and releasing the socket. Queued reports must recheck the state.
+	w.reporting.Lock()
 	w.SetStatusHandler(func(_ context.Context, _ string, status domain.SessionStatus) { reports <- status })
 	w.mu.Lock()
 	cancel := w.releaseSocketLocked()
 	w.mu.Unlock()
+	w.reporting.Unlock()
 	defer cancel()
 	w.handleEvent(&events.Connected{})
 	if status, err := w.Status(t.Context(), domain.Session{}); err != nil || status == domain.SessionWorking {
