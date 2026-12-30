@@ -89,6 +89,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check the panel and offline proof scripts
+        run: |
+          npm ci --prefix panel --ignore-scripts --no-audit --no-fund
+          npm --prefix panel test
+          python3 -B scripts/test_benchmark.py
+          python3 -B scripts/prova_aparelhos.py
+          python3 -B scripts/prova_aparelhos.py --autoteste
+          bash -n scripts/prova_destinos.sh
       - name: Verify release draft lookup
         run: bash .github/scripts/publish-release.test.sh
       - name: Verify versioned release README

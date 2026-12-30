@@ -63,6 +63,7 @@ func TestConfiguredObjectStore(t *testing.T) {
 				"ZYLPHER_S3_ACCESS_KEY_ID": "test-access", "ZYLPHER_S3_SECRET_ACCESS_KEY": "test-secret",
 				"ZYLPHER_S3_SESSION_TOKEN": "token",
 			}
+			checkRemoteMedia(t, env, srv.Client().Transport)
 			path := t.TempDir()
 			get := func(name string) string { return env[name] }
 			asDisk := func() (*Store, error) { return NewConfiguredStore(path, 4, func(string) string { return "" }) }

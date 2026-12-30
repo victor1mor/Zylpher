@@ -8,8 +8,8 @@ usa este catálogo.
 
 | Variável | Efeito |
 | --- | --- |
-| `ZYLPHER_HISTORY_ENABLED=true` | Grava textos recebidos. É o requisito para as demais opções. |
-| `ZYLPHER_HISTORY_EXTENDED=true` | Inclui mensagens próprias, tipos de mídia e de outros formatos, edições de texto e revogações observadas. |
+| `ZYLPHER_HISTORY_ENABLED=true` | Grava textos recebidos, reconhece revogações identificáveis e permite contagem local e fixação. É o requisito para as demais opções. |
+| `ZYLPHER_HISTORY_EXTENDED=true` | Inclui mensagens próprias, tipos de mídia e de outros formatos e edições de texto. |
 | `ZYLPHER_HISTORY_SYNC_ENABLED=true` | Importa os lotes iniciais e recentes recebidos do WhatsApp. Não solicita o arquivo completo da conta. |
 | `ZYLPHER_HISTORY_TTL` | Define a retenção. Use, por exemplo, `720h` para 30 dias. O mínimo ativo é uma hora. Zero desliga o expurgo por idade. |
 
@@ -29,13 +29,22 @@ recebido até que esse campo deixe de aparecer. Repita sempre os mesmos filtros.
 
 - `from` inclui o instante inicial. `to` exclui o instante final. Ambos usam RFC 3339.
 - `search` procura um trecho literal de até 128 caracteres. A busca distingue acentos e maiúsculas. Evite registrar a URL em logs quando houver dados privados.
+- `local_pinned=true` limita a consulta às [mensagens fixadas na Zylpher](conversas.md#preferências-locais-da-zylpher). Combina com busca e período. Cada item fixado traz `local_pinned=true`. O cursor exige os mesmos filtros e a alteração das fixações pode mudar as páginas seguintes.
 - `download=true` baixa a página em `historico.json`. O arquivo inclui o cursor para a próxima página. A consulta usa `Cache-Control: no-store`.
 
 `from_me=true` identifica a conta vinculada. `edited=true` indica uma edição
 aplicada ao texto original. Para itens com `kind`, o campo `text` fica vazio.
-O histórico registra apenas o tipo e os identificadores. Não copia bytes de
+O histórico registra o tipo e os identificadores. Não copia bytes de
 arquivos, legendas, cartões, coordenadas ou opções de enquete. O armazenamento
 de anexos e a apuração de enquetes têm controles próprios.
+
+Uma mídia recebida ao vivo pode trazer `media_id` e `media_sha256` após
+gravação bem-sucedida pelo fluxo de anexos. Baixe o arquivo em
+`GET /sessions/{name}/media/{id}` na mesma sessão e compare o SHA-256 dos
+bytes com `media_sha256` antes de abrir. Um ID reutilizado pode apontar
+para outro conteúdo. O anexo pode vencer antes do histórico. A revogação
+reconhecida limpa o vínculo do item e sua fixação, sem apagar o arquivo
+no armazenamento independente de mídia.
 
 ## Pedir mensagens anteriores
 
@@ -43,6 +52,8 @@ Com histórico e sincronização habilitados, envie um POST sem corpo para
 `/sessions/{name}/chats/{jid}/history/request`. O motor pede ao aparelho
 principal um lote de até 50 mensagens anteriores à mais antiga visível no
 histórico da conversa. O último critério de ordenação é o ID.
+Para evitar pedir dados após uma troca de sessão, envie `If-Match` com
+o valor de `updated_at` entre aspas duplas. Recarregue a sessão se receber 412.
 
 O HTTP 202 informa `request_id`, `limit` e `status=requested`. O aparelho
 ainda pode recusar ou nunca enviar os dados. Consulte o histórico novamente
@@ -67,7 +78,7 @@ com um aparelho físico ainda requer validação.
 
 ## Limites
 
-O histórico ampliado usa a conta, a conversa, o autor e o ID da mensagem.
+O histórico usa a conta, a conversa, o autor e o ID da mensagem.
 A edição exige um registro anterior. A revogação limpa o conteúdo, oculta o
 item e deixa um marcador mesmo que a mensagem ainda não tenha chegado.
 Enquanto retido, o marcador impede que o recebimento ou a sincronização

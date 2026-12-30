@@ -18,6 +18,34 @@ type ContactProfile struct {
 	PictureID    string `json:"picture_id,omitempty"`
 }
 
+type BusinessProfile struct {
+	JID        string             `json:"jid"`
+	Address    string             `json:"address,omitempty"`
+	Email      string             `json:"email,omitempty"`
+	TimeZone   string             `json:"time_zone,omitempty"`
+	Categories []BusinessCategory `json:"categories,omitempty"`
+	Hours      []BusinessHours    `json:"hours,omitempty"`
+}
+
+type BusinessCategory struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type BusinessHours struct {
+	Day   string `json:"day"`
+	Mode  string `json:"mode"`
+	Open  string `json:"open,omitempty"`
+	Close string `json:"close,omitempty"`
+}
+
+type BusinessLink struct {
+	JID          string `json:"jid"`
+	Name         string `json:"name,omitempty"`
+	VerifiedName string `json:"verified_name,omitempty"`
+	Draft        string `json:"draft,omitempty"`
+}
+
 type ContactAvatar struct {
 	ID  string `json:"id"`
 	URL string `json:"url"`

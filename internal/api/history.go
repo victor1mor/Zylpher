@@ -39,9 +39,15 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(query["cursor"]) > 1 || (query.Has("download") && (len(query["download"]) != 1 || (query.Get("download") != "true" && query.Get("download") != "false"))) {
+	if err != nil || len(query["cursor"]) > 1 {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
+	}
+	for _, flag := range []string{"download", "local_pinned"} {
+		if query.Has(flag) && (len(query[flag]) != 1 || (query.Get(flag) != "true" && query.Get(flag) != "false")) {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
 	}
 	from, err := parseHistoryBound(query["from"])
 	if err != nil {
@@ -58,7 +64,7 @@ func (s *Server) handleListTextHistory(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
-	period := domain.TextHistoryPeriod{FromMS: from, ToMS: to, Search: search}
+	period := domain.TextHistoryPeriod{FromMS: from, ToMS: to, Search: search, LocalPinned: query.Get("local_pinned") == "true"}
 	session, err := s.sessions.Get(ctx, r.PathValue("name"))
 	if err != nil {
 		writeDomainError(w, err)
@@ -120,7 +126,7 @@ func parseTextHistoryCursor(value, session, chat string, period domain.TextHisto
 	var cursor textHistoryCursor
 	raw, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil || json.Unmarshal(raw, &cursor) != nil ||
-		cursor.Session != session || cursor.Chat != chat || cursor.Search != period.Search ||
+		cursor.Session != session || cursor.Chat != chat || cursor.Search != period.Search || cursor.LocalPinned != period.LocalPinned ||
 		!sameHistoryBound(cursor.FromMS, period.FromMS) || !sameHistoryBound(cursor.ToMS, period.ToMS) ||
 		cursor.Timestamp.IsZero() || cursor.From == "" || cursor.ID == "" {
 		return nil, domain.ErrInvalidInput

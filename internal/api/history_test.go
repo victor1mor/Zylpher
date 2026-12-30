@@ -45,6 +45,12 @@ func TestTextHistoryRoute(t *testing.T) {
 	}
 	_, err = sdk.ListTextHistory(ctx, "default", "9876@g.us", client.ListTextHistoryParams{Cursor: *first.NextCursor, Search: "first"})
 	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
+	pinned, err := sdk.ListTextHistory(ctx, "default", "9876@g.us", client.ListTextHistoryParams{LocalPinned: true})
+	if err != nil || len(pinned.Items) != 1 || pinned.Items[0].LocalPinned == nil || !*pinned.Items[0].LocalPinned || pinned.NextCursor == nil {
+		t.Fatalf("pinned page = %+v, err = %v", pinned, err)
+	}
+	_, err = sdk.ListTextHistory(ctx, "default", "9876@g.us", client.ListTextHistoryParams{Cursor: *pinned.NextCursor})
+	requireClientError(t, err, http.StatusBadRequest, "invalid_input")
 	const oldFormat = `{"session":"default","chat":"9876@g.us","timestamp":"1970-01-01T00:00:12.345Z","from":"1234@lid","id":"first"}`
 	oldCursor := base64.RawURLEncoding.EncodeToString([]byte(oldFormat))
 	for _, cursor := range []string{*first.NextCursor, oldCursor} {
@@ -109,6 +115,8 @@ func TestTextHistoryRoute(t *testing.T) {
 		{target, 401, "unauthorized"},
 		{target + "?download=yes", 400, "invalid_input"},
 		{target + "?download=true&download=false", 400, "invalid_input"},
+		{target + "?local_pinned=yes", 400, "invalid_input"},
+		{target + "?local_pinned=true&local_pinned=false", 400, "invalid_input"},
 		{target + "?cursor=invalid", 400, "invalid_input"},
 		{target + "?cursor=", 400, "invalid_input"},
 		{target + suffix + "&cursor=other", 400, "invalid_input"},
@@ -162,7 +170,7 @@ func (e historyTestEngine) ListTextHistory(_ context.Context, _ domain.Session, 
 			if period.FromMS != nil && *period.FromMS == 12340 && period.ToMS != nil && *period.ToMS == 12350 {
 				body = "first text within period"
 			}
-			return []domain.ReceivedText{{TextHistoryPosition: e.boundary, Text: body}}, &e.boundary, nil
+			return []domain.ReceivedText{{TextHistoryPosition: e.boundary, Text: body, LocalPinned: period.LocalPinned}}, &e.boundary, nil
 		}
 		if *after == e.boundary {
 			position := domain.TextHistoryPosition{Timestamp: e.boundary.Timestamp.Add(-time.Millisecond), From: "5678@lid", ID: "second"}

@@ -106,7 +106,10 @@ minutos. Reiniciar preserva os eventos e o próximo prazo. Eventos novos
 podem chegar antes de eventos em repetição.
 
 O recebimento pelo broker não garante processamento pelo consumidor.
-Uma interrupção entre a confirmação e a remoção no SQLite pode causar
+No encerramento normal, se o destino confirmou o recebimento, o entregador
+tem até cinco segundos para remover a cópia no SQLite, mesmo após o sinal de
+parada. Sem confirmação, o evento permanece na fila para a próxima execução.
+Uma queda abrupta ou falha de gravação após a confirmação ainda pode levar a
 repetição. O consumidor deve tolerá-la. O campo `id` isolado não distingue
 todas as mudanças de estado de uma mesma sessão.
 
@@ -143,8 +146,68 @@ valores `socket.io`, `rabbitmq`, `sqs` e `kafka`.
 | `zylpher_destination_retries_total` | Novas tentativas neste processo. |
 | `zylpher_destination_oldest_pending_age_seconds` | Idade da pendência mais antiga. |
 
+Uma tentativa começa antes de o servidor receber a mensagem. Uma falha de
+conexão TLS já conta como falha de entrega. A [prova de recuperação](provas/infra-destinos.md)
+compara os contadores da fila com o número de chamadas que chegaram ao servidor.
+
 Execute a suíte local com `go test -mod=readonly -count=1 -race ./internal/webhook`.
 Ela usa receptores locais TLS, uma contraparte AMQP de teste e um cluster
 Kafka em memória. Cobre falha de gravação durante a distribuição, recusa
 de autenticação e de confirmação, falta de rota, interrupção de broker,
 erro HTTP 503 e repetição. Esses testes não usam contas nem filas externas.
+
+### RabbitMQ e Kafka em processos reais
+
+A [prova de recuperação](provas/infra-destinos.md) usa um SQLite temporário
+e uma rede privada com apenas o loopback. No Linux ou WSL, use Bash, Go,
+OpenSSL, iproute2, util-linux com namespaces de usuário habilitados, Erlang
+com `epmd` no PATH e Java 21. Indique os diretórios absolutos das duas
+distribuições. O roteiro usa os executáveis `sbin/rabbitmq-server` e
+`bin/kafka-server-start.sh`. Não informe endereços de serviços existentes.
+Execute como usuário comum. O repositório mantém o script em formato LF, inclusive no checkout pelo Windows.
+
+```sh
+export RABBITMQ_HOME=/caminho/absoluto/rabbitmq_server-3.12.1
+export KAFKA_HOME=/caminho/absoluto/kafka_2.13-4.2.2
+(
+  set -eu
+  dir=$(mktemp -d)
+  trap 'rm -f "$dir/webhook.test" && rmdir "$dir"' EXIT
+  go test -mod=readonly -c -o "$dir/webhook.test" ./internal/webhook
+  unshare -Urnmpf --mount-proc bash scripts/prova_destinos.sh "$dir/webhook.test"
+)
+```
+
+O primeiro processo precisa registrar uma falha e uma pendência em cada
+destino. O segundo reabre o mesmo banco e confirma uma nova tentativa por
+destino, zero pendências e um evento idêntico em cada consumidor.
+O script gera certificado e senha descartáveis. Ao sair, o namespace
+encerra os processos e o volume em memória é desmontado.
+
+### Fila de teste na AWS
+
+O ensaio local usa HTTPS em loopback e credenciais fictícias.
+
+```sh
+go test -mod=readonly -count=1 -v -run '^TestLocalSQSRecovery$' ./internal/webhook
+```
+
+O comando seguinte faz chamadas reais e pode gerar cobrança. Use uma conta
+de teste em região comercial, com `ZYLPHER_TEST_SQS_ACCOUNT_ID` de 12
+dígitos, `ZYLPHER_SQS_REGION` e as credenciais SQS da tabela acima.
+Prefira credenciais temporárias com token. Restrinja `sqs:CreateQueue`,
+`sqs:SendMessage`, `sqs:ReceiveMessage`, `sqs:DeleteMessage` e
+`sqs:DeleteQueue` às filas `zylpher-test-*.fifo` dessa conta e região.
+O ensaio ignora `ZYLPHER_SQS_QUEUE_URL` e gera um nome aleatório.
+
+```sh
+go test -mod=readonly -count=1 -v -run '^TestLiveAWSSQS$' ./internal/webhook -args -zylpher-live-sqs
+```
+
+A primeira tentativa ocorre antes de criar a fila. O teste exige uma
+pendência no SQLite. Ele cria a FIFO, reabre o banco e exige uma nova
+tentativa, zero pendências e o mesmo JSON recebido. Ao final, confirma a
+mensagem e solicita a exclusão da fila temporária. Se ocorrer interrupção,
+confira na conta de teste se restou uma fila desta execução.
+Registre apenas data, região, resultado e contagem. `SKIP` mantém a
+validação em aberto.

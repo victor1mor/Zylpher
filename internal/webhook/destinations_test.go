@@ -7,11 +7,13 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,15 +37,37 @@ func testDestinationCA(t *testing.T, server *httptest.Server) string {
 }
 
 func TestConfiguredFanout(t *testing.T) {
+	checkConfiguredFanout(t, false)
+}
+
+func TestConfiguredFanoutTLSFailure(t *testing.T) {
+	checkConfiguredFanout(t, true)
+}
+
+func checkConfiguredFanout(t *testing.T, rejectTLS bool) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
+	var tlsStarted, tlsFinished, tlsFailed atomic.Int32
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		TLSHandshakeStart: func() { tlsStarted.Add(1) },
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			tlsFinished.Add(1)
+			if err != nil {
+				tlsFailed.Add(1)
+			}
+		},
+	})
+	defer func() {
+		t.Logf("TLS started=%d finished=%d failed=%d", tlsStarted.Load(), tlsFinished.Load(), tlsFailed.Load())
+	}()
 	event := domain.WebhookEvent{ID: "evt-1", Session: "work", Event: "message.received", Payload: "oi"}
 	body, err := json.Marshal(event)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var httpCalls, socketCalls, sqsCalls atomic.Int32
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/webhook":
 			got, err := io.ReadAll(r.Body)
@@ -94,6 +118,17 @@ func TestConfiguredFanout(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
+	var offline atomic.Bool
+	if rejectTLS {
+		offline.Store(true)
+		server.TLS = &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
+			if offline.Load() {
+				return nil, errors.New("simulated TLS outage")
+			}
+			return nil, nil
+		}}
+	}
+	server.StartTLS()
 	defer server.Close()
 	env := map[string]string{
 		"ZYLPHER_DESTINATIONS_CA_FILE": testDestinationCA(t, server),
@@ -130,10 +165,31 @@ func TestConfiguredFanout(t *testing.T) {
 	if m, err := d.DestinationMetrics(ctx); err != nil || len(m) != 2 || m["socket.io"].Pending != 1 || m["sqs"].Pending != 1 {
 		t.Fatalf("after fanout: %+v, err = %v", m, err)
 	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	wantSocket, wantSQS := QueueMetrics{}, QueueMetrics{Retries: 1, DeliveryFailures: 1}
+	if rejectTLS {
+		// Fail both transports before an HTTP handler can see the event.
+		for name, target := range d.targets {
+			if _, err := target.deliverNext(ctx, log); err != nil {
+				t.Fatal(err)
+			}
+			m, err := target.Metrics(ctx)
+			if err != nil || m.Pending != 1 || m.DeliveryFailures != 1 || m.Retries != 0 ||
+				socketCalls.Load() != 0 || sqsCalls.Load() != 0 {
+				t.Fatalf("%s after TLS failure: %+v, err = %v", name, m, err)
+			}
+		}
+		if tlsFailed.Load() != 2 {
+			t.Fatalf("expected two TLS failures, got %d", tlsFailed.Load())
+		}
+		offline.Store(false)
+		wantSocket = QueueMetrics{Retries: 1, DeliveryFailures: 1}
+		wantSQS = QueueMetrics{Retries: 2, DeliveryFailures: 2}
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		d.Run(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		d.Run(ctx, log)
 	}()
 	defer func() { cancel(); <-done }()
 	for {
@@ -146,7 +202,7 @@ func TestConfiguredFanout(t *testing.T) {
 			t.Fatal(err)
 		}
 		if h.Pending == 0 && m["socket.io"].Pending == 0 && m["sqs"].Pending == 0 {
-			if h != (QueueMetrics{}) || m["socket.io"] != (QueueMetrics{}) || m["sqs"] != (QueueMetrics{Retries: 1, DeliveryFailures: 1}) ||
+			if h != (QueueMetrics{}) || m["socket.io"] != wantSocket || m["sqs"] != wantSQS ||
 				httpCalls.Load() != 1 || socketCalls.Load() != 1 || sqsCalls.Load() != 2 {
 				t.Fatalf("HTTP = %+v, destinations = %+v, calls = %d/%d/%d", h, m, httpCalls.Load(), socketCalls.Load(), sqsCalls.Load())
 			}

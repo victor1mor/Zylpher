@@ -7,9 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"go.mau.fi/whatsmeow/types"
 
+	"github.com/victor1mor/Zylpher/client"
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"github.com/victor1mor/Zylpher/internal/engine"
 )
@@ -49,16 +51,43 @@ func (p contactTestProvider) ContactTools(session domain.Session) (engine.Contac
 type contactTestTools struct {
 	name, about string
 	seconds     int
+	changes     int
 }
 
 func (c *contactTestTools) Details(_ context.Context, jid types.JID) (domain.ContactDetails, error) {
 	return domain.ContactDetails{JID: jid.String(), FullName: "Example"}, nil
+}
+func (c *contactTestTools) Blocked(_ context.Context, jid types.JID) (bool, error) {
+	return jid.String() == "123@lid", nil
+}
+func (c *contactTestTools) RevokeQR(context.Context) (string, error) {
+	c.changes++
+	return "https://wa.me/qr/newExample", nil
+}
+func (c *contactTestTools) SetPrivacy(_ context.Context, field, value string) error {
+	c.changes++
+	if field != "read_receipts" || value != "none" {
+		return domain.ErrInvalidInput
+	}
+	return nil
 }
 func (c *contactTestTools) Profile(_ context.Context, jid types.JID) (domain.ContactProfile, error) {
 	if jid.IsEmpty() {
 		jid = types.NewJID("321", types.HiddenUserServer)
 	}
 	return domain.ContactProfile{JID: jid.String(), About: c.about, PushName: c.name}, nil
+}
+func (c *contactTestTools) BusinessProfile(_ context.Context, jid types.JID) (domain.BusinessProfile, error) {
+	if jid.IsEmpty() {
+		return domain.BusinessProfile{JID: "456@lid", Address: "selfExample"}, nil
+	}
+	return domain.BusinessProfile{JID: jid.String()}, nil
+}
+func (c *contactTestTools) ResolveBusinessLink(_ context.Context, link string) (domain.BusinessLink, error) {
+	if link != "https://wa.me/message/privateExample" {
+		return domain.BusinessLink{}, domain.ErrInvalidInput
+	}
+	return domain.BusinessLink{JID: "123@lid", Draft: "draftExample"}, nil
 }
 func (c *contactTestTools) Avatar(_ context.Context, jid types.JID) (domain.ContactAvatar, error) {
 	if !jid.IsEmpty() {
@@ -98,10 +127,20 @@ func TestContactToolsHTTP(t *testing.T) {
 	}{
 		{"GET", "contacts/123@lid", "", 200, "Example"},
 		{"GET", "contacts/123@g.us", "", 400, "invalid_input"},
+		{"GET", "contacts/123@g.us/blocked", "", 400, "invalid_input"},
+		{"GET", "contacts/123@lid/blocked", "", 200, `{"blocked":true}`},
+		{"GET", "contacts/321@lid/blocked", "", 200, `{"blocked":false}`},
 		{"GET", "contacts/123@lid/profile", "", 200, "123@lid"},
+		{"GET", "contacts/123@lid/business", "", 200, "123@lid"},
+		{"GET", "contacts/123@g.us/business", "", 400, "invalid_input"},
+		{"GET", "profile/business", "", 200, "selfExample"},
+		{"POST", "contacts/business/resolve", `{"link":"https://wa.me/message/privateExample"}`, 200, "draftExample"},
+		{"POST", "contacts/business/resolve", `{"link":"secretExample","to":"other"}`, 400, "invalid_input"},
 		{"GET", "contacts/123@lid/avatar", "", 403, "contact_forbidden"},
 		{"GET", "profile/avatar", "", 200, "photo"},
 		{"GET", "profile/qr", "", 200, "privateExample"},
+		{"POST", "profile/qr/revoke", "", 400, "invalid_input"},
+		{"PATCH", "privacy", `{"setting":"read_receipts","value":"none"}`, 400, "invalid_input"},
 		{"POST", "contacts/qr/resolve", `{"link":"https://wa.me/qr/privateExample"}`, 200, "123@lid"},
 		{"POST", "contacts/qr/resolve", `{"link":"secretExample"}`, 502, "remote_failure"},
 		{"GET", "privacy", "", 200, `"read_receipts":"none"`},
@@ -119,5 +158,45 @@ func TestContactToolsHTTP(t *testing.T) {
 	}
 	if provider.tools.name != "privateName" || provider.tools.seconds != 86400 || strings.Contains(logs.String(), "secretExample") || strings.Contains(logs.String(), "private") {
 		t.Fatal("profile update or privacy mismatch")
+	}
+}
+
+func TestContactPrivacyCondition(t *testing.T) {
+	provider := contactTestProvider{engine.NewFake(), &contactTestTools{}}
+	router := NewRouter(nil, nil, provider, nil)
+	doJSON[domain.Session](t, router, "POST", "/sessions", `{"name":"dir"}`, 201)
+	active := doJSON[domain.Session](t, router, "POST", "/sessions/dir/start", "", 200)
+	server := httptest.NewServer(RequireAPIKey(router, "key"))
+	defer server.Close()
+	sdk, err := client.New(server.URL, "key", server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if profile, err := sdk.GetContactBusinessProfile(ctx, "dir", "123@lid"); err != nil || profile.Jid != "123@lid" {
+		t.Fatalf("contact business profile: %v", err)
+	}
+	if profile, err := sdk.GetBusinessProfile(ctx, "dir"); err != nil || profile.Address == nil || *profile.Address != "selfExample" {
+		t.Fatalf("own business profile: %v", err)
+	}
+	link, err := sdk.ResolveBusinessLink(ctx, "dir", client.ResolveBusinessLinkRequest{Link: "https://wa.me/message/privateExample"})
+	if err != nil || link.Draft == nil || *link.Draft != "draftExample" {
+		t.Fatalf("business link: %v", err)
+	}
+	tag := `"` + active.UpdatedAt.Format(time.RFC3339Nano) + `"`
+	const stale = `"2000-01-01T00:00:00Z"`
+	change := client.SetPrivacySettingRequest{Setting: "read_receipts", Value: "none"}
+	_, err = sdk.SetPrivacySetting(ctx, "dir", stale, change)
+	requireClientError(t, err, 412, "session_changed")
+	_, err = sdk.RevokeContactQR(ctx, "dir", stale)
+	requireClientError(t, err, 412, "session_changed")
+	if provider.tools.changes != 0 {
+		t.Fatal("stale session reached the provider")
+	}
+	if got, err := sdk.SetPrivacySetting(ctx, "dir", tag, change); err != nil || got.Setting != change.Setting || got.Value != change.Value {
+		t.Fatalf("privacy=%+v err=%v", got, err)
+	}
+	if got, err := sdk.RevokeContactQR(ctx, "dir", tag); err != nil || got.Link != "https://wa.me/qr/newExample" || provider.tools.changes != 2 {
+		t.Fatalf("QR rotation failed: %v", err)
 	}
 }

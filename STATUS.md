@@ -2,7 +2,9 @@
 
 Atualizado em 2026-12-30.
 
-A [v1.4.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0) inclui 100 operações autenticadas, painel pelo navegador e integrações opcionais. Veja as [provas e pendências](docs/entrega-local.md) e o [roadmap](ROADMAP.md).
+A [v1.5.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.5.0) reúne 106 operações em 91 caminhos, cliente Go, painel Aurea e integrações opcionais. Veja [as alterações](CHANGELOG.md), [as provas](docs/provas/validacao-local.md) e o [roadmap](ROADMAP.md).
+
+Ainda faltam as provas da Cloud com remetente liberado, de duas contas em aparelhos, de integrações com retorno real e de SQS e S3 na AWS. A [matriz](docs/provas/aparelhos.md#conferência-por-linha) detalha as limitações do cliente vinculado e os critérios de aceite.
 
 ## Portas
 

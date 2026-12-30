@@ -62,8 +62,10 @@ type ChannelReactionCount struct {
 }
 
 type ChannelMessage struct {
+	Caption   *string                `json:"caption,omitempty"`
 	Forwards  int64                  `json:"forwards"`
 	ID        *string                `json:"id,omitempty"`
+	MediaKind *string                `json:"media_kind,omitempty"`
 	Reactions []ChannelReactionCount `json:"reactions"`
 	ServerID  int64                  `json:"server_id"`
 	Text      *string                `json:"text,omitempty"`
@@ -102,6 +104,10 @@ type Chat struct {
 	Archived           *bool     `json:"archived,omitempty"`
 	Jid                string    `json:"jid"`
 	LastMessageAt      time.Time `json:"last_message_at"`
+	LocalAlert         *bool     `json:"local_alert,omitempty"`
+	LocalFavorite      *bool     `json:"local_favorite,omitempty"`
+	LocalLists         *[]string `json:"local_lists,omitempty"`
+	LocalUnreadCount   *int64    `json:"local_unread_count,omitempty"`
 	MarkedUnreadAtSync *bool     `json:"marked_unread_at_sync,omitempty"`
 	Muted              *bool     `json:"muted,omitempty"`
 	Pinned             *bool     `json:"pinned,omitempty"`
@@ -123,6 +129,7 @@ type ChangeChatRequest struct {
 	Chat    string  `json:"chat"`
 	Enabled bool    `json:"enabled"`
 	ID      *string `json:"id,omitempty"`
+	List    *string `json:"list,omitempty"`
 	Sender  *string `json:"sender,omitempty"`
 }
 
@@ -133,21 +140,25 @@ type RequestHistoryResponse struct {
 }
 
 type ListTextHistoryParams struct {
-	Download bool
-	Search   string
-	Cursor   string
-	From     string
-	To       string
+	Download    bool
+	LocalPinned bool
+	Search      string
+	Cursor      string
+	From        string
+	To          string
 }
 
 type ReceivedText struct {
-	Edited    *bool     `json:"edited,omitempty"`
-	From      string    `json:"from"`
-	FromMe    *bool     `json:"from_me,omitempty"`
-	ID        string    `json:"id"`
-	Kind      *string   `json:"kind,omitempty"`
-	Text      string    `json:"text"`
-	Timestamp time.Time `json:"timestamp"`
+	Edited      *bool     `json:"edited,omitempty"`
+	From        string    `json:"from"`
+	FromMe      *bool     `json:"from_me,omitempty"`
+	ID          string    `json:"id"`
+	Kind        *string   `json:"kind,omitempty"`
+	LocalPinned *bool     `json:"local_pinned,omitempty"`
+	MediaID     *string   `json:"media_id,omitempty"`
+	MediaSha256 *string   `json:"media_sha256,omitempty"`
+	Text        string    `json:"text"`
+	Timestamp   time.Time `json:"timestamp"`
 }
 
 type TextHistoryPage struct {
@@ -189,10 +200,11 @@ type CommunityGroup struct {
 }
 
 type Community struct {
-	Description string           `json:"description"`
-	Jid         string           `json:"jid"`
-	Name        string           `json:"name"`
-	Subgroups   []CommunityGroup `json:"subgroups"`
+	AdminConfirmed bool             `json:"admin_confirmed"`
+	Description    string           `json:"description"`
+	Jid            string           `json:"jid"`
+	Name           string           `json:"name"`
+	Subgroups      []CommunityGroup `json:"subgroups"`
 }
 
 type CreateCommunityGroupRequest struct {
@@ -202,6 +214,17 @@ type CreateCommunityGroupRequest struct {
 type Contact struct {
 	Jid  string  `json:"jid"`
 	Name *string `json:"name,omitempty"`
+}
+
+type ResolveBusinessLinkRequest struct {
+	Link string `json:"link"`
+}
+
+type BusinessLink struct {
+	Draft        *string `json:"draft,omitempty"`
+	Jid          string  `json:"jid"`
+	Name         *string `json:"name,omitempty"`
+	VerifiedName *string `json:"verified_name,omitempty"`
 }
 
 type ResolveContactQRRequest struct {
@@ -226,6 +249,31 @@ type GetContactResponse struct {
 type GetContactAvatarResponse struct {
 	ID  string `json:"id"`
 	Url string `json:"url"`
+}
+
+type IsContactBlockedResponse struct {
+	Blocked bool `json:"blocked"`
+}
+
+type BusinessProfileCategories struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type BusinessProfileHours struct {
+	Close *string `json:"close,omitempty"`
+	Day   string  `json:"day"`
+	Mode  string  `json:"mode"`
+	Open  *string `json:"open,omitempty"`
+}
+
+type BusinessProfile struct {
+	Address    *string                      `json:"address,omitempty"`
+	Categories *[]BusinessProfileCategories `json:"categories,omitempty"`
+	Email      *string                      `json:"email,omitempty"`
+	Hours      *[]BusinessProfileHours      `json:"hours,omitempty"`
+	Jid        string                       `json:"jid"`
+	TimeZone   *string                      `json:"time_zone,omitempty"`
 }
 
 type GetContactProfileResponse struct {
@@ -536,6 +584,16 @@ type GetPrivacySettingsResponse struct {
 	Stickers     *string `json:"stickers,omitempty"`
 }
 
+type SetPrivacySettingRequest struct {
+	Setting string `json:"setting"`
+	Value   string `json:"value"`
+}
+
+type SetPrivacySettingResponse struct {
+	Setting string `json:"setting"`
+	Value   string `json:"value"`
+}
+
 type GetOwnProfileResponse struct {
 	About        *string `json:"about,omitempty"`
 	Jid          string  `json:"jid"`
@@ -559,6 +617,10 @@ type SetOwnProfileNameRequest struct {
 }
 
 type GetContactQRResponse struct {
+	Link string `json:"link"`
+}
+
+type RevokeContactQRResponse struct {
 	Link string `json:"link"`
 }
 
@@ -739,11 +801,14 @@ func (c *Client) RequestHistory(ctx context.Context, name string, jid string) (R
 	return readJSON[RequestHistoryResponse](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/chats/%s/history/request", url.PathEscape(name), url.PathEscape(jid)), 202, requestOptions{}))
 }
 
-// ListTextHistory Consultar textos recebidos em uma conversa.
+// ListTextHistory Consultar o histórico local de uma conversa.
 func (c *Client) ListTextHistory(ctx context.Context, name string, jid string, params ListTextHistoryParams) (TextHistoryPage, error) {
 	query := url.Values{}
 	if params.Download {
 		query.Set("download", fmt.Sprint(params.Download))
+	}
+	if params.LocalPinned {
+		query.Set("local_pinned", fmt.Sprint(params.LocalPinned))
 	}
 	if params.Search != "" {
 		query.Set("search", params.Search)
@@ -805,6 +870,11 @@ func (c *Client) ListContacts(ctx context.Context, name string) ([]Contact, erro
 	return readJSON[[]Contact](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts", url.PathEscape(name)), 200, requestOptions{}))
 }
 
+// ResolveBusinessLink Consultar um link comercial sem enviar o rascunho.
+func (c *Client) ResolveBusinessLink(ctx context.Context, name string, body ResolveBusinessLinkRequest) (BusinessLink, error) {
+	return writeJSON[BusinessLink](ctx, c, "POST", fmt.Sprintf("/sessions/%s/contacts/business/resolve", url.PathEscape(name)), 200, body)
+}
+
 // ResolveContactQR Resolver o link de um QR de contato.
 func (c *Client) ResolveContactQR(ctx context.Context, name string, body ResolveContactQRRequest) (Contact, error) {
 	return writeJSON[Contact](ctx, c, "POST", fmt.Sprintf("/sessions/%s/contacts/qr/resolve", url.PathEscape(name)), 200, body)
@@ -823,6 +893,16 @@ func (c *Client) GetContact(ctx context.Context, name string, jid string) (GetCo
 // GetContactAvatar Obter endereço da foto de um contato.
 func (c *Client) GetContactAvatar(ctx context.Context, name string, jid string) (GetContactAvatarResponse, error) {
 	return readJSON[GetContactAvatarResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts/%s/avatar", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// IsContactBlocked Consultar se a sessão bloqueou um contato individual.
+func (c *Client) IsContactBlocked(ctx context.Context, name string, jid string) (IsContactBlockedResponse, error) {
+	return readJSON[IsContactBlockedResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts/%s/blocked", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
+}
+
+// GetContactBusinessProfile Consultar o perfil comercial de um contato.
+func (c *Client) GetContactBusinessProfile(ctx context.Context, name string, jid string) (BusinessProfile, error) {
+	return readJSON[BusinessProfile](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/contacts/%s/business", url.PathEscape(name), url.PathEscape(jid)), 200, requestOptions{}))
 }
 
 // GetContactProfile Consultar perfil público de um contato.
@@ -1122,6 +1202,11 @@ func (c *Client) GetPrivacySettings(ctx context.Context, name string) (GetPrivac
 	return readJSON[GetPrivacySettingsResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/privacy", url.PathEscape(name)), 200, requestOptions{}))
 }
 
+// SetPrivacySetting Alterar uma opção de privacidade do vínculo e confirmar por releitura.
+func (c *Client) SetPrivacySetting(ctx context.Context, name string, ifMatch string, body SetPrivacySettingRequest) (SetPrivacySettingResponse, error) {
+	return writeJSON[SetPrivacySettingResponse](ctx, c, "PATCH", fmt.Sprintf("/sessions/%s/privacy", url.PathEscape(name)), 200, body, ifMatch)
+}
+
 // GetOwnProfile Consultar o perfil da sessão.
 func (c *Client) GetOwnProfile(ctx context.Context, name string) (GetOwnProfileResponse, error) {
 	return readJSON[GetOwnProfileResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile", url.PathEscape(name)), 200, requestOptions{}))
@@ -1137,6 +1222,11 @@ func (c *Client) GetOwnAvatar(ctx context.Context, name string) (GetOwnAvatarRes
 	return readJSON[GetOwnAvatarResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile/avatar", url.PathEscape(name)), 200, requestOptions{}))
 }
 
+// GetBusinessProfile Consultar o perfil comercial da própria sessão.
+func (c *Client) GetBusinessProfile(ctx context.Context, name string) (BusinessProfile, error) {
+	return readJSON[BusinessProfile](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile/business", url.PathEscape(name)), 200, requestOptions{}))
+}
+
 // SetOwnProfileName Alterar o nome do perfil próprio.
 func (c *Client) SetOwnProfileName(ctx context.Context, name string, body SetOwnProfileNameRequest) error {
 	return closeResponse(c.requestJSON(ctx, "PATCH", fmt.Sprintf("/sessions/%s/profile/name", url.PathEscape(name)), 204, body))
@@ -1145,6 +1235,11 @@ func (c *Client) SetOwnProfileName(ctx context.Context, name string, body SetOwn
 // GetContactQR Obter o link do QR de contato da sessão.
 func (c *Client) GetContactQR(ctx context.Context, name string) (GetContactQRResponse, error) {
 	return readJSON[GetContactQRResponse](c.request(ctx, "GET", fmt.Sprintf("/sessions/%s/profile/qr", url.PathEscape(name)), 200, requestOptions{}))
+}
+
+// RevokeContactQR Revogar o QR de contato e obter o novo link.
+func (c *Client) RevokeContactQR(ctx context.Context, name string, ifMatch string) (RevokeContactQRResponse, error) {
+	return readJSON[RevokeContactQRResponse](c.request(ctx, "POST", fmt.Sprintf("/sessions/%s/profile/qr/revoke", url.PathEscape(name)), 200, requestOptions{ifMatch: ifMatch}))
 }
 
 // GetSessionQR Consultar o QR textual do pareamento.

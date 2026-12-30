@@ -186,15 +186,31 @@ func (s social) ChannelMessages(ctx context.Context, jid types.JID, count, curso
 			return nil, domain.ErrRemoteFailure
 		}
 		item := domain.ChannelMessage{ID: row.MessageID, ServerID: row.MessageServerID, Timestamp: row.Timestamp.UTC(), Type: row.Type, Views: row.ViewsCount, Forwards: row.ForwardsCount, Reactions: []domain.ChannelReactionCount{}}
-		if row.Message != nil {
-			item.Text = receivedTextBody(row.Message)
-		}
+		item.Text, item.MediaKind, item.Caption = channelContent(row.Message)
 		for _, emoji := range slices.Sorted(maps.Keys(row.ReactionCounts)) {
 			item.Reactions = append(item.Reactions, domain.ChannelReactionCount{Emoji: emoji, Count: row.ReactionCounts[emoji]})
 		}
 		result = append(result, item)
 	}
 	return result, nil
+}
+
+// Only expose visible text and captions. Never follow download references or quoted messages.
+func channelContent(msg *waE2E.Message) (string, domain.MediaKind, string) {
+	if protectedMessage(msg) || msg.GetSpoilerMessage() != nil {
+		return "", "", ""
+	}
+	if wrapper := msg.GetDocumentWithCaptionMessage(); wrapper != nil {
+		doc := wrapper.GetMessage()
+		if protectedMessage(doc) || doc.GetSpoilerMessage() != nil || doc.GetDocumentMessage() == nil {
+			return "", "", ""
+		}
+		return "", domain.MediaDocument, doc.GetDocumentMessage().GetCaption()
+	}
+	if part, ok := mediaPart(msg); ok {
+		return "", part.info.Kind, part.caption
+	}
+	return receivedTextBody(msg), "", ""
 }
 
 func (s social) ReactChannel(ctx context.Context, jid types.JID, id int, emoji string) error {

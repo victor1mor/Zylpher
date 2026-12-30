@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { createPanel } from './server.js'
 
 async function listen(t, server) {
@@ -10,6 +13,35 @@ async function listen(t, server) {
   await once(server, 'listening')
   return '127.0.0.1:' + server.address().port
 }
+
+test('denied system notifications still watch the tab and stop when unchecked', async () => {
+  const watch = Object.assign(new EventTarget(), { dataset: { stamp: '1', alerts: '0', url: '/activity' } })
+  const notify = Object.assign(new EventTarget(), { checked: true })
+  const elements = { watch, notify, 'only-alerts': new EventTarget(), activity: {}, permission: {} }
+  const document = { title: 'Caixa de entrada', querySelector: selector => elements[selector.slice(1)] }
+  const requests = []
+  let timer
+  runInNewContext(readFileSync(new URL('./inbox.js', import.meta.url), 'utf8'), {
+    document, window: new EventTarget(), AbortSignal,
+    Notification: { requestPermission: async () => 'denied' },
+    fetch: async url => { requests.push(url); return Response.json(2) },
+    setTimeout: (_, delay) => timer = delay, clearTimeout: () => { timer = undefined },
+  })
+  notify.dispatchEvent(new Event('change'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(notify.checked, false)
+  assert.equal(watch.checked, true)
+  assert.deepEqual(requests, ['/activity'])
+  assert.match(elements.permission.textContent, /indisponíveis/)
+  assert.match(elements.activity.textContent, /atividade nova/)
+  assert.equal(document.title, 'Nova atividade | Zylpher')
+  assert.equal(timer, 30000)
+  watch.checked = false
+  watch.dispatchEvent(new Event('change'))
+  assert.equal(timer, undefined)
+  assert.equal(document.title, 'Caixa de entrada')
+  assert.equal(elements.permission.textContent, '')
+})
 
 test('panel authenticates reads and session commands, keeping partial failures visible', async t => {
   let sessions = [{ name: 'loja', status: 'WORKING', updated_at: '2026-12-28T12:00:00Z' }]
@@ -228,8 +260,12 @@ test('session lifecycle, destination queues and conversations use only the selec
   const opened = await page(chat)
   assert.match(opened, /Próxima página/)
   for (const part of ['Você em', '(editada)', 'minha resposta', '>Imagem<', '>Enquete<', 'oi &lt;img&gt;']) assert.ok(opened.includes(part), part)
-  assert.equal((opened.match(/name="updated_at"/g) ?? []).length, 2)
-  assert.equal(opened.split('value="' + old + '"').length, 3)
+  const sends = [...opened.matchAll(/<form [^>]*action="\/sessions\/loja\/(?:text|media)\?[^>]*>.*?<\/form>/gs)]
+  assert.equal(sends.length, 2)
+  for (const [form] of sends) {
+    assert.equal((form.match(/name="updated_at"/g) ?? []).length, 1)
+    assert.ok(form.includes('value="' + old + '"'))
+  }
   assert.match(await page(chat + '&cursor=abc'), /Nenhuma mensagem/)
   assert.equal((await post(session + '/text' + to, { text: 'teste' }, 'null')).status, 403)
   await submit(session + '/text?to=..%2Fabc', { text: 'teste' }, '/?invalido')
@@ -249,7 +285,7 @@ test('session lifecycle, destination queues and conversations use only the selec
   assert.deepEqual(attempts, ['"' + old + '"', '"' + old + '"'])
   const blocked = await page(changed)
   assert.match(blocked, /Reabrir conversa/)
-  assert.doesNotMatch(blocked, /name="updated_at"/)
+  assert.doesNotMatch(blocked, /name="updated_at"|minha resposta|Baixar página em JSON/)
   target.status = 'STOPPED'
   assert.doesNotMatch(await page(chat), /name="updated_at"/)
   target.status = 'WORKING'
@@ -270,4 +306,157 @@ test('session lifecycle, destination queues and conversations use only the selec
   assert.equal(file.headers.get('content-type'), 'application/octet-stream')
   assert.match(file.headers.get('content-disposition'), /^attachment/)
   assert.equal(await file.text(), 'bytes')
+})
+
+test('history search, local preferences, pagination and verified downloads preserve their session', async t => {
+  const root = '/sessions/demo'
+  const jid = '1001@lid'
+  const target = { name: 'demo', status: 'WORKING', created_at: '2026-12-27T00:00:00Z', updated_at: '2026-12-28T07:32:11.373629Z' }
+  const stamp = target.updated_at
+  const sha = createHash('sha256').update('abc').digest('hex')
+  const messages = root + '/chats/' + jid + '/messages'
+  const changes = []
+  let stored = 'abc'
+  let pageReads = 0
+  let changeDuringRead = false
+  const api = await listen(t, createServer(async (req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer simulated')
+    const json = value => res.end(JSON.stringify(value))
+    if (req.method === 'GET') {
+      if (req.url === root) return json(target)
+      if (req.url === root + '/contacts') return json([{ jid, name: 'Marília' }])
+      if (req.url === root + '/chats') return json([
+        { jid, last_message_at: stamp, local_favorite: true, local_lists: ['Meus <testes>'], local_unread_count: 2, local_alert: true },
+        { jid: '22@g.us', last_message_at: '2026-12-29T10:00:00Z', muted: true },
+      ])
+      if (req.url === root + '/media/abc') return res.writeHead(200, {
+        'Content-Length': 3, 'X-Zylpher-SHA256': sha,
+      }).end(stored)
+      if (req.url === messages + '?search=a%26b&local_pinned=true&cursor=c2') {
+        pageReads++
+        if (changeDuringRead) target.updated_at = '2026-12-28T07:32:11.373629001Z'
+        return json({ items: [{ from: jid, text: 'Resultado antigo' }] })
+      }
+      if (req.url === messages + '?search=a%26b&local_pinned=true') return json({
+        items: [
+          { id: 'pin1', from: jid, timestamp: stamp, text: 'a&b', local_pinned: true },
+          { id: 'file', from: jid, timestamp: stamp, kind: 'image', media_id: 'abc', media_sha256: sha },
+          { from: jid, kind: 'video', media_id: 'ausente' },
+        ], next_cursor: 'c2',
+      })
+    }
+    if (req.method === 'POST') {
+      if (req.headers['if-match'] !== '"' + target.updated_at + '"') return res.writeHead(412).end()
+      if (req.url === root + '/chats/settings') {
+        changes.push(await new Response(req).json())
+        return res.writeHead(204).end()
+      }
+      if (req.url === root + '/chats/' + jid + '/history/request')
+        return res.writeHead(202).end(JSON.stringify({ request_id: 'demo', status: 'requested', limit: 50 }))
+    }
+    assert.fail(req.url)
+  }))
+  const url = 'http://' + await listen(t, createPanel(api))
+  const headers = { Authorization: 'Basic ' + Buffer.from('zylpher:simulated').toString('base64') }
+  const query = '?to=1001%40lid&search=a%26b&local_pinned=true'
+  const chat = root + '/chat' + query
+  const get = path => fetch(url + path, { headers, redirect: 'manual' })
+  const post = (action, params, Origin = url) => fetch(url + root + '/' + action + query, {
+    method: 'POST', redirect: 'manual', headers: { Origin, ...headers },
+    body: new URLSearchParams({ updated_at: stamp, ...params }),
+  })
+  const inbox = await (await get(root + '/chats')).text()
+  assert.match(inbox, /data-tags="favorites unread alert"/)
+  assert.match(inbox, /data-tags="groups muted"/)
+  assert.match(inbox, /id="pinned"/)
+  assert.match(inbox, /id="alert"/)
+  assert.match(inbox, /id="clear-filter"/)
+  assert.match(inbox, /2 não lidas/)
+  assert.match(inbox, />Marília</)
+  assert.match(inbox, /aria-label="Meus &lt;testes&gt;"/)
+  assert.match(inbox, /Meus &lt;testes&gt;/)
+  assert.equal(await (await get(root + '/activity/alerts')).json(), Date.parse(stamp))
+  assert.equal(await (await get(root + '/activity')).json(), Date.parse('2026-12-29T10:00:00Z'))
+  const first = await (await get(chat)).text()
+  assert.match(first, /role="navigation" aria-label="Atalhos da conversa"/)
+  assert.match(first, /id="history" tabindex="-1"/)
+  assert.match(first, /<h2[^>]*id="preferences" tabindex="-1"/)
+  assert.match(await (await get(chat + '&notice=saved')).text(), /id="notice" tabindex="-1"/)
+  assert.match(first, /name="search" value="a&amp;b"/)
+  assert.match(first, /search=a%26b&amp;local_pinned=true&amp;cursor=c2#history/)
+  assert.match(first, /older\?to=1001%40lid&amp;search=a%26b&amp;local_pinned=true"/)
+  assert.match(first, /Remover dos favoritos/)
+  assert.match(first, /Desafixar/)
+  assert.equal(first.split('/attachment?').length, 2)
+  const last = await (await get(chat + '&cursor=c2')).text()
+  assert.match(last, /Resultado antigo/)
+  assert.match(last, /Primeira página/)
+  assert.doesNotMatch(last, /Próxima página/)
+  const legacy = chat + '&cursor=c2&download=true'
+  assert.equal((await get(legacy)).headers.get('location'), '/?invalido')
+  const downloadURL = last.match(/href="([^"]+&amp;download=true&amp;version=[^"]+)"/)[1].replaceAll('&amp;', '&')
+  assert.equal(downloadURL, legacy + '&version=' + encodeURIComponent(target.created_at + '/' + stamp))
+  const exported = await get(downloadURL)
+  assert.match(exported.headers.get('content-disposition'), /historico.json/)
+  assert.equal((await exported.json()).items[0].text, 'Resultado antigo')
+  assert.equal(pageReads, 2)
+  const refused = async path => {
+    const result = await get(path)
+    assert.equal(result.status, 303)
+    assert.equal(result.headers.get('location'), '/?conflito')
+    assert.equal(result.headers.get('content-disposition'), null)
+    assert.equal(await result.text(), '')
+  }
+  const created = target.created_at
+  target.created_at = '2026-12-27T01:00:00Z'
+  await refused(downloadURL)
+  target.created_at = created
+  target.updated_at = '2026-12-28T07:32:11.373629001Z'
+  await refused(downloadURL)
+  target.updated_at = stamp
+  assert.equal(pageReads, 2)
+  changeDuringRead = true
+  await refused(downloadURL)
+  assert.equal(pageReads, 3)
+  target.updated_at = stamp
+  await refused(chat + '&cursor=c2')
+  assert.equal(pageReads, 4)
+  changeDuringRead = false
+  target.updated_at = stamp
+  for (const suffix of ['&version=extra', '&download=true', '&notice=saved'])
+    assert.equal((await get(downloadURL + suffix)).headers.get('location'), '/?invalido')
+  assert.equal((await get(legacy + '&version=')).headers.get('location'), '/?invalido')
+  assert.equal((await get(chat + '&version=extra')).headers.get('location'), '/?invalido')
+  assert.equal(pageReads, 4)
+  for (const suffix of ['&search=outro', '&cursor=%2F', '&local_pinned=false', '&extra=true', '&search=%00']) {
+    assert.equal((await get(chat + suffix)).headers.get('location'), '/?invalido')
+  }
+  const settings = { action: 'local_favorite', enabled: 'false' }
+  assert.equal((await post('settings', settings, 'https://example.org')).status, 403)
+  for (const data of [
+    { ...settings, action: 'block' }, { ...settings, enabled: 'yes' }, { ...settings, id: 'a' },
+    { ...settings, action: 'local_list', list: '  ' }, { ...settings, action: 'local_pin_message', id: 'a' },
+  ]) assert.equal((await post('settings', data)).headers.get('location'), chat + '&notice=invalid')
+  assert.equal(changes.length, 0)
+  for (const data of [
+    settings, { action: 'local_unread', enabled: 'true' }, { action: 'local_alert', enabled: 'false' },
+    { action: 'local_list', enabled: 'true', list: 'Meus <testes>' },
+    { action: 'local_pin_message', enabled: 'true', id: 'pin1', sender: jid },
+  ]) {
+    assert.equal((await post('settings', data)).headers.get('location'), chat + '&notice=saved')
+    assert.deepEqual(changes.at(-1), { ...data, chat: jid, enabled: data.enabled === 'true' })
+  }
+  assert.equal((await post('older', {})).headers.get('location'), chat + '&notice=requested')
+  const file = { id: 'abc', sha }
+  const download = await post('attachment', file)
+  assert.equal(download.headers.get('content-type'), 'application/octet-stream')
+  assert.equal(await download.text(), 'abc')
+  stored = 'xyz'
+  assert.equal((await post('attachment', file)).headers.get('location'), chat + '&notice=missing')
+  stored = 'abc'
+  target.updated_at = '2026-12-29T09:00:00Z'
+  for (const [action, params] of [['attachment', file], ['settings', settings], ['older', {}]]) {
+    assert.equal((await post(action, params)).headers.get('location'), chat + '&notice=changed')
+  }
+  assert.equal(changes.length, 5)
 })

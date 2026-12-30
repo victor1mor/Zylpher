@@ -10,11 +10,11 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@aurea-uds/core": "0.118.0",
-    "@aurea-uds/fonts": "0.118.0",
-    "@aurea-uds/icons": "0.118.0",
-    "@aurea-uds/react": "0.118.0",
-    "@aurea-uds/tokens": "0.118.0",
+    "@aurea-uds/core": "0.119.0",
+    "@aurea-uds/fonts": "0.119.0",
+    "@aurea-uds/icons": "0.119.0",
+    "@aurea-uds/react": "0.119.0",
+    "@aurea-uds/tokens": "0.119.0",
     "qr": "0.7.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

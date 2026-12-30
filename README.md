@@ -12,9 +12,13 @@ O Zylpher gerencia várias sessões, envia e recebe texto e mídia e entrega
 eventos por webhooks assinados. O WhatsApp é acessado por um cliente
 independente baseado no `whatsmeow`.
 
-## Novidades da v1.4.0
+## Novidades da v1.5.0
 
-A API autenticada passou de 47 para 100 operações. A [visão geral da versão](docs/entrega-local.md) reúne as provas e as limitações. Confira também o [histórico de alterações](CHANGELOG.md) e o [roadmap](ROADMAP.md#plano-de-evolução-após-a-v129).
+A API tem 106 operações em 91 caminhos. As [seis novas operações](docs/cobertura.md#as-seis-operações-da-v150) cobrem consulta de bloqueio, renovação do QR de contato, privacidade, perfis comerciais e consulta de um link comercial sem envio.
+
+O [painel Aurea](docs/painel.md) ganhou filtros, navegação por teclado e avisos na aba quando a permissão de notificação é negada. O download do histórico confere o vínculo antes e depois da consulta. Favoritos, listas, alertas e mensagens fixadas são locais. A consulta de canais reconhece cinco tipos de mídia e a de comunidade indica se a conta tem administração confirmada.
+
+O [relatório da versão](docs/provas/validacao-local.md) separa as provas locais do que ainda exige aparelhos e contas externas. Inclui a recuperação do Chatwoot, transcrição local opcional, entregas durante o encerramento e testes de RabbitMQ e Kafka. Veja o [histórico de alterações](CHANGELOG.md) e o [roadmap](ROADMAP.md#plano-de-evolução-após-a-v129).
 
 Antes de atualizar, pare o serviço e preserve uma cópia consistente dos bancos e anexos. Use uma instância por diretório de dados. Atualize o motor, o receptor e o cliente Go juntos. Consulte os [cuidados de migração](docs/entrega-local.md#antes-de-ativar) antes de habilitar o histórico ampliado ou trocar o armazenamento.
 
@@ -30,7 +34,7 @@ Antes de atualizar, pare o serviço e preserve uma cópia consistente dos bancos
 ## Requisitos
 
 Para instalar a partir dos binários, baixe um pacote da
-[release v1.4.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0)
+[release v1.5.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.5.0)
 para o seu sistema e arquitetura. Os pacotes incluem `zylpher`,
 `zylpher-probe` e `zylpher-webhook-receiver`.
 
@@ -43,7 +47,7 @@ como versão mínima do módulo.
 
 O [painel](panel/) usa a Aurea UDS e permite gerenciar sessões, ler o QR, consultar as [filas](#métricas-da-fila), abrir conversas e enviar texto ou mídia.
 
-A pasta `panel/` acompanha o [código-fonte da versão](https://github.com/victor1mor/Zylpher/tree/v1.4.0/panel). Os pacotes de executáveis trazem os três programas Go. Para abrir o painel, use o código-fonte da mesma versão, Node.js 24 atualizado e a API em execução no mesmo computador. Na raiz do projeto, rode
+A pasta `panel/` acompanha o [código-fonte da versão](panel/). Os pacotes de executáveis trazem os três programas Go. Para abrir o painel, use o código-fonte da mesma versão, Node.js 24 atualizado e a API em execução no mesmo computador. Na raiz do projeto, rode
 
 ```sh
 cd panel
@@ -96,7 +100,7 @@ case "$arquitetura" in
   *) printf 'Arquitetura sem pacote: %s\n' "$arquitetura" >&2; exit 1 ;;
 esac
 
-versao=v1.4.0
+versao=v1.5.0
 pacote="zylpher-$versao-linux-$arquitetura.tar.gz"
 release="https://github.com/victor1mor/Zylpher/releases/download/$versao"
 curl -fLO "$release/$pacote" &&
@@ -114,7 +118,7 @@ repositório. Depois, siga o mesmo procedimento de configuração do serviço.
 ```bash
 sudo apt update
 sudo apt install ca-certificates curl git openssl
-git clone --branch v1.4.0 --depth 1 https://github.com/victor1mor/Zylpher.git
+git clone --branch v1.5.0 --depth 1 https://github.com/victor1mor/Zylpher.git
 cd Zylpher
 go build -mod=readonly -o zylpher ./cmd/zylpher
 go build -mod=readonly -o zylpher-probe ./cmd/zylpher-probe
@@ -230,7 +234,7 @@ $arquitetura = switch ([System.Runtime.InteropServices.RuntimeInformation]::OSAr
     default { throw 'Esta arquitetura do Windows não tem pacote na release.' }
 }
 
-$versao = 'v1.4.0'
+$versao = 'v1.5.0'
 $pasta = "zylpher-$versao-windows-$arquitetura"
 $pacote = "$pasta.zip"
 $release = "https://github.com/victor1mor/Zylpher/releases/download/$versao"
@@ -281,7 +285,7 @@ executáveis na raiz do repositório. Em seguida, siga as instruções em
 [Iniciar o Zylpher no Windows](#iniciar-o-zylpher-no-windows).
 
 ```powershell
-git clone --branch v1.4.0 --depth 1 https://github.com/victor1mor/Zylpher.git
+git clone --branch v1.5.0 --depth 1 https://github.com/victor1mor/Zylpher.git
 Set-Location -LiteralPath Zylpher
 go build -mod=readonly -o zylpher.exe ./cmd/zylpher
 go build -mod=readonly -o zylpher-probe.exe ./cmd/zylpher-probe
@@ -309,9 +313,10 @@ existentes, confira o endereço dos clientes da API, o valor de
 
 ## API
 
-O contrato [OpenAPI 3.1](openapi.json) descreve as 100 operações da API
-autenticada local e os eventos de webhook. Os guias acima descrevem as
-53 operações novas da v1.4.0. A tabela abaixo indica a versão de estreia das 47 rotas anteriores.
+O contrato [OpenAPI 3.1](openapi.json) descreve as 106 operações da API
+autenticada e os eventos de webhook. A [cobertura](docs/cobertura.md)
+lista as seis operações da v1.5.0 e as 53 que chegaram na v1.4.0.
+A tabela abaixo indica a versão de estreia das 47 rotas anteriores.
 
 - `v1.2.9`: a rota existe desde a `v1.2.9` ou antes.
 - `v1.3.0`: a rota entrou na `v1.3.0`. Na `v1.2.9`, chamá-la retorna `404`
@@ -839,11 +844,11 @@ go mod edit -replace=github.com/victor1mor/Zylpher=../Zylpher
 go mod tidy
 ```
 
-Para instalar a v1.4.0 pública, remova a diretiva local `replace` caso
+Para instalar a v1.5.0 pública, remova a diretiva local `replace` caso
 tenha configurado uma e execute o comando abaixo.
 
 ```bash
-go get github.com/victor1mor/Zylpher/client@v1.4.0
+go get github.com/victor1mor/Zylpher/client@v1.5.0
 ```
 
 #### Prova contra o serviço no Debian 13
@@ -1345,7 +1350,9 @@ bash .github/scripts/release-readme.sh vX.Y.Z --tag
 
 O comando atualiza os links e os comandos de instalação do README,
 cria o commit e sobe `main` e a tag juntos. O workflow **Release**
-confere a versão no README da tag. Depois do CI em Debian, Windows e macOS,
+confere a versão no README da tag. A validação inclui os testes do painel
+com Node.js 24, os scripts de comparação e as consultas simuladas dos
+aparelhos. Depois dos testes em Debian, Windows e macOS,
 publica os pacotes para Linux, Windows e macOS (`amd64` e `arm64`),
 o `SHA256SUMS` e o código-fonte correspondente com as dependências.
 Após a publicação, o workflow baixa os anexos, confere o SHA-256 e roda

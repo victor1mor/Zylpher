@@ -3,12 +3,14 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
+	"time"
+
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
-	"time"
 )
 
 func (p *WhatsAppPool) ChangeChat(ctx context.Context, session domain.Session, change domain.ChatChange) error {
@@ -27,9 +29,22 @@ func (w *WhatsApp) ChangeChat(ctx context.Context, _ domain.Session, change doma
 	w.mu.Lock()
 	client := w.client
 	working := !w.loggingOut && client.IsConnected() && client.IsLoggedIn()
+	device := client.Store.GetJID()
+	tail := w.historyTail
 	w.mu.Unlock()
-	if !working {
+	if !working || device.IsEmpty() {
 		return domain.ErrSessionNotWorking
+	}
+	if strings.HasPrefix(change.Action, "local_") {
+		change.Chat = jid.String()
+		if tail != nil {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-tail:
+			}
+		}
+		return w.changeLocalChat(ctx, device, change)
 	}
 	if change.Action == "block" {
 		if jid.Server == types.GroupServer || jid == client.Store.GetJID().ToNonAD() || jid == client.Store.GetLID().ToNonAD() {

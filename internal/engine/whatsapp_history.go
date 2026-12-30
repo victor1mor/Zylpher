@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"database/sql"
-	"log/slog"
 	"time"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
@@ -13,10 +12,10 @@ import (
 const textHistoryPageSize = 50
 
 const insertReceivedText = `
-	INSERT INTO zylpher_received_texts (device_jid, chat_jid, sender_jid, message_id, timestamp_ms, body, from_me, kind)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	INSERT INTO zylpher_received_texts (device_jid, chat_jid, sender_jid, message_id, timestamp_ms, body, from_me, kind, local_unread)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT (device_jid, chat_jid, sender_jid, message_id) DO UPDATE
-    SET body='',kind='revoked',edited_ms=0
+    SET body='',kind='revoked',edited_ms=0,local_unread=0,local_pinned=0,media_sha256=''
     WHERE excluded.kind='revoked' AND zylpher_received_texts.kind<>'revoked'
         AND zylpher_received_texts.from_me=excluded.from_me
 `
@@ -41,6 +40,7 @@ func createTextHistoryTable(ctx context.Context, db *sql.DB, retentionEnabled bo
 	// Older databases have only received text. Existing bodies remain unchanged.
 	for _, column := range []struct{ name, definition string }{
 		{"from_me", "INTEGER NOT NULL DEFAULT 0"}, {"kind", "TEXT NOT NULL DEFAULT ''"}, {"edited_ms", "INTEGER NOT NULL DEFAULT 0"},
+		{"local_unread", "INTEGER NOT NULL DEFAULT 0"}, {"local_pinned", "INTEGER NOT NULL DEFAULT 0"}, {"media_sha256", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var exists bool
 		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('zylpher_received_texts') WHERE name=?)", column.name).Scan(&exists); err != nil {
@@ -52,7 +52,11 @@ func createTextHistoryTable(ctx context.Context, db *sql.DB, retentionEnabled bo
 			}
 		}
 	}
-	if !retentionEnabled {
+	_, err = db.ExecContext(ctx, `
+		CREATE INDEX IF NOT EXISTS zylpher_received_texts_unread
+		ON zylpher_received_texts (device_jid, chat_jid) WHERE local_unread=1
+	`)
+	if err != nil || !retentionEnabled {
 		return err
 	}
 	_, err = db.ExecContext(ctx, `
@@ -102,17 +106,22 @@ func (w *WhatsApp) ListTextHistory(ctx context.Context, chat string, period doma
 	return w.listTextHistory(ctx, *device, chat, period, after)
 }
 
+func (w *WhatsApp) visibleHistorySQL() string {
+	if w.extendedHistory {
+		return " AND kind<>'revoked'"
+	}
+	return " AND from_me=0 AND kind=''"
+}
+
 func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat string, period domain.TextHistoryPeriod, after *domain.TextHistoryPosition) ([]domain.ReceivedText, *domain.TextHistoryPosition, error) {
 	query := `
-		SELECT timestamp_ms, sender_jid, message_id, body, from_me, kind, edited_ms>0
+		SELECT timestamp_ms, sender_jid, message_id, body, from_me, kind, edited_ms>0, local_pinned, media_sha256
 		FROM zylpher_received_texts
 		WHERE device_jid = ? AND chat_jid = ?
-	`
+	` + w.visibleHistorySQL()
 	args := []any{device.String(), chat}
-	if w.extendedHistory {
-		query += " AND kind<>'revoked'"
-	} else {
-		query += " AND from_me=0 AND kind=''"
+	if period.LocalPinned {
+		query += " AND local_pinned=1"
 	}
 	if period.Search != "" {
 		query += " AND instr(body, ?) > 0"
@@ -145,8 +154,11 @@ func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat s
 		}
 		var item domain.ReceivedText
 		var timestampMS int64
-		if err := rows.Scan(&timestampMS, &item.From, &item.ID, &item.Text, &item.FromMe, &item.Kind, &item.Edited); err != nil {
+		if err := rows.Scan(&timestampMS, &item.From, &item.ID, &item.Text, &item.FromMe, &item.Kind, &item.Edited, &item.LocalPinned, &item.MediaSHA256); err != nil {
 			return nil, nil, err
+		}
+		if item.MediaSHA256 != "" {
+			item.MediaID = mediaID(item.ID)
 		}
 		item.Timestamp = time.UnixMilli(timestampMS).UTC()
 		items = append(items, item)
@@ -157,19 +169,9 @@ func (w *WhatsApp) listTextHistory(ctx context.Context, device types.JID, chat s
 	return items, nil, nil
 }
 
-func (w *WhatsApp) recordReceivedText(device types.JID, info types.MessageInfo, text string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_, err := w.chatDB.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, info, text, "")...)
-	if err != nil {
-		// ponytail: best-effort capture after webhook dispatch; durable retries need a separate queue.
-		slog.Warn("failed to record received WhatsApp text")
-	}
-}
-
-func receivedTextArgs(device types.JID, info types.MessageInfo, text, kind string) []any {
+func receivedTextArgs(device types.JID, info types.MessageInfo, text, kind string, live bool) []any {
 	if info.IsFromMe {
 		info.Sender = device.ToNonAD()
 	}
-	return []any{device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), string(info.ID), info.Timestamp.UnixMilli(), text, info.IsFromMe, kind}
+	return []any{device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), string(info.ID), info.Timestamp.UnixMilli(), text, info.IsFromMe, kind, live && !info.IsFromMe && kind != "revoked"}
 }

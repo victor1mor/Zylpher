@@ -58,8 +58,8 @@ func TestRequestedHistoryWindow(t *testing.T) {
 		}
 	}
 	check(0)
-	w.recordReceivedText(device, types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "newer", Timestamp: at.Add(time.Second)}, "newer")
-	w.recordReceivedText(device, types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "first", Timestamp: at}, "first")
+	w.recordReceivedText(t, device, types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "newer", Timestamp: at.Add(time.Second)}, "newer")
+	w.recordReceivedText(t, device, types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "first", Timestamp: at}, "first")
 	anchor, err := w.historyAnchor(ctx, device, peer)
 	if err != nil || anchor.ID != "first" || anchor.IsFromMe || !anchor.Timestamp.Equal(at) {
 		t.Fatal(anchor, err)
@@ -122,7 +122,7 @@ func TestRequestHistoryProtocol(t *testing.T) {
 		t.Fatalf("no anchor: %v", err)
 	}
 	at := time.Now().Add(-time.Minute)
-	w.recordReceivedText(w.client.Store.GetJID(), types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "anchor", Timestamp: at}, "original")
+	w.recordReceivedText(t, w.client.Store.GetJID(), types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "anchor", Timestamp: at}, "original")
 	var attempts int
 	transport := func(_ context.Context, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
 		attempts++

@@ -37,7 +37,11 @@ func (s social) Community(ctx context.Context, parent types.JID) (domain.Communi
 	if err != nil {
 		return empty, groupQueryError(err)
 	}
-	return communityDetails(info, links)
+	details, err := communityDetails(info, links)
+	if err == nil {
+		details.AdminConfirmed = s.confirmedAdmin(info)
+	}
+	return details, err
 }
 
 func communityDetails(info *types.GroupInfo, links []*types.GroupLinkTarget) (domain.Community, error) {
@@ -72,6 +76,10 @@ func communityAdmin(info *types.GroupInfo, phone, lid types.JID) bool {
 	return false
 }
 
+func (s social) confirmedAdmin(info *types.GroupInfo) bool {
+	return communityAdmin(info, s.client.Store.GetJID().ToNonAD(), s.client.Store.GetLID().ToNonAD())
+}
+
 func (s social) managedGroup(ctx context.Context, jid types.JID, parent bool) (*types.GroupInfo, error) {
 	info, err := fetchGroupInfo(ctx, s.client, jid)
 	if err != nil {
@@ -80,7 +88,7 @@ func (s social) managedGroup(ctx context.Context, jid types.JID, parent bool) (*
 	if info.IsParent != parent || info.IsDefaultSubGroup {
 		return nil, domain.ErrConflict
 	}
-	if !communityAdmin(info, s.client.Store.GetJID().ToNonAD(), s.client.Store.GetLID().ToNonAD()) {
+	if !s.confirmedAdmin(info) {
 		return nil, domain.ErrGroupAdminForbidden
 	}
 	return info, nil

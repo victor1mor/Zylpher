@@ -19,6 +19,8 @@ type ChannelMessage struct {
 	Type      string                 `json:"type,omitempty"`
 	Timestamp time.Time              `json:"timestamp"`
 	Text      string                 `json:"text,omitempty"`
+	MediaKind MediaKind              `json:"media_kind,omitempty"`
+	Caption   string                 `json:"caption,omitempty"`
 	Views     int                    `json:"views"`
 	Forwards  int                    `json:"forwards"`
 	Reactions []ChannelReactionCount `json:"reactions"`
@@ -36,8 +38,9 @@ type ChannelPost struct {
 
 type Community struct {
 	Group
-	Description string           `json:"description"`
-	Subgroups   []CommunityGroup `json:"subgroups"`
+	AdminConfirmed bool             `json:"admin_confirmed"`
+	Description    string           `json:"description"`
+	Subgroups      []CommunityGroup `json:"subgroups"`
 }
 
 type CommunityGroup struct {

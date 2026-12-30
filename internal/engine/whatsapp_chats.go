@@ -40,6 +40,13 @@ func createChatTable(ctx context.Context, db *sql.DB) error {
             archived BOOLEAN NOT NULL, pinned BOOLEAN NOT NULL, mute_until INTEGER NOT NULL,
             PRIMARY KEY (device_jid,chat_jid)
         );
+		CREATE TABLE IF NOT EXISTS zylpher_chat_local (
+			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
+			chat_jid TEXT NOT NULL,
+			action TEXT NOT NULL,
+			list_name TEXT NOT NULL,
+			PRIMARY KEY (device_jid, chat_jid, action, list_name)
+		);
 		CREATE TABLE IF NOT EXISTS zylpher_chats (
 			device_jid TEXT NOT NULL REFERENCES whatsmeow_device(jid) ON DELETE CASCADE,
 			chat_jid TEXT NOT NULL,
@@ -226,6 +233,9 @@ func (w *WhatsApp) listChats(ctx context.Context, device types.JID) ([]domain.Ch
 	chats := make([]domain.Chat, 0, len(latest))
 	for jid, at := range latest {
 		item := settings[jid]
+		if w.recordTextHistory && item.LocalUnreadCount == nil {
+			item.LocalUnreadCount = new(int64)
+		}
 		item.JID = jid
 		item.LastMessageAt = time.UnixMilli(at).UTC()
 		chats = append(chats, item)

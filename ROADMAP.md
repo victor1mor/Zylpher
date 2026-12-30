@@ -7,10 +7,10 @@ validada.
 - Repositorio: `https://github.com/victor1mor/Zylpher`
 - Branch principal: `main`
 - Atualizado em: `2026-12-30`
-- **[Zylpher v1.4.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0).** As 47 operações anteriores permanecem e a API ganha 53 operações. Veja a [entrega integrada](docs/entrega-local.md), o [OpenAPI](openapi.json) e o [painel](docs/painel.md).
-- **Fila.** Mantidos os [32 ms após lotes incompletos](docs/desempenho.md#pausas-de-16-e-32-ms-na-fila). A [recuperação após interrupção](docs/desempenho.md#recuperação-e-leitura-durante-gravações-no-windows) passou antes e depois da gravação no catálogo.
-- **Próximas provas.** Confirmar entrega e recebimento com uma conta de teste da Meta. As [19 linhas da matriz](docs/entrega-local.md#matriz-ampliada) distinguem recursos implementados, restrições do canal e verificações que ainda dependem de conta, aparelho ou serviço externo.
-- **Versão anterior.** A [v1.3.1](https://github.com/victor1mor/Zylpher/releases/tag/v1.3.1) inclui a ZYL-9 e a [correção de grupos e do log](https://github.com/victor1mor/Zylpher/commit/720a49ef4977c631179bfb6505e13e73e29c3d12). Os [seis pacotes da v1.3.1 passaram nos testes](https://github.com/victor1mor/Zylpher/actions/runs/52614994742).
+- **[Zylpher v1.5.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.5.0).** A API cresce de 100 para 106 operações. Confira o [inventário](docs/cobertura.md), o [cliente](client/client.gen.go), a [validação](docs/provas/validacao-local.md) e o [painel](docs/painel.md).
+- **Entregas.** A confirmação recebida durante o encerramento normal é gravada antes de liberar a fila. O [ensaio de interrupção](docs/provas/infra-destinos.md) separa falha de transporte de chegada à aplicação. A fila do catálogo conserva 32 ms e sincronização completa. Os [picos de gravação](docs/desempenho.md#duração-das-gravações-e-sincronização-do-disco-na-v150) se repetiram sob carga.
+- **Próximas provas.** O suporte encerrou o chamado do erro 130497 sem orientação técnica. A [Cloud](docs/provas/cloud.md) exige remetente habilitado e confirmação no aparelho. Os itens 7 e 8 exigem o painel e as integrações em contas de teste. Nos itens 9 e 10 faltam SQS e S3 na AWS. Confira os [19 critérios de paridade](docs/provas/aparelhos.md#conferência-por-linha).
+- **Versão anterior.** A [v1.4.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0) inclui as 47 operações anteriores e outras 53. Veja a [entrega integrada](docs/entrega-local.md).
 
 ## Inicio de toda nova sessao
 
@@ -634,7 +634,7 @@ receptor permaneceu ativo. O ciclo da v1.2.9 foi encerrado.
 
 ## Plano de evolução após a v1.2.9
 
-A v1.2.9 está em manutenção. A sequência abaixo foi priorizada pelo impacto
+A sequência a partir da v1.2.9 foi priorizada pelo impacto
 na integração em uso e pelas dependências entre entregas.
 
 Em 2026-12-01, o Victor antecipou a primeira parte do item 4 (texto e
@@ -662,6 +662,8 @@ Business Cloud API, segue em validação.
 | 8 | **Integrações.** Chatwoot, Typebot, Dify e OpenAI, incluindo transcrição de áudio. | Cada integração passa em uma conversa real e em uma prova de falha e recuperação. |
 | 9 | **Destinos de eventos.** Socket.IO, RabbitMQ, SQS e Kafka, um de cada vez. | Cada destino recebe eventos e passa em um cenário de indisponibilidade. |
 | 10 | **Armazenamento de mídia.** Adaptadores configuráveis para S3 e MinIO. | Upload, download, verificação de integridade e expiração passam nos dois serviços. |
+
+**Estado na v1.5.0 em 30/12/2026.** As [provas locais](docs/provas/validacao-local.md) cobrem 106 operações no contrato, o painel com API simulada, Chatwoot CE com recuperação real no laboratório, servidores RabbitMQ e Kafka e a prova anterior do MinIO. A disponibilidade de recursos do canal vinculado está descrita no [inventário do adaptador](docs/provas/canal-vinculado.md). Os critérios de aparelho, região e conta não foram encerrados por simulação.
 
 **Estado na v1.4.0 em 30/12/2026.** Depois dos três ciclos iniciais, a
 [entrega integrada](docs/entrega-local.md) ampliou o contrato de 47 para
@@ -723,7 +725,7 @@ integração disponível, as restrições e o custo externo.
 - **Restrito no vínculo.** Edição, encerramento nativo, agendamento nativo, ocultação de votantes e adição de opções não têm envio comprovado pela API. A sonda de dois campos chegou ao vínculo, mas ficou em espera no Web. O adaptador interpreta campos e mudanças recebidas compatíveis e protege a identidade quando a privacidade for incerta. O fechamento local não impede votar no WhatsApp.
 - [x] Configurar mensagens temporárias no privado e em grupo. Validar envio e retorno com prazo de 24 horas, proteção do histórico, anexos e fila, retorno à configuração anterior e falha do receptor. [Prova](docs/cobertura.md#mensagens-temporárias-e-armazenamento).
 - **Restrito no vínculo.** Sem qualquer controle ou evidência de configuração individual anterior, o envio segue comum. Definir o prazo antes de enviar quando a expiração for obrigatória. Com indício de proteção sem duração conhecida, o envio retorna 409.
-- [x] Enviar visualização única de foto, vídeo e voz. Validar álbuns, legendas, ordem, integridade, limites locais do vínculo e JPEG e MP4 HD com associação entre prévia e original. O Web exibiu um único balão por par. O selo não foi comprovado. O adaptador Cloud ainda não envia mídia. [Prova](docs/cobertura.md#mídia-álbuns-e-envio-protegido).
+- [x] Enviar visualização única de foto, vídeo e voz. Validar álbuns, legendas, ordem, integridade, limites locais do vínculo e JPEG e MP4 HD com associação entre prévia e original. O Web exibiu um único balão por par. O selo não foi comprovado. A partir da v1.4.0, o adaptador Cloud oferece envio de mídia. A prova com a Meta continua pendente. [Prova](docs/cobertura.md#mídia-álbuns-e-envio-protegido).
 - [x] **Conferência das mensagens temporárias em 28/12.** No WhatsApp Web, o grupo de teste manteve os avisos de ativação por 24 horas e desativação de 14/12. O texto e a foto entre eles já não apareciam. No privado, os dois textos temporários da rodada corrigida das 13h10 também estavam ausentes e o controle comum continuava visível. Na primeira tentativa, das 13h04, ainda apareciam um texto de teste e o controle. Essa tentativa teve um envio sem marca de expiração. [Registro da falha e da correção](docs/cobertura.md#mensagens-temporárias-e-armazenamento).
 - **Limite da prova.** A consulta foi feita 14 dias depois, em uma conta no WhatsApp Web. Não houve observação na virada das 24 horas nos dois aparelhos. A ausência é compatível com a expiração, mas não comprova a hora nem a causa da remoção.
 
@@ -1309,8 +1311,8 @@ Cada ciclo registra no checkpoint o escopo entregue, o commit, os testes,
 a prova real, as pendências e o próximo passo. O README resume o que está
 publicado e aponta para os [resultados de desempenho](docs/desempenho.md).
 
-A [matriz de cobertura](docs/cobertura.md) inventaria as 24 operações
-publicadas, duas implementações locais e os webhooks. A sequência é medir
+A [matriz de cobertura](docs/cobertura.md) inventaria as 100 operações
+da v1.4.0, três operações adicionais locais e os webhooks. A sequência é medir
 e documentar o que já existe, confrontar os fluxos com os do WAHA e da
 Evolution API e então priorizar as lacunas no roadmap. A meta é paridade
 funcional com implementação própria, auto-hospedada sob Apache-2.0 e
@@ -1953,3 +1955,8 @@ criterio de aceite.
 | 2026-12-30 | [Validação integrada no Windows](docs/entrega-local.md) | 100 operações no OpenAPI e cliente Go, com as 47 originais preservadas por método, caminho e identificador. Passaram os testes completos com e sem detector de concorrência, a análise estática, a compilação e os dois testes do painel. | Código local, sem publicação. O callback da Meta usa um contrato separado. | Seguir os critérios externos de cada item. |
 | 2026-12-30 | [Validação integrada no Linux](docs/entrega-local.md#validação-do-conjunto) | WSL com Go 1.27.4. Análise estática, compilação e suíte com detector de concorrência aprovadas. Após um limite de tempo na conexão simulada, o teste de rótulos passou três vezes em disco. A suíte completa passou tanto com temporários em memória quanto em disco. | Sem alteração de prazos e sem conta comercial real. | Confirmar os rótulos em uma conta de teste habilitada. |
 | 2026-12-30 | [v1.4.0](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0) | Entrega integrada de código, cliente Go, painel, contratos, guias e [notas de migração](docs/entrega-local.md#migração-da-v131). A verificação anterior à publicação passou com `go test ./...`. | Os 100 métodos da API principal não incluem os dois métodos do callback da Meta. | Confirmar o fluxo Cloud em conta de teste e executar as demais provas indicadas no relatório. |
+| 2026-12-30 | [Lote local após a v1.4.0](docs/provas/validacao-local.md) | Conversas, privacidade, histórico, painel, Chatwoot, Typebot, Dify, Whisper, RabbitMQ e Kafka. Cliente regenerado com 103 operações. Fila mantida em 32 ms. | Base `5d8f7ea`. Sem publicação. Contas e aparelhos reais não foram usados. | Executar os roteiros dos itens 3, 7, 8, 9 e 10 em contas e aparelhos de teste autorizados. |
+| 2026-12-30 | [Recuperação do Chatwoot](docs/provas/integracoes.md) e [verificador de aparelhos](docs/provas/aparelhos.md) | Um POST e duas consultas da conta após falha e reinício. A resposta do agente aguarda a confirmação. Conta, caixa, direção e privacidade divergentes foram recusadas. Provedor real exige opção explícita. O verificador passou com 299 leituras simuladas. | Base local `5d8f7ea`. As suítes normal e com `-race` passaram após uma falha intermitente em `TestConfiguredFanout`. | Acompanhar as tentativas extras de distribuição e validar as integrações na conversa de teste. |
+| 2026-12-30 | [v1.5.0 e contrato](docs/cobertura.md#as-seis-operações-da-v150) | 106 operações em 91 caminhos. Consultas de perfil comercial próprio e de contato, link comercial sem envio, QR, privacidade e bloqueio. Canais protegem conteúdo restrito e informam tipo e legenda. Comunidade informa administração confirmada. | Canal vinculado em servidor sintético. | Confirmar conta comercial, privacidade, canais e comunidades em aparelhos de teste. |
+| 2026-12-30 | [Painel](docs/painel.md) e [aparelhos](docs/provas/aparelhos.md) | Quatro testes, navegação por teclado em Chrome e 818 consultas simuladas. Exportação protegida antes e após ler o histórico. | Sem pareamento, leitor de tela ou aviso nativo no sistema. | Observar nos dois aparelhos e na virada de 24 horas. |
+| 2026-12-30 | [Chatwoot CE](docs/provas/integracoes.md), [entregas](docs/provas/infra-destinos.md) e [fila](docs/desempenho.md#duração-das-gravações-e-sincronização-do-disco-na-v150) | Um POST ao Chatwoot depois de falhas injetadas, reabertura e confirmação. Uma resposta no motor simulado. A baixa no encerramento normal preservou a confirmação. A prova de disco registrou cinco picos acima de 100 ms em 4.800 gravações rastreadas. | Sem diagnóstico retroativo da falha de transporte e do pico de 350,03 ms. | Conferir retornos em conversas autorizadas e executar os testes AWS isolados. |

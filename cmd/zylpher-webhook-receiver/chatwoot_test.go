@@ -71,6 +71,9 @@ func TestChatwootLocal(t *testing.T) {
 			fmt.Fprint(w, `{"id":34,"account_id":7,"conversation_id":99,"source_id":"wrong"}`)
 		case 5:
 			fmt.Fprintf(w, `{"id":33,"id":34,"account_id":7,"conversation_id":11,"source_id":%q}`, source)
+		case 6, 7, 8:
+			field := []string{`"status":"pending"`, `"private":true`, `"message_type":1`}[n-6]
+			fmt.Fprintf(w, `{"id":33,"account_id":7,"conversation_id":11,"source_id":%q,%s}`, source, field)
 		default:
 			t.Error("unexpected delivery")
 		}
@@ -172,7 +175,7 @@ func TestChatwootLocal(t *testing.T) {
 	conflict.Text = "different message with the same ID"
 	conflictingDigest := submit(domain.MessageReceivedEvent(conflict), "receiver-key")
 	var held [][sha256.Size]byte
-	for _, id := range []string{"redirect", "invalid-receipt", "duplicate-receipt-id"} {
+	for _, id := range []string{"redirect", "invalid-receipt", "duplicate-receipt-id", "pending", "private", "outgoing"} {
 		message.ID = id
 		held = append(held, submit(domain.MessageReceivedEvent(message), "receiver-key"))
 	}
@@ -219,7 +222,7 @@ func TestChatwootLocal(t *testing.T) {
 			}
 		}
 	}
-	if attempts.Load() != 5 || accepted.Load() != 1 {
+	if int(attempts.Load()) != 2+len(held) || accepted.Load() != 1 {
 		t.Fatalf("unexpected total attempts: %d", attempts.Load())
 	}
 	t.Run("AgentReply", func(t *testing.T) {
@@ -245,5 +248,55 @@ func TestChatwootLegacyDelivery(t *testing.T) {
 	var count int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM chatwoot_receipts").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("unexpected legacy receipts: count=%d err=%v", count, err)
+	}
+}
+
+func TestChatwootCompactReceipt(t *testing.T) {
+	ctx := t.Context()
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/v1/accounts/7/conversations/11" || r.Header.Get("Authorization") != "Bearer mock-token" {
+			t.Error("wrong scope request")
+			w.WriteHeader(403)
+			return
+		}
+		gets.Add(1)
+		fmt.Fprint(w, `{"id":11,"account_id":7,"inbox_id":4}`)
+	}))
+	defer srv.Close()
+	env := testSettings("chatwoot", srv.URL)
+	c, err := loadIntegration(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, _ := integrationDB(t, filepath.Join(t.TempDir(), "inbox.db"), c)
+	var m chatwootMessage
+	if err := json.Unmarshal([]byte(`{"id":33,"conversation_id":11,"inbox_id":4,"sender":{"id":23,"type":"user"}}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if c.checkMessages(ctx, db, []chatwootMessage{m, m}) != nil || gets.Load() != 1 || !m.fromAgent(23) || m.fromAgent(24) {
+		t.Fatal("compact message rejected")
+	}
+	m.SenderID = json.RawMessage("24")
+	m.SenderType = json.RawMessage(`"User"`)
+	if m.fromAgent(23) || m.fromAgent(24) {
+		t.Fatal("conflicting senders")
+	}
+	for _, raw := range []string{"null", "0", "8"} {
+		m.AccountID = json.RawMessage(raw)
+		if c.checkMessages(ctx, db, []chatwootMessage{m}) == nil || gets.Load() != 1 {
+			t.Fatal("explicit account mismatch")
+		}
+	}
+	m.AccountID = nil
+	other := m
+	other.AccountID = json.RawMessage("7")
+	other.Inbox = 9
+	if c.checkMessages(ctx, db, []chatwootMessage{m, other}) == nil || c.checkMessages(ctx, db, []chatwootMessage{other, m}) == nil {
+		t.Fatal("mixed inboxes")
+	}
+	m.Inbox = 5
+	if c.checkMessages(ctx, db, []chatwootMessage{m}) == nil {
+		t.Fatal("wrong inbox")
 	}
 }

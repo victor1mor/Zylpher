@@ -93,3 +93,32 @@ A prova local no WSL usou o servidor MinIO compilado a partir do
 [commit 7aac2a2](https://github.com/minio/minio/commit/7aac2a2c5b7c882e68c1ce017d8256be2feea27f).
 Ela verificou upload, reabertura do catálogo, download, integridade,
 expiração e bucket vazio. A prova não acessou uma conta AWS.
+
+## Bucket de teste na AWS
+
+Para ensaiar o envio, a reabertura do catálogo, a verificação de SHA-256
+e a expiração sem sair da máquina, use os dois servidores HTTPS simulados.
+
+```sh
+go test -mod=readonly -count=1 -v -run '^TestConfiguredObjectStore$' ./internal/media
+```
+
+O próximo comando usa a AWS e pode gerar cobrança. Reserve um bucket
+privado e vazio, sem versionamento atual ou anterior, com nome iniciado
+por `zylpher-test-`. Informe esse nome em `ZYLPHER_TEST_S3_BUCKET`.
+O teste ignora `ZYLPHER_S3_BUCKET`. Deixe `ZYLPHER_S3_ENDPOINT` vazio
+e use `ZYLPHER_S3_REGION` e as credenciais S3 da tabela acima. Prefira
+credenciais temporárias com token. Restrinja `s3:GetBucketVersioning`
+e `s3:ListBucket` ao bucket de teste e `s3:PutObject`, `s3:GetObject`
+e `s3:DeleteObject` aos objetos `probe-*/*` dele.
+
+```sh
+go test -mod=readonly -count=1 -v -run '^TestLiveAWSS3$' ./internal/media -args -zylpher-live-s3
+```
+
+O ensaio verifica versionamento e ausência de objetos antes de gravar.
+Usa um prefixo aleatório e um catálogo temporário. Só passa se o download
+após a reabertura preservar os bytes e o SHA-256, a expiração remover uma
+versão e a listagem confirmar que o bucket ficou vazio. O bucket permanece.
+Após interrupção, confira se restou o prefixo sintético desta execução.
+Registre apenas data, região e resultado. `SKIP` mantém a validação em aberto.

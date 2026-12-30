@@ -1333,8 +1333,12 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 			slog.Warn("could not save WhatsApp disappearing timer")
 		}
 	}
-	if w.extendedHistory && !temporary && session != "" && !recipient.IsEmpty() && message.SourceWebMsg == nil && !viewOnceMessage(message) {
-		w.recordExpanded(recipient, message.Info, message.Message, message.IsEdit)
+	var mediaHistory <-chan struct{}
+	if w.recordTextHistory && !temporary && session != "" && !recipient.IsEmpty() && message.SourceWebMsg == nil && !viewOnceMessage(message) {
+		w.recordHistory(recipient, message.Info, message.Message, message.IsEdit)
+		if w.extendedHistory && live && !message.Info.IsFromMe {
+			mediaHistory = w.historyTail
+		}
 	}
 	observed := live && message.Message.GetReactionMessage() == nil
 	if (handler == nil && !observed) || session == "" || recipient.IsEmpty() {
@@ -1361,31 +1365,27 @@ func (w *WhatsApp) handleMessage(message *events.Message) {
 		if live && !viewOnceMessage(message) && w.handlePoll(session, recipient, message, handler) {
 			return
 		}
-		recordText := w.recordTextHistory && !w.extendedHistory && observed && !message.Info.IsFromMe &&
-			message.Info.ID != "" && !message.Info.Sender.IsEmpty()
-		if handler == nil && !recordText {
+		if handler == nil {
 			return
 		}
 		if viewOnceMessage(message) {
-			if handler != nil && live && !message.Info.IsFromMe {
+			if live && !message.Info.IsFromMe {
 				handler(domain.MessageReceivedEvent(receivedViewOnce(session, recipient, message.Info)))
 			}
 			return
 		}
 		if incoming, ok := mediaPart(message.Message); ok {
-			if handler != nil {
-				ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
-				defer cancel()
-				handler(domain.MessageReceivedEvent(receivedMedia(ctx, store, w.client.Download, session, recipient, message, incoming)))
+			ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
+			defer cancel()
+			received := receivedMedia(ctx, store, w.client.Download, session, recipient, message, incoming)
+			handler(domain.MessageReceivedEvent(received))
+			if mediaHistory != nil && received.Media != nil {
+				<-mediaHistory
+				w.recordHistoryMedia(recipient, message.Info, *received.Media)
 			}
 		} else if received, ok := receivedMessage(session, recipient, message); ok {
-			if handler != nil {
-				handler(domain.MessageReceivedEvent(received))
-			}
-			if recordText {
-				w.recordReceivedText(recipient, message.Info, received.Text)
-			}
-		} else if handler != nil && live && !message.Info.IsFromMe {
+			handler(domain.MessageReceivedEvent(received))
+		} else if live && !message.Info.IsFromMe {
 			if album := receivedAlbum(message.Message, message.Info.ID); album != nil {
 				received := newReceivedMessage(session, recipient, message.Info, "")
 				received.Album = album

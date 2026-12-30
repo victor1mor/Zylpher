@@ -20,9 +20,8 @@ func (s *Server) handleRequestHistory(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	release, err := s.sessions.BeginSend(session)
-	if err != nil {
-		writeDomainError(w, err)
+	release, ok := s.reserveSend(w, r, session)
+	if !ok {
 		return
 	}
 	defer release()

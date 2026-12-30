@@ -21,6 +21,51 @@ import (
 	"github.com/victor1mor/Zylpher/internal/domain"
 )
 
+func TestDeliveryShutdownAcknowledgement(t *testing.T) {
+	for _, ack := range []bool{true, false} {
+		t.Run(fmt.Sprintf("ack=%t", ack), func(t *testing.T) {
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			path := filepath.Join(t.TempDir(), "webhooks.db")
+			calls := 0
+			open := func() *Dispatcher {
+				q, err := NewInactiveDispatcher(path).openPersistentDispatcher(t.Context(), "test", func(context.Context, []byte) error {
+					calls++
+					stop() // Shutdown races the adapter returning its result.
+					if !ack && calls == 1 {
+						return context.Canceled
+					}
+					return nil
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = q.Close() })
+				return q
+			}
+			first := open()
+			if err := first.Dispatch(ctx, domain.WebhookEvent{ID: "evt", Session: "work"}); err != nil {
+				t.Fatal(err)
+			}
+			first.Run(ctx, slog.Default())
+			if err := first.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened := open()
+			if _, err := reopened.deliverNext(t.Context(), slog.Default()); err != nil {
+				t.Fatal(err)
+			}
+			want := 1
+			if !ack {
+				want = 2
+			}
+			if m, err := reopened.Metrics(t.Context()); err != nil || m.Pending != 0 || calls != want {
+				t.Fatalf("after restart: calls=%d want=%d metrics=%+v err=%v", calls, want, m, err)
+			}
+		})
+	}
+}
+
 func TestPersistentDispatcherRestoresAndRetriesPendingEvent(t *testing.T) {
 	const secret = "outbox-test-secret"
 	type delivery struct {

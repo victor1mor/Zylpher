@@ -1,14 +1,117 @@
 package engine
 
 import (
+	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/victor1mor/Zylpher/internal/domain"
 	"go.mau.fi/whatsmeow"
+	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
+	"google.golang.org/protobuf/proto"
 )
+
+func TestSocialChannelMedia(t *testing.T) {
+	server := newFakeServer(t)
+	w := server.connect(t)
+	waitUntil(t, "device working", w.client.IsLoggedIn)
+	hidden := proto.String("private-marker")
+	doc := &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{Caption: proto.String("sheet"), FileName: hidden}}
+	timer := &waE2E.ContextInfo{Expiration: proto.Uint32(5)}
+	expiringDoc := &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{Caption: hidden, ContextInfo: timer}}
+	cases := []struct {
+		msg                 *waE2E.Message
+		kind, caption, text string
+	}{
+		{textMessage("notice"), "", "", "notice"},
+		{&waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String("photo"), URL: hidden, DirectPath: hidden, MediaKey: []byte("private-marker")}}, "image", "photo", ""},
+		{&waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: proto.String("movie")}}, "video", "movie", ""},
+		{&waE2E.Message{AudioMessage: &waE2E.AudioMessage{URL: hidden}}, "audio", "", ""},
+		{&waE2E.Message{StickerMessage: &waE2E.StickerMessage{URL: hidden}}, "sticker", "", ""},
+		{doc, "document", "sheet", ""},
+		{&waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{Message: doc}}, "document", "sheet", ""},
+		{&waE2E.Message{ImageMessage: &waE2E.ImageMessage{ViewOnce: proto.Bool(true), Caption: hidden}}, "", "", ""},
+		{&waE2E.Message{ViewOnceMessageV2: &waE2E.FutureProofMessage{Message: doc}}, "", "", ""},
+		{&waE2E.Message{SpoilerMessage: &waE2E.FutureProofMessage{Message: doc}}, "", "", ""},
+		{&waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: hidden, ViewOnce: proto.Bool(true)}}, "", "", ""},
+		{&waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{Message: expiringDoc}}, "", "", ""},
+		{&waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: hidden, ContextInfo: timer}}, "", "", ""},
+		{nil, "", "", ""},
+	}
+	var rows []waBinary.Node
+	for i, tc := range cases {
+		id := strconv.Itoa(i + 1)
+		row := waBinary.Node{Tag: "message", Attrs: waBinary.Attrs{"server_id": id, "id": id, "type": "post", "t": "1"}}
+		if tc.msg != nil {
+			body, err := proto.Marshal(tc.msg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row.Content = []waBinary.Node{{Tag: "plaintext", Content: body}}
+		}
+		rows = append(rows, row)
+	}
+	server.set(func(s *fakeServer) {
+		s.contactReply = func(iq waBinary.Node) waBinary.Node {
+			page := waBinary.Node{Tag: "messages", Content: rows}
+			if _, ok := iq.GetOptionalChildByTag("message_updates"); ok {
+				return waBinary.Node{Tag: "message_updates", Content: []waBinary.Node{page}}
+			}
+			return page
+		}
+	})
+	for _, updates := range []bool{false, true} {
+		got, err := (social{w.client}).ChannelMessages(t.Context(), types.NewJID("7", types.NewsletterServer), 25, 0, updates)
+		if err != nil || len(got) != len(cases) {
+			t.Fatalf("channel updates=%v: count=%d err=%v", updates, len(got), err)
+		}
+		for i, tc := range cases {
+			raw, err := json.Marshal(got[i])
+			var fields map[string]any
+			if err != nil || json.Unmarshal(raw, &fields) != nil || strings.Contains(string(raw), *hidden) {
+				t.Fatalf("invalid or unsafe channel row %d", i)
+			}
+			for key := range fields {
+				switch key {
+				case "id", "server_id", "type", "timestamp", "views", "forwards", "reactions", "text", "caption", "media_kind":
+				default:
+					t.Fatalf("unexpected field %q in channel row %d", key, i)
+				}
+			}
+			for name, want := range map[string]string{"media_kind": tc.kind, "caption": tc.caption, "text": tc.text, "type": "post"} {
+				if value, present := fields[name]; present != (want != "") || present && value != want {
+					t.Errorf("updates=%t row %d incorrect %s", updates, i, name)
+				}
+			}
+		}
+	}
+}
+
+func TestSocialCommunityAdminConfirmation(t *testing.T) {
+	server := newFakeServer(t)
+	w := server.connect(t)
+	waitUntil(t, "device working", w.client.IsLoggedIn)
+	server.set(func(s *fakeServer) {
+		s.contactReply = func(waBinary.Node) waBinary.Node { return waBinary.Node{Tag: "sub_groups"} }
+	})
+	for _, own := range []bool{true, false} {
+		attrs := waBinary.Attrs{"id": "8"}
+		if own {
+			attrs["creator"] = w.client.Store.GetJID().ToNonAD()
+		}
+		server.SetGroupReply(waBinary.Node{Tag: "group", Attrs: attrs, Content: []waBinary.Node{{Tag: "parent"}}})
+		got, err := (social{w.client}).Community(t.Context(), types.NewJID("8", types.GroupServer))
+		raw, marshalErr := json.Marshal(got)
+		var row map[string]any
+		if err != nil || marshalErr != nil || json.Unmarshal(raw, &row) != nil || row["admin_confirmed"] != own {
+			t.Fatalf("incorrect community role, own=%t err=%v", own, err)
+		}
+	}
+}
 
 func TestSocialChannelBoundaries(t *testing.T) {
 	for _, raw := range []string{"", "7", "7@lid", "7@g.us", "07@newsletter", "0@newsletter", "7:1@newsletter", "-7@newsletter", " 7@newsletter", "18446744073709551616@newsletter"} {

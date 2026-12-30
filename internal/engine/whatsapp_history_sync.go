@@ -108,7 +108,7 @@ func (w *WhatsApp) parseHistorySyncText(chat types.JID, webMessage *waWeb.WebMes
 	}
 
 	control := raw.GetProtocolMessage()
-	if control != nil && (!w.extendedHistory || key.FromMe == nil || control.Type == nil || control.GetType() != waE2E.ProtocolMessage_REVOKE) {
+	if control != nil && (key.FromMe == nil || control.Type == nil || control.GetType() != waE2E.ProtocolMessage_REVOKE) {
 		return historySyncText{}, false
 	}
 	message, err := w.client.ParseWebMessage(chat, webMessage)
@@ -145,7 +145,7 @@ func (w *WhatsApp) insertHistorySyncBatch(ctx context.Context, device types.JID,
 	}
 	defer tx.Rollback()
 	for _, item := range batch {
-		if _, err := tx.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, item.info, item.text, item.kind)...); err != nil {
+		if _, err := tx.ExecContext(ctx, insertReceivedText, receivedTextArgs(device, item.info, item.text, item.kind, false)...); err != nil {
 			return err
 		}
 	}

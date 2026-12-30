@@ -1,10 +1,13 @@
 package api
 
 import (
-	"github.com/victor1mor/Zylpher/internal/domain"
-	"github.com/victor1mor/Zylpher/internal/engine"
 	"net/http"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/victor1mor/Zylpher/internal/domain"
+	"github.com/victor1mor/Zylpher/internal/engine"
 )
 
 func (s *Server) handleChangeChat(w http.ResponseWriter, r *http.Request) {
@@ -13,19 +16,32 @@ func (s *Server) handleChangeChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jid, err := engine.ParseChatJID(c.Chat)
-	if err != nil || c.Enabled == nil {
+	if err != nil || c.Enabled == nil || (c.Action != "local_list" && c.List != "") {
 		writeDomainError(w, domain.ErrInvalidInput)
 		return
 	}
 	c.Chat = jid.String()
 	group := strings.HasSuffix(c.Chat, "@g.us")
 	switch c.Action {
+	case "local_pin_message":
+		author, err := engine.ParseIndividualChat(c.Sender)
+		if err != nil || !validMessageID(c.ID) || len(c.ID) > 256 {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
+		c.Sender = author.String()
+	case "local_list":
+		if c.List == "" || c.List != strings.TrimSpace(c.List) || utf8.RuneCountInString(c.List) > 48 ||
+			strings.ContainsFunc(c.List, unicode.IsControl) || c.ID != "" || c.Sender != "" {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
 	case "star":
 		if _, _, err := engine.ParseReactionTarget(c.Chat, c.Sender); err != nil || (!group && c.Sender != "") || !validMessageID(c.ID) {
 			writeDomainError(w, domain.ErrInvalidInput)
 			return
 		}
-	case "pin", "mute", "unread", "block":
+	case "pin", "mute", "unread", "block", "local_favorite", "local_alert", "local_unread":
 		if c.ID != "" || c.Sender != "" || group && c.Action == "block" {
 			writeDomainError(w, domain.ErrInvalidInput)
 			return
@@ -39,9 +55,8 @@ func (s *Server) handleChangeChat(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	release, err := s.sessions.BeginSend(session)
-	if err != nil {
-		writeDomainError(w, err)
+	release, ok := s.reserveSend(w, r, session)
+	if !ok {
 		return
 	}
 	defer release()

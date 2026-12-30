@@ -41,6 +41,12 @@ anexos diferentes dos áudios habilitados. A resposta usa apenas
 na operação de envio. Uma troca de vínculo ou uma versão antiga impede
 o retorno. Nunca há segunda tentativa pela rota comum.
 
+### Whisper local
+
+Selecione `ZYLPHER_INTEGRATION=whisper`. Deixe `URL` e `TOKEN` vazios. Configure `TRANSCRIPTION_MODEL` com o caminho absoluto local do modelo `.bin`. Use nome simples com letras ASCII, números, ponto, hífen ou sublinhado. O FFmpeg no PATH deve incluir o filtro Whisper. Veja a [prova de voz](provas/integracoes.md).
+
+O receptor baixa somente o áudio autorizado do motor local e confere tamanho e SHA-256. O FFmpeg recebe o conteúdo pela entrada padrão, com limite de 90 segundos e CPU. A fila conserva a tarefa se o processamento falhar. Uma execução bem-sucedida sem texto encerra a tarefa sem responder. Textos não entram nessa rota. Mantenha `REPLY=false` para conferir a transcrição sem envio ao WhatsApp.
+
 ### Chatwoot
 
 Escolha `chatwoot`. Informe `ACCOUNT` e `CONVERSATION` com os IDs positivos
@@ -50,16 +56,30 @@ também `AGENT` com o ID do atendente.
 
 O receptor cria uma [mensagem recebida](https://developers.chatwoot.com/api-reference/messages/create-new-message)
 e exige que o recibo devolva o mesmo `source_id`, conta e conversa.
+Se o recibo omitir a conta, o receptor exige a caixa e grava em SQLite
+os identificadores da mensagem e da caixa antes de consultar a conversa.
+O estado `checking` permite repetir só essa consulta, inclusive após
+reiniciar. A conta, a conversa e a caixa precisam coincidir antes de
+autorizar respostas. O agente pode vir no objeto `sender`. Identificações
+conflitantes bloqueiam o retorno. Recibos que indicam mensagem privada,
+pendente ou de saída também são recusados.
+
+Se o processo parar antes de gravar o recibo, o envio continua incerto.
+Confira o destino antes de qualquer reenvio. A atualização não recupera
+identificadores que versões anteriores deixaram de registrar.
+
 Ele [consulta mensagens posteriores](https://developers.chatwoot.com/api-reference/messages/get-messages)
 a cada dez segundos, até 100 por consulta, a partir do primeiro recibo.
 Para responder, o atendente selecionado precisa citar a mensagem original.
-A ponte relê a resposta e a origem em até duas consultas direcionadas.
+A ponte relê a resposta e a origem em até duas páginas. Cada página sem identificação da conta exige uma consulta adicional da conversa.
 Confere o ID do recibo, o `source_id` e as duas referências da citação.
+Se o Chatwoot devolver a origem como pendente, falha, privada ou de saída,
+o receptor bloqueia o retorno mesmo que já tenha confirmado o recibo inicial.
 Só aceita texto público de agente com estado `sent`, sem anexos ou atributos
 extras. Versões que omitam esses campos podem impedir o retorno.
 
-Se uma resposta elegível estiver em `pending`, o cursor permanece antes
-dela. O receptor consulta a mesma página até a mudança de estado. Quando
+Se uma resposta elegível estiver em `pending` ou citar uma entrada em
+`checking`, o cursor permanece antes dela. O receptor consulta a mesma página até a mudança de estado. Quando
 a resposta chega a `sent`, ele a processa em ordem, inclusive após reinício.
 
 Novas respostas usam uma chave por servidor, conta, conversa e ID.
@@ -120,7 +140,8 @@ A fila para na pendência em vez de reenviar. Não há garantia de entrega
 Pare a instância e execute no diretório de `events.db`, com o mesmo ambiente.
 
 1. `zylpher-webhook-receiver -pending` lista a chave, a etapa e o estado do envio.
-2. Confira no destino se a operação ocorreu. Para erro de chave, corrija o
+2. Para `checking`, o Chatwoot já aceitou o envio. O receptor tenta a leitura novamente após 30 segundos. A opção `-retry-absent` é recusada nesse estado. Se a divergência persistir, confira conta, conversa, caixa e permissões.
+   Nos demais casos, confira no destino se a operação ocorreu. Para erro de chave, corrija o
    token sem trocar de conta, aplicação ou conversa.
 3. Somente após confirmar a ausência, use
    `zylpher-webhook-receiver -retry-absent CHAVE`.

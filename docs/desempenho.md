@@ -1,5 +1,32 @@
 # Desempenho do Zylpher, WAHA e Evolution API
 
+## Listagem de sessões vazias em 30/12/2026
+
+O Zylpher teve o menor p95 nas três séries. Na mediana dos p95, a
+latência ficou **91,5% abaixo do WAHA GOWS** e **88,7% abaixo da
+Evolution API Baileys**. A comparação vale para a listagem autenticada
+sem vínculos. Ela não mede mensagens, sessões ativas ou chamadas à Meta.
+
+| Motor | Versão | Requisições medidas | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Zylpher | `v1.4.0` | 2.700 | 0,4835 | 0,7215 | 1,7806 |
+| WAHA GOWS | `gows-2026.11.1` | 2.700 | 4,0894 | 8,4840 | 12,6784 |
+| Evolution API Baileys | `v2.3.8` | 2.700 | 4,8397 | 6,3742 | 8,0695 |
+
+Cada coluna de latência mostra a mediana dos três percentis calculados
+separadamente, com 900 amostras por série e motor. Os p95 do Zylpher
+foram 0,6788, 0,7215 e 1,4244 ms. As séries usaram o mesmo loopback no
+WSL 2, em rede Docker isolada. O binário do Zylpher foi recompilado
+a partir do arquivo de fontes de `5d8f7ea`, correspondente à tag `v1.4.0`.
+
+Em cada série, [o script de comparação](../scripts/benchmark.py) executou
+`sessions` em três rodadas. Todas as séries começaram pelo Zylpher.
+O primeiro motor alternou entre rodadas. Por motor e rodada, foram
+30 consultas de aquecimento e 300 medidas, sem pausa entre pedidos.
+O cronômetro incluiu a leitura do corpo. O script conferiu HTTP 200 e
+lista vazia em todas as respostas.
+[Resultados das três séries](benchmarks/2026-12-30-sessions-wsl2.json)
+
 ## Comparação real de sessões vazias
 
 Em 7 de dezembro de 2026, os três serviços rodaram em contêineres Linux
@@ -1361,6 +1388,88 @@ Para reproduzir a série local, use o comando abaixo.
 
 ```sh
 go test -mod=readonly -count=5 -v -run '^(TestPoolBusyDatabaseIsLocal|TestSendReturnsBeforeChatWrite)$' ./internal/engine
+```
+
+### Gravação da pendência no Windows em 30/12/2026
+
+Nenhuma das **3.200 gravações** ultrapassou 100 ms. O máximo foi
+62,28 ms. O pico anterior de 350,03 ms não se repetiu nesta amostra.
+Sua causa e sua frequência continuam indeterminadas.
+
+O [teste de gravação](../internal/engine/whatsapp_pending_load_test.go)
+mediu cada chamada a `enqueue` no Windows nativo amd64, com Intel Core
+Ultra 7 155U. O SQLite manteve `synchronous=FULL` nos dois cenários.
+Após preparar 32 conversas sintéticas, o teste alternou entre elas
+por 320 gravações em cada série. Ao final, conferiu a última versão
+de cada conversa. As dez séries passaram.
+
+| Escritor adicional | Série | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sem | 1 | 7,661 | 19,78 | 26,33 | 36,79 |
+| Sem | 2 | 7,685 | 17,58 | 22,96 | 24,31 |
+| Sem | 3 | 9,302 | 20,19 | 51,70 | 62,28 |
+| Sem | 4 | 8,003 | 18,69 | 23,43 | 23,64 |
+| Sem | 5 | 7,114 | 17,27 | 21,85 | 22,96 |
+| Com `Sync` | 1 | 8,046 | 18,10 | 21,07 | 23,16 |
+| Com `Sync` | 2 | 6,494 | 16,87 | 20,22 | 22,16 |
+| Com `Sync` | 3 | 6,400 | 18,03 | 43,57 | 51,98 |
+| Com `Sync` | 4 | 4,371 | 12,97 | 16,72 | 19,25 |
+| Com `Sync` | 5 | 5,435 | 14,46 | 20,47 | 24,25 |
+
+O escritor adicional gravava blocos de 64 KiB em outro arquivo no mesmo
+volume e chamava `Sync` após cada gravação. A mediana dos cinco p95 foi
+18,69 ms sem esse escritor e 16,87 ms com ele. As séries rodaram em
+blocos e a máquina podia ter outras cargas. A diferença observada não
+permite concluir que a concorrência acelera a fila.
+
+A medição inclui a obtenção da conexão e a gravação durável. Ficam
+fora do intervalo a rede, a confirmação do envio, a pausa de 32 ms,
+a atualização do catálogo e a remoção da pendência.
+Para repetir a medição no Windows, use o comando abaixo.
+
+```sh
+go test -mod=readonly -run '^$' -bench '^BenchmarkPendingCommit$' -benchtime=320x -count=5 ./internal/engine
+```
+
+### Duração das gravações e sincronização do disco na v1.5.0
+
+No Windows, com Go 1.27.4 e Intel Core Ultra 7 155U, repetimos a prova com
+1.200 gravações por série para atravessar mais de um ciclo curto do banco.
+O mesmo processo usou SQLite com WAL e sincronização completa. Havia outras
+tarefas no computador. A primeira rodada de diagnóstico foi interrompida
+porque o próprio teste perdia o sinal de encerramento do escritor auxiliar.
+O teste agora fecha o canal e aguarda a conclusão. Descartamos a rodada
+interrompida. Uma rodada seguinte de 7.200 gravações passou na conferência
+das versões e voltou a mostrar picos. Em uma série com carga houve 44
+gravações acima de 100 ms. Durante o pico de 327,6 ms, uma chamada de
+`Sync` em outro arquivo durou 364,1 ms. A sobreposição não determina a causa.
+
+Em uma medição separada com rastreamento do Go, registramos todas as
+4.800 gravações abaixo. O tempo acumulado de espera por uma conexão
+do banco foi zero nas quatro séries.
+
+| Escritor adicional | Série | p50 (ms) | p95 (ms) | p99 (ms) | Máximo (ms) | Acima de 100 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sem | 1 | 6,163 | 19,94 | 31,08 | 321,0 | 2 |
+| Sem | 2 | 6,582 | 23,07 | 35,67 | 246,2 | 2 |
+| Com | 1 | 7,964 | 23,64 | 39,55 | 50,96 | 0 |
+| Com | 2 | 5,755 | 18,60 | 28,85 | 128,6 | 1 |
+
+O perfil de espera em chamadas ao sistema registrou 38,86 s acumulados em
+`enqueue` e 37,48 s no caminho de sincronização do SQLite no Windows
+(`FlushFileBuffers`). São totais por pilha que podem se sobrepor. O rastreio
+mostra onde a execução espera pela gravação durável. Não atribui uma causa
+ao pico histórico de 350,03 ms. Esse pico também não é um motivo para
+confirmar uma gravação antes de o disco responder. Mantivemos `FULL` e
+a pausa de 32 ms do consumidor.
+
+Para repetir a medição, use uma pasta temporária privada em `data` e
+guarde os arquivos de rastreamento fora da publicação.
+
+```sh
+go test -mod=readonly -run '^$' -bench '^BenchmarkPendingCommit$' -benchtime=1200x -count=2 -trace data/fila.trace -o data/fila.test ./internal/engine
+go tool trace -pprof=syscall data/fila.trace > data/fila.pprof
+go tool pprof -top -cum data/fila.pprof
 ```
 
 ## Operações do comparativo

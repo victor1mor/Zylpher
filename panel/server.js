@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { Readable } from 'node:stream'
@@ -5,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QRCode } from '@aurea-uds/react/qrcode'
-import { creation, details, directory, conversation, chatID, chatURL, confirmation, version, sendBody, watchStamp, status, sessionName, date } from './sessions.js'
+import { creation, details, directory, conversation, chatID, chatURL, confirmation, version, sendBody, watchStamp, status, sessionName, date, attachment } from './sessions.js'
 import {
   Alert, AureaProvider, Badge, Button, Cluster, Container, EmptyState, Grid,
   Heading, Icon, KPI, Section, Stack, Table, Text, ptBR,
@@ -137,7 +138,7 @@ function dashboard(sessions, metrics, notice) {
       h(Cluster, null,
         h(Text, { tone: 'muted' }, 'Consulta em ' + date.format(new Date())),
         h(Button, { href: '/', leadingIcon: 'arrows-clockwise', size: 'lg' }, 'Atualizar'))),
-    notice && h(Alert, { variant: notice.variant, title: notice.text }),
+    notice && h(Alert, { id: 'notice', tabIndex: -1, variant: notice.variant, title: notice.text }),
     h(Stack, null, h(Cluster, { justify: 'between' }, h(Heading, { level: 2 }, 'Sessões'),
       h(Button, { href: '/new', leadingIcon: 'plus' }, 'Nova sessão')), sessionsView(sessions)),
     h(Stack, null, h(Heading, { level: 2 }, 'Fila de webhooks'), queueView(metrics)))
@@ -167,6 +168,61 @@ function validStamp(value) {
     && Number.isFinite(Date.parse(value))
 }
 
+function historyFilters(params) {
+  const allowed = ['to', 'notice', 'cursor', 'search', 'local_pinned', 'download', 'version']
+  if (params.size !== new Set(params.keys()).size || [...params.keys()].some(key => !allowed.includes(key))) return null
+  const filters = new URLSearchParams()
+  const search = params.get('search') ?? ''
+  if ([...search].length > 128 || search.includes('\0')) return null
+  if (search.trim()) filters.set('search', search)
+  if (params.has('local_pinned')) {
+    if (params.get('local_pinned') !== 'true') return null
+    filters.set('local_pinned', 'true')
+  }
+  if (params.has('cursor')) {
+    if (!/^[\w-]{1,4096}$/.test(params.get('cursor'))) return null
+    filters.set('cursor', params.get('cursor'))
+  }
+  if (params.has('download') !== params.has('version')) return null
+  if (params.has('download') && (params.get('download') !== 'true' || !params.get('version') || params.has('notice'))) return null
+  return filters
+}
+
+// This panel exposes local preferences only. Never forward arbitrary chat actions.
+function chatPreference(form, chat) {
+  const action = form.get('action')
+  const enabled = form.get('enabled')
+  if (!['true', 'false'].includes(enabled)) return null
+  const body = { chat, action, enabled: enabled === 'true' }
+  if (action === 'local_list') {
+    const list = form.get('list')
+    if (typeof list !== 'string' || !list.trim() || [...list].length > 48 || /\p{Cc}/u.test(list)) return null
+    body.list = list.trim()
+  } else if (action === 'local_pin_message') {
+    const id = form.get('id')
+    const sender = form.get('sender')
+    if (typeof id !== 'string' || !id || Buffer.byteLength(id) > 256 || /[\s\p{Cc}]/u.test(id) ||
+        typeof sender !== 'string' || chatID(sender) !== sender || sender.endsWith('@g.us')) return null
+    body.id = id
+    body.sender = sender
+  } else if (!['local_favorite', 'local_alert', 'local_unread'].includes(action)) return null
+  if ([...form.keys()].some(key => key !== 'updated_at' && (key === 'chat' || !Object.hasOwn(body, key)))) return null
+  return JSON.stringify(body)
+}
+
+// Verify before releasing any bytes. Bound the buffer to the panel's 16 MiB limit.
+async function checkedMedia(result, sha) {
+  if (!result?.body) return null
+  const size = Number(result.headers.get('content-length'))
+  if (!result.ok || !(size > 0 && size <= 16 * 1024 ** 2) ||
+      result.headers.get('x-zylpher-sha256') !== sha || result.headers.has('content-encoding')) {
+    await result.body.cancel().catch(() => {})
+    return null
+  }
+  const bytes = await result.bytes()
+  return bytes.length === size && createHash('sha256').update(bytes).digest('hex') === sha ? bytes : null
+}
+
 // Only the local API checks the password. The panel stores no credentials.
 export function createPanel(addr = '127.0.0.1:7360') {
   if (!/^127\.0\.0\.1:\d{1,5}$/.test(addr) || Number(addr.split(':')[1]) > 65535)
@@ -188,9 +244,9 @@ export function createPanel(addr = '127.0.0.1:7360') {
     if (post) {
       if (req.url !== '/sessions' && !(route && (
         (['start', 'stop', 'confirm/logout', 'confirm/delete'].includes(action) && query === undefined)
-        || ['text', 'media'].includes(action)))) return res.writeHead(403).end()
+        || ['text', 'media', 'settings', 'older', 'attachment'].includes(action)))) return res.writeHead(403).end()
     } else if (!qr && !notice && req.url !== '/' && req.url !== '/new' && !(route && (
-      (['', 'logout', 'delete', 'chats', 'contacts', 'activity'].includes(action) && query === undefined)
+      (['', 'logout', 'delete', 'chats', 'contacts', 'activity', 'activity/alerts'].includes(action) && query === undefined)
       || ['chat', 'file'].includes(action)))) return res.writeHead(404).end()
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', qr ? 'no-referrer' : 'same-origin')
@@ -207,7 +263,7 @@ export function createPanel(addr = '127.0.0.1:7360') {
       if (stamp) headers['If-Match'] = '"' + stamp + '"'
       const result = await fetch('http://' + addr + path, {
         method, headers, body, redirect: 'error',
-        signal: AbortSignal.timeout(method === 'GET' && action !== 'file' ? 10000 : 35000),
+        signal: AbortSignal.timeout(method === 'GET' && !['file', 'attachment'].includes(action) ? 10000 : 35000),
       }).catch(() => null)
       if (result && !result.ok) await result.body?.cancel().catch(() => {})
       return result
@@ -226,6 +282,38 @@ export function createPanel(addr = '127.0.0.1:7360') {
     const jid = params.getAll('to').length === 1 && chatID(params.get('to'))
     try {
       if (post) {
+        if (['settings', 'older', 'attachment'].includes(action)) {
+          const filters = historyFilters(params)
+          if (!jid || !filters || params.has('download') || params.has('notice')) return redirect('/?invalido')
+          const back = chatURL(name, jid) + (filters.size ? '&' + filters : '') + '&notice='
+          const form = await readForm(req, false).catch(() => null)
+          const stamp = form?.get('updated_at')
+          if (!validStamp(stamp)) return redirect(back + 'changed')
+          if (action === 'attachment') {
+            const id = form.get('id')
+            const sha = form.get('sha')
+            if (!attachment(id, sha)) return redirect(back + 'invalid')
+            const file = await request(root + '/media/' + id)
+            if (file?.status === 401) return challenge()
+            const bytes = await checkedMedia(file, sha).catch(() => null)
+            if (!bytes) return redirect(back + 'missing')
+            const current = await read(root)
+            if (current?.name !== name || current.status !== 'WORKING' || current.updated_at !== stamp)
+              return redirect(back + 'changed')
+            return res.writeHead(200, { 'Content-Type': 'application/octet-stream',
+              'Content-Disposition': 'attachment; filename="' + id + '.bin"' }).end(bytes)
+          }
+          const settings = action === 'settings'
+          const body = settings ? chatPreference(form, jid) : undefined
+          if (settings && !body) return redirect(back + 'invalid')
+          const path = settings ? '/chats/settings' : '/chats/' + jid + '/history/request'
+          const result = await request(root + path, 'POST', body, body && 'application/json', stamp)
+          if (result?.status === 401) return challenge()
+          if (result?.status === 412) return redirect(back + 'changed')
+          if (settings) return redirect(back + (result?.status === 204 ? 'saved' : 'failed'))
+          const receipt = result?.status === 202 && await result.json().catch(() => null)
+          return redirect(back + (receipt?.status === 'requested' && receipt.request_id ? 'requested' : 'refused'))
+        }
         if (action === 'text' || action === 'media') {
           if (!jid || [...params.keys()].length !== 1) return redirect('/?invalido')
           const back = chatURL(name, jid)
@@ -279,8 +367,8 @@ export function createPanel(addr = '127.0.0.1:7360') {
         return show(creation(), 'Nova sessão')
       }
       if (route) {
-        if (action === 'activity') {
-          const stamp = watchStamp(await read(root + '/chats'))
+        if (action === 'activity' || action === 'activity/alerts') {
+          const stamp = watchStamp(await read(root + '/chats'), action === 'activity/alerts')
           if (stamp === null) return res.writeHead(503).end()
           return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(stamp))
         }
@@ -297,13 +385,30 @@ export function createPanel(addr = '127.0.0.1:7360') {
           return await pipeline(Readable.fromWeb(result.body), res)
         }
         if (action === 'chat') {
-          const cursor = params.get('cursor')
-          if (!jid || (cursor !== null && !/^[\w-]{1,4096}$/.test(cursor))) return redirect('/?invalido')
+          const filters = historyFilters(params)
+          if (!jid || !filters) return redirect('/?invalido')
           const session = await read(root)
-          const stamp = session?.name === name && session.status === 'WORKING' && validStamp(session.updated_at)
+          const notice = params.get('notice')
+          const stamp = notice !== 'changed' && notice !== 'unavailable' && session?.name === name &&
+            session.status === 'WORKING' && validStamp(session.updated_at)
             ? session.updated_at : null
-          const history = stamp && await read(root + '/chats/' + jid + '/messages' + (cursor ? '?cursor=' + cursor : ''))
-          return show(conversation(name, jid, history, params.get('notice'), stamp), 'Conversa')
+          const binding = stamp && validStamp(session.created_at) ? version(session) : null
+          const path = root + '/chats/' + jid + '/messages' + (filters.size ? '?' + filters : '')
+          const download = params.has('download')
+          if (download && (!binding || binding !== params.get('version'))) return redirect('/?conflito')
+          const [history, chats] = stamp ? await Promise.all([read(path), download ? null : read(root + '/chats')]) : []
+          if (stamp) {
+            const current = await read(root)
+            if (current?.name !== name || current.status !== 'WORKING' || version(current) !== version(session))
+              return redirect('/?conflito')
+          }
+          if (download) {
+            if (!Array.isArray(history?.items)) return redirect('/?falha')
+            return res.writeHead(200, { 'Content-Type': 'application/json',
+              'Content-Disposition': 'attachment; filename="historico.json"' }).end(JSON.stringify(history))
+          }
+          const row = Array.isArray(chats) && chats.find(chat => chat?.jid === jid)
+          return show(conversation(name, jid, history, notice, stamp, row, filters, binding), 'Conversa')
         }
         if (action === 'chats' || action === 'contacts') {
           const agenda = action === 'contacts'

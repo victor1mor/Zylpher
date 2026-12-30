@@ -1,5 +1,20 @@
 # Changelog do Zylpher
 
+## v1.5.0 (30/12/2026)
+
+### Novidades
+
+- A API preserva as 100 operações da v1.4.0 e acrescenta [seis operações](docs/cobertura.md#as-seis-operações-da-v150). O cliente Go e o OpenAPI acompanham a versão.
+- Favoritos, listas, alertas, contagens e fixações locais por conversa. O painel permite combinar os filtros, navegar com teclado e pesquisar o histórico paginado.
+- Tipo e legenda de mídia nas consultas de canais e confirmação do papel de administrador em comunidades. Transcrição local com Whisper opcional.
+
+### Correções
+
+- O painel bloqueia downloads de histórico após troca de vínculo e mantém alertas na aba se o navegador recusar notificações.
+- Identificadores de dispositivo impróprios na lista de bloqueios geram erro. As consultas de canais omitem conteúdo protegido.
+- A entrega confirmada pode ser baixada no encerramento normal. No Chatwoot, a verificação sobrevive à reabertura da base e a resposta aguarda uma origem confirmada.
+- [Provas e limites](docs/provas/validacao-local.md) incluem Chatwoot CE, RabbitMQ, Kafka, controles do painel e o roteiro para dois aparelhos. Permanecem pendentes as provas em aparelhos e contas externas.
+
 ## v1.4.0 (30/12/2026)
 
 ### Novidades

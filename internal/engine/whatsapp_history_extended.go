@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/victor1mor/Zylpher/internal/domain"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -18,9 +19,14 @@ func (p *WhatsAppPool) SetExtendedHistory(enabled bool) {
 	p.extendedHistory = enabled
 }
 
+func protectedMessage(msg *waE2E.Message) bool {
+	return msg == nil || isDisappearing(msg) || msg.GetViewOnceMessage() != nil || msg.GetViewOnceMessageV2() != nil ||
+		msg.GetViewOnceMessageV2Extension() != nil || viewOnceMessage(&events.Message{Message: msg})
+}
+
 // Never persist media bytes, filenames, captions, poll choices or contact details.
 func historyContent(msg *waE2E.Message) (text, kind string, ok bool) {
-	if msg == nil || isDisappearing(msg) || msg.GetViewOnceMessage() != nil || msg.GetViewOnceMessageV2() != nil || msg.GetViewOnceMessageV2Extension() != nil || viewOnceMessage(&events.Message{Message: msg}) {
+	if protectedMessage(msg) {
 		return "", "", false
 	}
 	if part, found := mediaPart(msg); found {
@@ -51,7 +57,21 @@ func (w *WhatsApp) recordOwnHistory(chat types.JID, id string, at time.Time, msg
 		return
 	}
 	device := w.client.Store.GetJID()
-	w.recordExpanded(device, types.MessageInfo{MessageSource: types.MessageSource{Chat: chat, Sender: device.ToNonAD(), IsFromMe: true}, ID: id, Timestamp: at}, msg, false)
+	w.recordHistory(device, types.MessageInfo{MessageSource: types.MessageSource{Chat: chat, Sender: device.ToNonAD(), IsFromMe: true}, ID: id, Timestamp: at}, msg, false)
+}
+
+// Only link an attachment after a successful save. A late download cannot
+// recreate an expired message or replace a previously linked attachment.
+func (w *WhatsApp) recordHistoryMedia(device types.JID, info types.MessageInfo, media domain.ReceivedMedia) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, err := w.chatDB.ExecContext(ctx, `UPDATE zylpher_received_texts SET media_sha256=?
+		WHERE device_jid=? AND chat_jid=? AND sender_jid=? AND message_id=? AND timestamp_ms=?
+		AND from_me=0 AND kind=? AND media_sha256=''`,
+		media.SHA256, device.String(), info.Chat.ToNonAD().String(), info.Sender.ToNonAD().String(), info.ID, info.Timestamp.UnixMilli(), media.Kind)
+	if err != nil {
+		slog.Warn("failed to link WhatsApp attachment to history")
+	}
 }
 
 // A group administrator can revoke somebody else's message. Do not guess the
@@ -72,8 +92,11 @@ func historyRevoke(info types.MessageInfo, control *waE2E.ProtocolMessage) bool 
 
 // Called with w.mu held. Reserve the order before the handler or another send
 // can overtake the original. Only scalar fields are retained after return.
-func (w *WhatsApp) recordExpanded(device types.JID, info types.MessageInfo, msg *waE2E.Message, edit bool) {
+func (w *WhatsApp) recordHistory(device types.JID, info types.MessageInfo, msg *waE2E.Message, edit bool) {
 	if device.IsEmpty() || info.Sender.IsEmpty() || !validChatJID(info.Chat) || info.Timestamp.IsZero() || msg == nil || isDisappearing(msg) {
+		return
+	}
+	if !w.extendedHistory && (info.IsFromMe || edit || msg.GetEditedMessage() != nil) {
 		return
 	}
 	if wrapped := msg.GetEditedMessage().GetMessage(); wrapped != nil {
@@ -99,10 +122,10 @@ func (w *WhatsApp) recordExpanded(device types.JID, info types.MessageInfo, msg 
 			}
 			// Without an original, retention starts at the first observed revocation.
 			info.ID = id
-			args = receivedTextArgs(device, info, "", "revoked")
+			args = receivedTextArgs(device, info, "", "revoked", false)
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
 			body, kind, ok := historyContent(control.GetEditedMessage())
-			if !ok || kind != "" {
+			if !w.extendedHistory || !ok || kind != "" {
 				return
 			}
 			ms := control.GetTimestampMS()
@@ -120,10 +143,10 @@ func (w *WhatsApp) recordExpanded(device types.JID, info types.MessageInfo, msg 
 			return
 		}
 		text, kind, ok := historyContent(msg)
-		if !ok {
+		if !ok || (!w.extendedHistory && kind != "") {
 			return
 		}
-		args = receivedTextArgs(device, info, text, kind)
+		args = receivedTextArgs(device, info, text, kind, true)
 	}
 	prev := w.historyTail
 	done := make(chan struct{})
@@ -136,7 +159,7 @@ func (w *WhatsApp) recordExpanded(device types.JID, info types.MessageInfo, msg 
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		if _, err := w.chatDB.ExecContext(ctx, stmt, args...); err != nil {
-			slog.Warn("failed to write extended WhatsApp history")
+			slog.Warn("failed to write WhatsApp history")
 		}
 	})
 }

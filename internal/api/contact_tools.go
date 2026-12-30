@@ -22,9 +22,8 @@ func (s *Server) reserveWorkingSession(w http.ResponseWriter, r *http.Request) (
 		writeDomainError(w, err)
 		return domain.Session{}, nil
 	}
-	release, err := s.sessions.BeginSend(session)
-	if err != nil {
-		writeDomainError(w, err)
+	release, ok := s.reserveSend(w, r, session)
+	if !ok {
 		return domain.Session{}, nil
 	}
 	return session, release
@@ -38,11 +37,35 @@ func (s *Server) registerContactTools(mux *http.ServeMux) {
 			return c.Details(r.Context(), jid)
 		})
 	})
+	mux.HandleFunc("GET "+base+"contacts/{jid}/blocked", func(w http.ResponseWriter, r *http.Request) {
+		s.withContactTools(w, r, func(c engine.ContactTools, jid types.JID) (any, error) {
+			blocked, err := c.Blocked(r.Context(), jid)
+			return map[string]bool{"blocked": blocked}, err
+		})
+	})
 	profile := func(w http.ResponseWriter, r *http.Request) {
 		s.withContactTools(w, r, func(c engine.ContactTools, jid types.JID) (any, error) {
 			return c.Profile(r.Context(), jid)
 		})
 	}
+	business := func(w http.ResponseWriter, r *http.Request) {
+		s.withContactTools(w, r, func(c engine.ContactTools, jid types.JID) (any, error) {
+			return c.BusinessProfile(r.Context(), jid)
+		})
+	}
+	mux.HandleFunc("GET "+base+"contacts/{jid}/business", business)
+	mux.HandleFunc("GET "+base+"profile/business", business)
+	mux.HandleFunc("POST "+base+"contacts/business/resolve", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Link string `json:"link"`
+		}
+		if !decodeStrictJSON(w, r, &body) {
+			return
+		}
+		s.withContactTools(w, r, func(c engine.ContactTools, _ types.JID) (any, error) {
+			return c.ResolveBusinessLink(r.Context(), body.Link)
+		})
+	})
 	avatar := func(w http.ResponseWriter, r *http.Request) {
 		s.withContactTools(w, r, func(c engine.ContactTools, jid types.JID) (any, error) {
 			return c.Avatar(r.Context(), jid)
@@ -55,6 +78,16 @@ func (s *Server) registerContactTools(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base+"profile/qr", func(w http.ResponseWriter, r *http.Request) {
 		s.withContactTools(w, r, func(c engine.ContactTools, _ types.JID) (any, error) {
 			link, err := c.QR(r.Context())
+			return map[string]string{"link": link}, err
+		})
+	})
+	mux.HandleFunc("POST "+base+"profile/qr/revoke", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-Match") == "" || r.ContentLength != 0 || r.URL.RawQuery != "" {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
+		s.withContactTools(w, r, func(c engine.ContactTools, _ types.JID) (any, error) {
+			link, err := c.RevokeQR(r.Context())
 			return map[string]string{"link": link}, err
 		})
 	})
@@ -72,6 +105,22 @@ func (s *Server) registerContactTools(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base+"privacy", func(w http.ResponseWriter, r *http.Request) {
 		s.withContactTools(w, r, func(c engine.ContactTools, _ types.JID) (any, error) {
 			return c.Privacy(r.Context())
+		})
+	})
+	mux.HandleFunc("PATCH "+base+"privacy", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Setting string `json:"setting"`
+			Value   string `json:"value"`
+		}
+		if !decodeStrictJSON(w, r, &body) {
+			return
+		}
+		if r.Header.Get("If-Match") == "" || r.URL.RawQuery != "" || body.Setting == "" || body.Value == "" {
+			writeDomainError(w, domain.ErrInvalidInput)
+			return
+		}
+		s.withContactTools(w, r, func(c engine.ContactTools, _ types.JID) (any, error) {
+			return body, c.SetPrivacy(r.Context(), body.Setting, body.Value)
 		})
 	})
 	mux.HandleFunc("PATCH "+base+"profile/name", func(w http.ResponseWriter, r *http.Request) {

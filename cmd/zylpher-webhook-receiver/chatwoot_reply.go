@@ -66,49 +66,38 @@ func (c integration) pollReplies(ctx context.Context, db *sql.DB) error {
 			return errors.New("invalid Chatwoot cursor")
 		}
 	}
-	var page struct {
-		Payload []struct {
-			ID           int
-			Account      int `json:"account_id"`
-			Conversation int `json:"conversation_id"`
-			Sender       int `json:"sender_id"`
-			Kind         int `json:"message_type"`
-			Private      *bool
-			Status       string
-			Attributes   struct {
-				Source string `json:"in_reply_to_external_id"`
-			} `json:"content_attributes"`
-		}
-	}
-	if err := c.readPage(ctx, db, "after="+strconv.Itoa(after), &page); err != nil {
+	messages, err := c.readPage(ctx, db, "after="+strconv.Itoa(after))
+	if err != nil || len(messages) == 0 {
 		return err
-	}
-	if len(page.Payload) == 0 {
-		return nil
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	for _, m := range page.Payload {
-		if m.ID <= after || m.Account != c.account || m.Conversation != c.conversation {
+	for _, m := range messages {
+		if m.ID <= after {
 			return errors.New("invalid Chatwoot reply page")
 		}
-		if m.Sender == c.agent && m.Kind == 1 && m.Private != nil && !*m.Private && m.Attributes.Source != "" && (m.Status == "sent" || m.Status == "pending") {
+		var source string
+		if m.fromAgent(c.agent) && m.Kind != nil && *m.Kind == 1 && m.Private != nil && !*m.Private && json.Unmarshal(m.Attributes["in_reply_to_external_id"], &source) == nil && source != "" && (m.Status == "sent" || m.Status == "pending") {
 			// A persisted legacy job and its delivery claim keep the old key.
 			// An equal numeric ID on another server does not own this route.
 			var digest []byte
-			err := tx.QueryRowContext(ctx, `SELECT digest FROM integration_jobs JOIN chatwoot_receipts USING(source)
-				WHERE source=? AND route=? AND state!='skipped' AND NOT EXISTS(
+			var checking bool
+			err := tx.QueryRowContext(ctx, `SELECT digest, p.source IS NOT NULL FROM integration_jobs
+    LEFT JOIN chatwoot_receipts r USING(source)
+    LEFT JOIN chatwoot_pending_receipts p USING(source)
+    WHERE source=? AND route=? AND state!='skipped'
+     AND (r.source IS NOT NULL OR p.source IS NOT NULL) AND NOT EXISTS(
 					SELECT 1 FROM integration_jobs WHERE source IN (?,?) AND route=?)`,
-				m.Attributes.Source, c.route(), c.agentKey(m.ID), c.legacyAgentKey(m.ID), c.route()).Scan(&digest)
+				source, c.route(), c.agentKey(m.ID), c.legacyAgentKey(m.ID), c.route()).Scan(&digest, &checking)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 			if err == nil {
-				// A later row in the same page must not hide a pending reply.
-				if m.Status == "pending" {
+				// Keep the cursor before the quote until both sides are confirmed.
+				if checking || m.Status == "pending" {
 					break
 				}
 				if _, err := tx.ExecContext(ctx, `INSERT INTO integration_jobs(source,digest,route,state,agent_reply_id)
@@ -153,8 +142,16 @@ func (c integration) sendVerified(ctx context.Context, db *sql.DB, original doma
 	return err
 }
 
-func (c integration) readPage(ctx context.Context, db *sql.DB, cursor string, page any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint()+"?"+cursor, nil)
+func (c integration) readPage(ctx context.Context, db *sql.DB, cursor string) ([]chatwootMessage, error) {
+	var page struct{ Payload []chatwootMessage }
+	if err := c.readChatwoot(ctx, db, c.endpoint()+"?"+cursor, &page); err != nil {
+		return nil, err
+	}
+	return page.Payload, c.checkMessages(ctx, db, page.Payload)
+}
+
+func (c integration) readChatwoot(ctx context.Context, db *sql.DB, endpoint string, page any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
 	}
@@ -174,41 +171,18 @@ func (c integration) readPage(ctx context.Context, db *sql.DB, cursor string, pa
 func (c integration) agentText(ctx context.Context, db *sql.DB, source string, confirmed, id int, since time.Time) (string, error) {
 	var text string
 	for _, through := range []int{id, confirmed} {
-		var page struct {
-			Payload []struct {
-				ID              int
-				SenderID        int   `json:"sender_id"`
-				AccountID       int   `json:"account_id"`
-				Conversation    int   `json:"conversation_id"`
-				Kind            *int  `json:"message_type"`
-				Created         int64 `json:"created_at"`
-				Private         *bool
-				Status, Content string
-				Format          string `json:"content_type"`
-				SenderType      string `json:"sender_type"`
-				Sender          *struct {
-					ID   int
-					Type string
-				}
-				Source      string `json:"source_id"`
-				Echo        string `json:"echo_id"`
-				Attachment  json.RawMessage
-				Attachments []json.RawMessage
-				Attributes  map[string]json.RawMessage `json:"content_attributes"`
-				Additional  map[string]any             `json:"additional_attributes"`
-			}
-		}
-		if err := c.readPage(ctx, db, fmt.Sprintf("before=%d", uint64(through)+1), &page); err != nil {
+		messages, err := c.readPage(ctx, db, fmt.Sprintf("before=%d", uint64(through)+1))
+		if err != nil {
 			return "", err
 		}
 		var original bool
-		for _, m := range page.Payload {
-			if m.ID <= 0 || m.ID > through || m.AccountID != c.account || m.Conversation != c.conversation {
+		for _, m := range messages {
+			if m.ID > through {
 				return "", errors.New("message outside requested Chatwoot page")
 			}
 			if m.Source == source || m.ID == confirmed {
 				if original || m.Source != source || m.ID != confirmed ||
-					m.Kind == nil || *m.Kind != 0 || m.Private != nil && *m.Private {
+					m.Kind == nil || !m.incomingReceipt() {
 					return "", errors.New("ambiguous Chatwoot original")
 				}
 				original = true
@@ -216,8 +190,7 @@ func (c integration) agentText(ctx context.Context, db *sql.DB, source string, c
 			if m.ID != id {
 				continue
 			}
-			if text != "" || m.SenderID != c.agent ||
-				m.SenderType != "User" || m.Sender != nil && (m.Sender.ID != c.agent || m.Sender.Type != "user") ||
+			if text != "" || !m.fromAgent(c.agent) ||
 				m.Kind == nil || *m.Kind != 1 || m.Private == nil || *m.Private || m.Source != "" || m.Echo != "" ||
 				m.Created < since.Unix() || m.Created > time.Now().Unix() || m.Status != "sent" ||
 				m.Format != "text" || strings.TrimSpace(m.Content) == "" || len(m.Attachments) != 0 || m.Attachment != nil ||

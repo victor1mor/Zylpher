@@ -117,6 +117,7 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	session, err := s.sessions.Get(r.Context(), r.PathValue("name"))
 	if err != nil {
 		writeDomainError(w, err)

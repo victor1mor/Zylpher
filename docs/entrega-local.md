@@ -1,5 +1,7 @@
 # Zylpher v1.4.0 — recursos, provas e limites
 
+> Este registro descreve a v1.4.0. A [validação da v1.5.0](provas/validacao-local.md) atualiza as provas do painel, de Chatwoot, RabbitMQ, Kafka e dos demais fluxos. Consulte os [19 critérios atuais](provas/aparelhos.md#conferência-por-linha) para planejar a rodada com aparelhos.
+
 A v1.4.0 acrescenta 53 operações à v1.3.1. A contagem abaixo usa pares de método e caminho. Os novos recursos em rotas existentes não aumentam esse número.
 
 | Escopo | Operações |

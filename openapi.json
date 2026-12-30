@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Zylpher API",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Envie a chave ZYLPHER_API_KEY como Bearer nas rotas da API. Os corpos JSON têm limite de 64 KiB. Os webhooks saem do Zylpher para a URL configurada e usam HMAC."
   },
   "servers": [{ "url": "http://127.0.0.1:7360", "description": "Endereço padrão" }],
@@ -26,7 +26,7 @@
       "post": {
         "operationId": "requestHistory",
         "summary": "Pedir até 50 mensagens anteriores ao aparelho principal",
-        "description": "Sem corpo. Requer histórico e sincronização habilitados, sessão vinculada ativa e uma mensagem conhecida. A confirmação do pedido não confirma a importação. Um pedido por sessão por vez, com prazo de dois minutos. Consulte a rota de histórico para ler os resultados.",
+        "description": "Sem corpo. Requer histórico e sincronização habilitados, sessão vinculada ativa e uma mensagem conhecida. A confirmação do pedido não confirma a importação. Um pedido por sessão por vez, com prazo de dois minutos. Consulte a rota de histórico para ler os resultados. If-Match opcional aceita updated_at da sessão em RFC 3339 entre aspas duplas.",
         "responses": {
           "202": {
             "description": "Pedido aceito para envio ao aparelho principal.",
@@ -72,6 +72,7 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": { "description": "A versão da sessão mudou desde o valor informado em If-Match." },
           "500": {
             "$ref": "#/components/responses/InternalError"
           },
@@ -579,6 +580,85 @@
               }
             }
           }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/{jid}/blocked": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "jid", "in": "path", "required": true, "schema": { "type": "string" }, "description": "JID individual da conta a consultar." }
+      ],
+      "get": {
+        "operationId": "isContactBlocked",
+        "summary": "Consultar se a sessão bloqueou um contato individual",
+        "description": "Confere a lista do vínculo sem revelar outros contatos. Prefira o LID quando não houver correspondência conhecida com um número.",
+        "responses": {
+          "200": { "description": "Situação do bloqueio individual.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": {
+            "application/json": { "schema": { "type": "object", "required": ["blocked"], "properties": { "blocked": { "type": "boolean" } } } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "Operação recusada pelo WhatsApp." },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "Sessão indisponível ou correspondência de identificadores incerta." },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "501": { "description": "Motor sem suporte a essa operação." },
+          "502": { "description": "O canal não confirmou a consulta." }
+        }
+      }
+    },
+    "/sessions/{name}/contacts/{jid}/business": {
+      "parameters": [{"$ref": "#/components/parameters/SessionName"}, {"name": "jid", "in": "path", "required": true, "schema": {"type": "string"}, "description": "JID individual da conta a consultar."}],
+      "get": {
+        "operationId": "getContactBusinessProfile",
+        "summary": "Consultar o perfil comercial de um contato",
+        "responses": {
+          "200": {"description": "Dados visíveis à sessão.", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BusinessProfile"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "Operação recusada pelo WhatsApp."},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"description": "Motor sem suporte a essa operação."},
+          "502": {"description": "O canal não confirmou a consulta."}
+        }
+      }
+    },
+    "/sessions/{name}/profile/business": {
+      "parameters": [{"$ref": "#/components/parameters/SessionName"}],
+      "get": {
+        "operationId": "getBusinessProfile",
+        "summary": "Consultar o perfil comercial da própria sessão",
+        "responses": {
+          "200": {"description": "Dados visíveis à sessão.", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BusinessProfile"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "Operação recusada pelo WhatsApp."},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"description": "Motor sem suporte a essa operação."},
+          "502": {"description": "O canal não confirmou a consulta."}
+        }
+      }
+    },
+    "/sessions/{name}/contacts/business/resolve": {
+      "parameters": [{"$ref": "#/components/parameters/SessionName"}],
+      "post": {
+        "operationId": "resolveBusinessLink",
+        "summary": "Consultar um link comercial sem enviar o rascunho",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["link"], "properties": {"link": {"type": "string", "pattern": "^https://(wa\\.me|api\\.whatsapp\\.com)/message/[A-Za-z0-9_-]{1,128}$"}}}}}},
+        "responses": {
+          "200": {"description": "Dados visíveis à sessão.", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BusinessLink"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "Operação recusada pelo WhatsApp."},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"description": "Motor sem suporte a essa operação."},
+          "502": {"description": "O canal não confirmou a consulta."}
         }
       }
     },
@@ -1097,6 +1177,31 @@
         }
       }
     },
+    "/sessions/{name}/profile/qr/revoke": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SessionName" },
+        { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" }, "description": "updated_at da sessão vinculada em RFC 3339, entre aspas duplas." }
+      ],
+      "post": {
+        "operationId": "revokeContactQR",
+        "summary": "Revogar o QR de contato e obter o novo link",
+        "description": "Sem corpo. Invalida o link anterior de contato, preservando o pareamento. A resposta exige confirmação por releitura. Em caso de falha, consulte GET /profile/qr antes de repetir.",
+        "responses": {
+          "200": { "description": "Link de contato substituído.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": {
+            "application/json": { "schema": { "type": "object", "required": ["link"], "properties": { "link": { "type": "string" } } } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "Operação recusada pelo WhatsApp." },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "description": "A versão da sessão mudou." },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "501": { "description": "Motor sem suporte a essa operação." },
+          "502": { "description": "A troca não pôde ser confirmada." }
+        }
+      }
+    },
     "/sessions/{name}/contacts/qr/resolve": {
       "parameters": [
         {
@@ -1206,6 +1311,33 @@
           "$ref": "#/components/parameters/SessionName"
         }
       ],
+      "patch": {
+        "operationId": "setPrivacySetting",
+        "parameters": [{ "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" }, "description": "updated_at da sessão vinculada em RFC 3339, entre aspas duplas." }],
+        "summary": "Alterar uma opção de privacidade do vínculo e confirmar por releitura",
+        "description": "group_add, last_seen e profile aceitam all, contacts ou none. read_receipts aceita all ou none. online aceita all ou match_last_seen. call_add aceita all ou known. messages aceita all ou contacts. stickers aceita contacts ou none. A operação recusa listas, exceções e valores atuais desconhecidos.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "required": ["setting", "value"],
+          "properties": {
+            "setting": { "type": "string", "enum": ["group_add","last_seen","profile","read_receipts","online","call_add","messages","stickers"] },
+            "value": { "type": "string", "enum": ["all","contacts","none","match_last_seen","known"] }
+          }
+        } } } },
+        "responses": {
+          "200": { "description": "A consulta ao canal confirmou a opção.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": {
+            "application/json": { "schema": { "type": "object", "required": ["setting","value"], "properties": { "setting": { "type": "string" }, "value": { "type": "string" } } } }
+          } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "description": "Operação recusada pelo WhatsApp." },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "Sessão indisponível ou configuração atual incompatível." },
+          "412": { "description": "A versão da sessão mudou." },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "501": { "description": "Motor sem suporte a essa operação." },
+          "502": { "description": "A alteração não pôde ser confirmada. Consulte o estado antes de repetir." }
+        }
+      },
       "get": {
         "operationId": "getPrivacySettings",
         "summary": "Consultar as configurações de privacidade do perfil",
@@ -4500,7 +4632,7 @@
         "summary": "Listar as conversas observadas pela sessão",
         "description": "Lista conversas individuais e grupos com mensagens observadas pelo motor após a ativação do recurso. Requer uma sessão WORKING.",
         "responses": {
-          "200": { "description": "Conversas da mais recente à mais antiga, com desempate por JID. Lista vazia quando nenhuma conversa foi observada.", "content": {
+          "200": { "description": "Conversas da mais recente à mais antiga, com desempate por JID. Lista vazia quando nenhuma conversa foi observada.", "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } }, "content": {
             "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Chat" } } }
           } },
           "400": { "$ref": "#/components/responses/BadRequest" },
@@ -4518,10 +4650,11 @@
       ],
       "get": {
         "operationId": "listTextHistory",
-        "summary": "Consultar textos recebidos em uma conversa",
-        "description": "Lê o SQLite da sessão WORKING com o histórico ativado. Retorna até 50 textos, dos mais recentes aos mais antigos. Use next_cursor para continuar na mesma sessão e conversa. Mensagens novas que precedem o cursor aparecem ao reiniciar a consulta.",
+        "summary": "Consultar o histórico local de uma conversa",
+        "description": "Lê o SQLite da sessão WORKING com o histórico ativado. Retorna até 50 itens, dos mais recentes aos mais antigos. Use next_cursor para continuar na mesma sessão e conversa, com os mesmos filtros. Mensagens novas que precedem o cursor aparecem ao reiniciar a consulta.",
         "parameters": [
           { "name": "download", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "Baixar a página JSON como anexo." },
+          { "name": "local_pinned", "in": "query", "schema": { "type": "boolean", "default": false }, "description": "Retornar somente as mensagens fixadas localmente na Zylpher." },
           { "name": "search", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 128 }, "description": "Trecho literal, sensível a maiúsculas e acentos. Repita o filtro ao paginar." },
           { "name": "cursor", "in": "query", "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }, "description": "Cursor recebido na página anterior. Omita na primeira página e repita os mesmos limites do período nas páginas seguintes." },
           { "name": "from", "in": "query", "schema": { "type": "string", "examples": ["2026-12-09T00:00:00-03:00"] }, "description": "Início inclusivo em RFC 3339 com fuso explícito e até três dígitos fracionários." },
@@ -4546,23 +4679,25 @@
       "post": {
         "operationId": "changeChat",
         "summary": "Configurar conversa ou marcar mensagem recebida com estrela",
-        "description": "A ação pin fixa a conversa, mute silencia sem prazo, unread marca como não lida e block bloqueia o contato privado. Para star, informe id da mensagem recebida e, em grupo, o sender individual. Use enabled=false para desfazer.",
+        "description": "A ação pin fixa a conversa, mute silencia sem prazo, unread marca como não lida e block bloqueia o contato privado. Para star, informe id da mensagem recebida e, em grupo, o sender individual. As ações local_favorite, local_alert e local_list (com list) valem só na Zylpher. Com histórico ativo, local_pin_message exige id e sender iguais ao id e from do item. local_unread marca a última recebida ou limpa as não lidas locais com enabled=false. Use enabled=false para desfazer. If-Match opcional aceita updated_at da sessão em RFC 3339 entre aspas duplas.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
-          "type": "object", "required": ["chat", "action", "enabled"],
+          "type": "object", "additionalProperties": false, "required": ["chat", "action", "enabled"],
           "properties": {
             "chat": { "type": "string" },
-            "action": { "type": "string", "enum": ["pin","mute","unread","block","star"] },
+            "action": { "type": "string", "enum": ["pin","mute","unread","block","star","local_favorite","local_list","local_alert","local_unread","local_pin_message"] },
             "enabled": { "type": "boolean" },
+            "list": { "type": "string", "minLength": 1, "maxLength": 48, "description": "Nome exato da lista local sem espaços nas pontas nem caracteres de controle." },
             "id": { "type": "string" },
             "sender": { "type": "string" }
           }
         } } } },
         "responses": {
-          "204": { "description": "Estado atualizado no WhatsApp, sem corpo na resposta." },
+          "204": { "description": "Estado atualizado no WhatsApp ou na Zylpher, conforme a ação. Resposta sem corpo." },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "$ref": "#/components/responses/Conflict" },
+          "409": { "description": "Sessão fora de WORKING ou histórico desativado para a ação local solicitada." },
+          "412": { "description": "A versão da sessão mudou desde o valor informado em If-Match." },
           "500": { "$ref": "#/components/responses/InternalError" },
           "502": { "description": "Falha na atualização da conversa com o WhatsApp (remote_failure).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
@@ -5517,6 +5652,39 @@
       "SendTimeout": { "description": "Prazo de envio excedido (send_timeout).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
     },
     "schemas": {
+      "BusinessLink": {
+        "type": "object", "additionalProperties": false, "required": ["jid"],
+        "properties": {
+          "jid": { "type": "string" },
+          "name": { "type": "string" },
+          "verified_name": { "type": "string" },
+          "draft": { "type": "string", "description": "Texto sugerido pelo link, sem envio." }
+        }
+      },
+      "BusinessProfile": {
+        "type": "object", "additionalProperties": false, "required": ["jid"],
+        "properties": {
+          "jid": { "type": "string" },
+          "address": { "type": "string" },
+          "email": { "type": "string" },
+          "time_zone": { "type": "string" },
+          "categories": {
+            "type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "name"],
+              "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+            }
+          },
+          "hours": {
+            "type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["day", "mode"],
+              "properties": {
+                "day": { "type": "string" }, "mode": { "type": "string" },
+                "open": { "type": "string" }, "close": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
       "Channel": {
         "type": "object",
         "additionalProperties": false,
@@ -5599,6 +5767,8 @@
           "text": {
             "type": "string"
           },
+          "media_kind": { "type": "string", "enum": ["image", "audio", "video", "document", "sticker"] },
+          "caption": { "type": "string" },
           "views": {
             "type": "integer"
           },
@@ -5635,7 +5805,8 @@
           "jid",
           "name",
           "description",
-          "subgroups"
+          "subgroups",
+          "admin_confirmed"
         ],
         "properties": {
           "jid": {
@@ -5648,6 +5819,7 @@
           "description": {
             "type": "string"
           },
+          "admin_confirmed": { "type": "boolean", "description": "Papel administrativo confirmado para a sessão." },
           "subgroups": {
             "type": "array",
             "items": {
@@ -5696,7 +5868,11 @@
           "archived": { "type": "boolean", "default": false },
           "muted": { "type": "boolean", "default": false },
           "unread_at_sync": { "type": "integer", "minimum": 0, "description": "Contagem na sincronização. Não é um contador ao vivo." },
-          "marked_unread_at_sync": { "type": "boolean", "default": false }
+          "marked_unread_at_sync": { "type": "boolean", "default": false },
+          "local_favorite": { "type": "boolean", "default": false },
+          "local_alert": { "type": "boolean", "default": false },
+          "local_lists": { "type": "array", "items": { "type": "string" } },
+          "local_unread_count": { "type": "integer", "minimum": 0, "description": "Recebidas ao vivo ainda não lidas no histórico local. Ausente com o histórico desativado." }
         }
       },
       "ReceivedText": {
@@ -5709,7 +5885,10 @@
           "text": { "type": "string" },
           "kind": { "type": "string" },
           "from_me": { "type": "boolean" },
-          "edited": { "type": "boolean" }
+          "edited": { "type": "boolean" },
+          "local_pinned": { "type": "boolean", "default": false },
+          "media_id": { "type": "string", "description": "ID do anexo salvo. O armazenamento pode expirar antes da mensagem." },
+          "media_sha256": { "type": "string", "description": "SHA-256 do anexo salvo. Confira os bytes baixados antes de usar." }
         }
       },
       "TextHistoryPage": {

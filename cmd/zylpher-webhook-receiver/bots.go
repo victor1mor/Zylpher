@@ -42,20 +42,29 @@ func audioExtension(m domain.ReceivedMessage) string {
 
 // Never dereference URLs from the event. Only the authenticated local media
 // route can provide the bytes, and they must match the signed length and hash.
+func (c integration) copyAudio(ctx context.Context, m domain.ReceivedMessage, dst io.Writer) error {
+	sdk, err := client.New(fmt.Sprintf("http://127.0.0.1:%d", c.zylpherPort), c.apiKey, nil)
+	if err != nil {
+		return err
+	}
+	res, err := sdk.DownloadMedia(ctx, m.Session, m.Media.ID)
+	if err != nil {
+		return errors.New("audio unavailable")
+	}
+	defer res.Body.Close()
+	hash := sha256.New()
+	n, err := io.Copy(io.MultiWriter(hash, dst), io.LimitReader(res.Body, m.Media.Size+1))
+	if err != nil || n != m.Media.Size || hex.EncodeToString(hash.Sum(nil)) != m.Media.SHA256 {
+		return errors.New("audio integrity mismatch")
+	}
+	return nil
+}
+
 func (c integration) audio(ctx context.Context, m domain.ReceivedMessage, buf *bytes.Buffer) (string, error) {
 	ext := audioExtension(m)
 	if ext == "" {
 		return "", errors.New("unsupported audio")
 	}
-	sdk, err := client.New(fmt.Sprintf("http://127.0.0.1:%d", c.zylpherPort), c.apiKey, nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := sdk.DownloadMedia(ctx, m.Session, m.Media.ID)
-	if err != nil {
-		return "", errors.New("audio unavailable")
-	}
-	defer res.Body.Close()
 	w := multipart.NewWriter(buf)
 	if err := w.WriteField("model", c.transcriber); err != nil {
 		return "", err
@@ -64,10 +73,8 @@ func (c integration) audio(ctx context.Context, m domain.ReceivedMessage, buf *b
 	if err != nil {
 		return "", err
 	}
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(hash, file), io.LimitReader(res.Body, m.Media.Size+1))
-	if err != nil || n != m.Media.Size || hex.EncodeToString(hash.Sum(nil)) != m.Media.SHA256 {
-		return "", errors.New("audio integrity mismatch")
+	if err := c.copyAudio(ctx, m, file); err != nil {
+		return "", err
 	}
 	return w.FormDataContentType(), w.Close()
 }
@@ -121,6 +128,13 @@ func (c integration) botRequest(ctx context.Context, m domain.ReceivedMessage, c
 }
 
 func (c integration) callBot(ctx context.Context, db *sql.DB, source string, m domain.ReceivedMessage) error {
+	if c.provider == "whisper" {
+		answer, err := c.transcribeLocal(ctx, m)
+		if err != nil {
+			return err
+		}
+		return c.saveAnswer(ctx, db, source, answer, "", "", "ready")
+	}
 	cursor, err := c.cursor(ctx, db)
 	if err != nil {
 		return err
@@ -153,16 +167,23 @@ func (c integration) callBot(ctx context.Context, db *sql.DB, source string, m d
 	if err != nil || strings.TrimSpace(answer) == "" {
 		return errBot
 	}
+	return c.saveAnswer(ctx, db, source, answer, cursor, next, "sending")
+}
+
+func (c integration) saveAnswer(ctx context.Context, db *sql.DB, source, answer, cursor, next, prior string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	state := "done"
-	if c.autoReply {
+	// A successful local transcription can contain only silence.
+	if c.autoReply && answer != "" {
 		state = "reply"
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE integration_jobs SET answer=?,state=? WHERE source=?`, answer, state, source); err != nil {
+	var saved string
+	if err := tx.QueryRowContext(ctx, `UPDATE integration_jobs SET answer=?,state=?
+		WHERE source=? AND route=? AND state=? RETURNING source`, answer, state, source, c.route(), prior).Scan(&saved); err != nil {
 		return err
 	}
 	if cursor != next {

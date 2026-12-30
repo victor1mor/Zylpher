@@ -101,5 +101,8 @@ func (w *WhatsApp) chatSettings(ctx context.Context, device types.JID, latest ma
 		c.Archived, c.Pinned, c.Muted = archived, pinned, mute < 0 || mute > now
 		result[jid] = c
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, w.localChatSettings(ctx, device, result)
 }

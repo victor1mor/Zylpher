@@ -1,12 +1,32 @@
 # Cobertura dos testes e paridade funcional
 
-O OpenAPI da `main` tem 47 operações, nove acrescentadas no lote do item 6
-sobre `ed87705`. A matriz registra o que está construído e como
-verificar cada operação. Uma prova funcional confirma o efeito esperado.
-Um benchmark comparativo acrescenta as latências dos três motores com carga
-equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
+O [contrato local](../openapi.json) tem **106 operações** em 91 caminhos.
+A [v1.4.0 publicada](https://github.com/victor1mor/Zylpher/releases/tag/v1.4.0)
+tem **100 operações** em 86 caminhos. Uma operação corresponde a um par
+de método HTTP e caminho. Todos os pares publicados preservaram o
+`operationId` no código local. O [cliente Go](../client/client.gen.go)
+tem um método para cada um dos 106 identificadores.
+
+| Contrato principal | Caminhos | Operações | Acréscimo |
+| --- | ---: | ---: | --- |
+| v1.3.1 | 41 | 47 | Base anterior à entrega integrada |
+| [v1.4.0](entrega-local.md) | 86 | 100 | 53 operações |
+| [v1.5.0](provas/validacao-local.md) | 91 | 106 | 6 operações, incluindo PATCH em um caminho que já tinha GET |
+
+O [callback da Meta](cloud-webhook.openapi.json) tem autenticação e
+contrato próprios. Em `/cloud/webhook`, GET verifica o cadastro
+(`verifyMetaCallback`) e POST recebe notificações (`receiveMetaNotifications`).
+Essas duas operações ficam fora da contagem acima.
+
+O [roadmap](../ROADMAP.md#matriz-de-paridade-com-o-whatsapp) acompanha
+fluxos de usuário. A linha de base de 53 fluxos de dezembro e as 53
+operações acrescentadas na v1.4.0 têm escopos diferentes. A quantidade de
+rotas não mede o percentual concluído. As [medições](desempenho.md)
+identificam versões e condições de cada comparação.
 
 ## Inventário do que já está construído
+
+### As 47 operações da v1.3.1
 
 | Área | Operações do OpenAPI | Situação e prova a registrar |
 | --- | --- | --- |
@@ -17,14 +37,54 @@ equivalente. [Contrato OpenAPI](../openapi.json) · [Medições](desempenho.md)
 | Grupos | `listGroups`, `createGroup`, `getGroup`, `listGroupParticipants`, `setGroupAdmin`, `addGroupParticipant`, `removeGroupParticipant`, `getGroupInviteLink`, `revokeGroupInviteLink` | Publicadas. [Provas do item 4](#provas-do-item-4-grupos). |
 | Mensagens | `sendText`, `sendMedia`, `editText`, `revokeMessage` | Publicadas. O [lote de fechamento](benchmarks/2026-12-08-media-parity-final-wsl2.json) mediu texto, imagem, vídeo e nota de voz nos três motores, e áudio comum em Zylpher e Evolution API. A rota testada no WAHA enviou o MP3 como documento. [Documento](benchmarks/2026-12-08-group-document-wsl2.json) teve SHA-256 íntegro nos três motores. [Três edições e revogações](benchmarks/2026-12-07-direct-messages-wsl2.json) foram confirmadas no celular. |
 | Reações | `sendReaction` | Adição, troca e remoção confirmadas no envio e no webhook assinado, no privado e no grupo de duas contas. [Prova do item 6](#reação-a-uma-mensagem-recebida). |
-| Localização, cartões de contato, figurinhas e enquetes | `sendLocation`, `sendContact`, `sendMedia` (`kind=sticker`), `sendPoll`, `sendPollVote` | Publicadas. Envios e votos validados em privado e grupo. O webhook assinado recebeu localização e cartão no privado, criação de enquete no grupo e figurinha nos dois destinos. [Prova do item 6](#localização-cartões-de-contato-figurinhas-e-enquetes). |
+| Localização, cartões de contato, figurinhas e enquetes | `sendLocation`, `sendContact`, `sendPoll`, `sendPollVote` | A figurinha usa o envio de mídia com `kind=sticker`. Envios e votos validados em privado e grupo. O webhook assinado recebeu localização e cartão no privado, criação de enquete no grupo e figurinha nos dois destinos. [Prova do item 6](#localização-cartões-de-contato-figurinhas-e-enquetes). |
 | Anexos recebidos | `downloadMedia`, `deleteMedia` | Publicadas. [Download, SHA-256 e exclusão](benchmarks/2026-12-07-webhook-zylpher-wsl2.json) confirmados no Zylpher para documento e JPEG. O [lote de fechamento](benchmarks/2026-12-08-media-parity-final-wsl2.json) também confirmou download de áudio, nota de voz e vídeo no receptor Zylpher. A remoção local nos concorrentes depende de um fluxo de armazenamento equivalente. |
 | Histórico | `listTextHistory` | [Consulta, paginação e filtros](#consulta-paginada-de-textos-recebidos). |
-| Enquetes comuns | `getPollTally`, `closePollTally` | Na `main`. [Apuração e corte de votos](#enquetes-comuns-e-apuração). |
-| Temporárias | `setDisappearingTimer`, `getGroup` | Na `main`. [Prazo e privacidade](#mensagens-temporárias-e-armazenamento). |
-| Mídia | `sendMedia`, `sendAlbum` | Na `main`. [Visualização única, HD e álbuns](#mídia-álbuns-e-envio-protegido). |
-| Status | `listStatuses`, `getStatusAudience`, `viewStatus`, `replyToStatus`, `reactToStatus` | Na `main`. [Recebimento, audiência e ações](#status-no-vínculo). |
-| Canal oficial | `sendHelloWorld` | Implementada localmente. A entrega continua pendente na prova registrada. Medir em uma rodada própria com a Cloud API. |
+| Enquetes comuns | `getPollTally`, `closePollTally` | [Apuração e corte local de votos](#enquetes-comuns-e-apuração). |
+| Temporárias | `setDisappearingTimer` | O detalhe do grupo informa o prazo. [Prazo e privacidade](#mensagens-temporárias-e-armazenamento). |
+| Álbuns | `sendAlbum` | [Visualização única, HD e álbuns](#mídia-álbuns-e-envio-protegido). |
+| Status | `listStatuses`, `getStatusAudience`, `viewStatus`, `replyToStatus`, `reactToStatus` | [Recebimento, audiência e ações](#status-no-vínculo). Publicação indisponível. |
+| Canal oficial | `sendHelloWorld` | Template de teste. A confirmação de entrega pela Cloud API continua pendente. |
+
+### As 53 operações acrescentadas na v1.4.0
+
+| Área | Operações do OpenAPI | Alcance e prova restante |
+| --- | --- | --- |
+| Administração de grupos | `setGroupName`, `setGroupDescription`, `setGroupPhoto`, `removeGroupPhoto`, `getGroupPermissions`, `setGroupPermission` | [Alterações e permissões](grupos.md). Verificar efeito e recusa em cada papel. |
+| Entrada e saída | `previewGroupInvite`, `joinGroup`, `listGroupJoinRequests`, `decideGroupJoinRequest`, `leaveGroup` | [Convites](grupos.md#convites). Conferir a participação efetiva depois de aprovação ou recusa. |
+| Contatos | `searchContacts`, `getContact`, `getContactProfile`, `getContactAvatar`, `resolveContactQR` | [Contatos](contatos-privacidade.md). Conferir visibilidade com duas contas. Gravação sincronizada da agenda indisponível. |
+| Perfil e privacidade | `getOwnProfile`, `getOwnAvatar`, `setOwnProfileName`, `setOwnProfileAbout`, `getContactQR`, `getPrivacySettings` | [Perfil da sessão](contatos-privacidade.md#perfil-da-sessão). Confirmar nome e recado no segundo aparelho. Alterar a foto própria permanece no cliente oficial. |
+| Canais | `listChannels`, `getChannel`, `previewChannel`, `createChannel`, `followChannel`, `unfollowChannel`, `setChannelMute` | [Canais](canais-comunidades.md#canais). Verificar papéis e acesso. Diretório, gestão de papéis, assinatura e promoção permanecem restritos. |
+| Publicações em canais | `listChannelMessages`, `listChannelUpdates`, `postChannelText`, `editChannelText`, `revokeChannelMessage`, `reactToChannelMessage`, `viewChannelMessage` | Conferir alcance, leitura, edição, reação e remoção em canal de teste. Sem publicação nativa de mídia ou enquete. |
+| Comunidades | `listCommunities`, `getCommunity`, `createCommunity`, `createCommunityGroup`, `linkCommunityGroup`, `unlinkCommunityGroup` | [Comunidades](canais-comunidades.md#comunidades). Conferir permissões, vínculos e respostas aos anúncios. |
+| Business | `listBusinessLabels`, `renameBusinessLabel`, `setChatBusinessLabel`, `setMessageBusinessLabel` | [Rótulos observados no vínculo](rotulos.md). Validar em conta comercial. |
+| Envio protegido contra troca de sessão | `sendConditionalText`, `sendConditionalMedia`, `sendVerifiedText` | [Condição de envio e titular do vínculo](conversas.md#envio-condicionado). Conferir retorno real do painel e das integrações. |
+| Cloud | `sendTemplate` | Template com parâmetros de texto posicionais. Texto livre e mídia usam as rotas anteriores. Falta confirmar o ciclo de entrega e [entrada autenticada](cloud-entrada.md) com a Meta. |
+| Conversas, histórico e chamadas | `changeChat`, `requestHistory`, `rejectCall` | [Controles e chamada individual](conversas.md) e [pedido de mensagens anteriores](historico.md#pedir-mensagens-anteriores). O aceite HTTP ainda exige confirmação do efeito no aparelho. |
+
+### As seis operações da v1.5.0
+
+| Método e caminho | Identificador | Limite |
+| --- | --- | --- |
+| `GET /sessions/{name}/contacts/{jid}/blocked` | `isContactBlocked` | Consulta um contato sem expor o restante da lista. Conferir ida e reversão do bloqueio em contas de teste. |
+| `POST /sessions/{name}/profile/qr/revoke` | `revokeContactQR` | Invalida o link de contato e confirma o novo por releitura. O pareamento é preservado. Exige autorização para invalidar o link anterior. |
+| `PATCH /sessions/{name}/privacy` | `setPrivacySetting` | Altera uma opção por vez e confirma por releitura. Recusa listas, exceções e valores atuais desconhecidos. Verificar a visibilidade em outra conta. |
+| `GET /sessions/{name}/contacts/{jid}/business` | `getContactBusinessProfile` | Consulta o perfil comercial visível do contato. A conta da resposta deve coincidir com o pedido. |
+| `GET /sessions/{name}/profile/business` | `getBusinessProfile` | Consulta o perfil comercial do próprio vínculo, com horários e categorias quando informados. |
+| `POST /sessions/{name}/contacts/business/resolve` | `resolveBusinessLink` | Resolve um link comercial. O texto sugerido fica como rascunho, sem envio. |
+
+A revogação de QR e a alteração de privacidade exigem a versão original da sessão em `If-Match`.
+Veja [contatos e privacidade](contatos-privacidade.md).
+
+## Provas da v1.5.0 e limites
+
+- **Conversas e histórico.** As [preferências locais](conversas.md#preferências-locais-da-zylpher) acrescentam favoritos, listas, alertas, contagem de não lidas e fixação de mensagens ao contrato existente. A contagem e a fixação dependem do histórico. Esses estados ficam na Zylpher. A [consulta de histórico](historico.md#consultar-e-exportar) permite filtrar itens fixados e associar mídia recebida salva ao seu SHA-256.
+- **Painel.** O [guia](painel.md#limites-e-validação) registra filtros, busca em todo o histórico local, teclado, foco e mídia com API simulada. Faltam pareamento, retorno entre aparelhos, notificação do sistema e leitor de tela.
+- **Integrações.** O [roteiro de integrações](provas/integracoes.md) separa os testes locais da confirmação de retorno, recuperação e reconciliação em cada serviço autorizado.
+- **Destinos e armazenamento.** A [prova de infraestrutura](provas/infra-destinos.md) exercitou RabbitMQ e Kafka reais em ambiente isolado e SQS e S3 em HTTPS local. Faltam a [fila SQS](destinos.md#fila-de-teste-na-aws) e o [bucket S3](armazenamento.md#bucket-de-teste-na-aws) em conta AWS de teste.
+- **Aparelhos.** O [roteiro das 19 linhas](provas/aparelhos.md) separa ações manuais de leituras opcionais. Inclui temporárias e Status na virada de 24 horas. A [validação local](provas/validacao-local.md) e as provas históricas abaixo têm escopos próprios.
+
+### Medições anteriores dos webhooks
 
 O receptor isolado armazenou [`session.status`, `message.sent` e `message.received` assinados](benchmarks/2026-12-07-webhook-zylpher-wsl2.json).
 Na imagem enviada pela segunda conta, a prova confirmou o grupo e o
@@ -365,7 +425,7 @@ O corte local foi imediato no privado. No grupo a consulta passou de aberta para
 | MP4 HD | O envio pelo contrato final no grupo retornou 200 e `sent`. Dois eventos assinados confirmaram a prévia SD de 640 × 360 e o original de 1280 × 720 com `hd_parent_id`, legenda e hashes. A inspeção dos dois arquivos confirmou as dimensões e dois segundos de duração em cada um. O Web mostrou um único vídeo de 0:02. O selo não foi comprovado. |
 | Falha parcial | Testes locais interrompem o álbum após a abertura ou um item, e o par HD após a prévia. `partial` identifica a parte confirmada e evita sugerir reenvio integral. Uma falha antes da abertura ou da prévia retorna erro. |
 
-**Limites por canal.** A API vinculada aplica `ZYLPHER_MEDIA_MAX_BYTES` de 1 byte a 100 MiB, com 16 MiB por padrão. Para álbum de 2 a 10 itens o limite vale para a soma, com margem de 64 KiB no corpo multipart. Para JPEG HD aplica-se também teto de 16 MiB, lado maior de 1280 a 4096 px e menor de pelo menos 720 px. MP4 HD tem o mesmo teto em bytes e requer H.264 em uma trilha de 1280 × 720 sem áudio, contêiner isom com faststart, até 10 segundos e 300 quadros. O FFmpeg local com libx264 gera apenas a prévia. Os testes recusam formato inválido, duração excedida e trilha de áudio, e verificam a indisponibilidade do conversor. Permanecem as regras específicas de figurinhas e pacotes. Os testes exercitam o limite configurado e um byte a mais. São limites locais, sujeitos a rejeição adicional pelo WhatsApp. A Cloud não tem rota de mídia nesse adaptador. Sua prova do item 3 continua separada.
+**Limites por canal.** A API vinculada aplica `ZYLPHER_MEDIA_MAX_BYTES` de 1 byte a 100 MiB, com 16 MiB por padrão. Para álbum de 2 a 10 itens o limite vale para a soma, com margem de 64 KiB no corpo multipart. Para JPEG HD aplica-se também teto de 16 MiB, lado maior de 1280 a 4096 px e menor de pelo menos 720 px. MP4 HD tem o mesmo teto em bytes e requer H.264 em uma trilha de 1280 × 720 sem áudio, contêiner isom com faststart, até 10 segundos e 300 quadros. O FFmpeg local com libx264 gera apenas a prévia. Os testes recusam formato inválido, duração excedida e trilha de áudio, e verificam a indisponibilidade do conversor. Permanecem as regras específicas de figurinhas e pacotes. Os testes exercitam o limite configurado e um byte a mais. São limites locais, sujeitos a rejeição adicional pelo WhatsApp. Na data deste lote, a Cloud ainda não tinha rota de mídia. Desde a v1.4.0, a sessão Cloud aceita imagem, documento, áudio, vídeo e figurinha pela rota de envio de mídia. O [item 3](cloud-entrada.md) exige prova própria de ida e volta.
 
 ### Mensagens temporárias e armazenamento
 
@@ -377,7 +437,7 @@ Os testes exercitam reinício, atraso de uma configuração antiga, grupo sem co
 
 **Restrito.** No grupo sem registro local, a primeira mensagem comum exige consultar o WhatsApp. Falha da consulta interrompe o envio. Em conversas individuais, o vínculo aprende o prazo pelo controle, sincronização ou mensagem temporária. Sem duração conhecida após evidência de proteção, o envio retorna 409. Sem qualquer indício, preserva o envio comum e emite aviso local uma vez por instância. Para exigir expiração em uma conversa individual já existente, configure o prazo antes de enviar. [Durações nativas](https://about.fb.com/news/2021/12/whatsapp-default-disappearing-messages-multiple-durations/).
 
-**Pendente.** Uma mensagem sintética com prazo já vencido comprova o descarte local. O desaparecimento efetivo nos aparelhos após 24 horas ultrapassa a janela de 14/12.
+**Pendente na virada de 24 horas.** A prova sintética confirmou o descarte local. Na conferência de 28/12, as temporárias da rodada corrigida já não apareciam no WhatsApp Web. Permaneceram os controles privados e um texto da primeira tentativa. Falta [observar os dois aparelhos antes e depois do vencimento](provas/aparelhos.md#virada-de-24-horas).
 
 ### Status no vínculo
 
@@ -393,11 +453,11 @@ O Status fica em memória por sessão, com até 256 registros. A consulta usa `n
 
 **Remoção da lista.** Na prova real a lista da destinatária já estava vazia após o reinício. A transição de dois itens para um foi verificada em `TestStatusUpdates` com eventos sintéticos na mesma sessão. O teste mantém o texto, rejeita visualização, resposta e reação à foto revogada, impede que a repetição do evento restaure a foto e retira o texto ao atingir 24 horas no relógio do teste.
 
-**Pendente de tempo real.** O texto foi preservado para observar o vencimento natural em 15/12/2026, por volta das 12h33 de Fortaleza. A foto revogada não participa dessa prova.
+**Pendente na virada de 24 horas.** O texto já não aparecia no WhatsApp Web em 28/12. A conferência tardia não estabelece o instante da expiração. A foto revogada ficou fora dessa prova. O [roteiro de observação](provas/aparelhos.md#virada-de-24-horas) exige manter o vínculo receptor sem reinício nessa janela.
 
 ### Validações do lote
 
-O contrato e o cliente Go cobrem 47 operações. A verificação preservou os 38 pares de método e caminho de `ed87705` com os respectivos identificadores. O teste do cliente exercita as nove operações adicionais contra a API local, incluindo os erros esperados para histórico desativado e Status ausente. As validações no Windows incluem `go generate ./client`, `go test -count=1 -p 2 ./...`, `go test -race -count=1 -p 2 ./...`, `go vet ./...`, `go build ./cmd/...` e `git diff --check`. A prova da Cloud ficou separada.
+No lote do item 6, o contrato e o cliente Go cobriam 47 operações. A verificação preservou os 38 pares de método e caminho de `ed87705` com os respectivos identificadores. O teste do cliente exercita as nove operações adicionais contra a API local, incluindo os erros esperados para histórico desativado e Status ausente. As validações no Windows incluem `go generate ./client`, `go test -count=1 -p 2 ./...`, `go test -race -count=1 -p 2 ./...`, `go vet ./...`, `go build ./cmd/...` e `git diff --check`. A prova da Cloud ficou separada.
 
 ## Paridade funcional e gratuidade
 
@@ -414,9 +474,8 @@ o custo da infraestrutura depende de onde o operador hospeda o serviço.
 [Licença da Evolution API 2.3.8](https://github.com/evolution-foundation/evolution-api/blob/2.3.8/LICENSE) ·
 [Preços da Plataforma do WhatsApp Business](https://whatsappbusiness.com/products/platform-pricing/)
 
-O comparativo de envios está encerrado para esta rodada. As novas funções
-passam por prova funcional e benchmark ao entrar no inventário. A inclusão
-e a remoção foram validadas no grupo de teste. A administração de convites
-segue como próximo ciclo.
-As provas que exigem outro ambiente, como a entrega pela Cloud API ou
-desvinculação descartável, seguem com critérios próprios no roadmap.
+O comparativo de envios está encerrado para esta rodada. O grupo de teste
+confirmou a adição e remoção de participantes e a consulta e revogação de
+convites. As operações de entrada e aprovação acrescentadas na v1.4.0
+ainda exigem confirmação entre aparelhos. A entrega pela Cloud API e a
+desvinculação em conta descartável seguem os critérios do roadmap.

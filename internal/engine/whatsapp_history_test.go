@@ -14,6 +14,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+func (w *WhatsApp) recordReceivedText(t *testing.T, device types.JID, info types.MessageInfo, text string) {
+	t.Helper()
+	if _, err := w.chatDB.ExecContext(t.Context(), insertReceivedText, receivedTextArgs(device, info, text, "", true)...); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReceivedTextHistory(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -149,7 +156,7 @@ func TestListTextHistoryPages(t *testing.T) {
 	}
 	record := func(whatsapp *WhatsApp, chat, sender types.JID, when time.Time, id, body string) {
 		t.Helper()
-		whatsapp.recordReceivedText(owner, types.MessageInfo{
+		whatsapp.recordReceivedText(t, owner, types.MessageInfo{
 			MessageSource: types.MessageSource{Chat: chat, Sender: sender},
 			ID:            id, Timestamp: when,
 		}, body)
@@ -323,7 +330,7 @@ func TestTextHistoryRetention(t *testing.T) {
 			{"at-cutoff", cutoff},
 			{"after-cutoff", cutoff.Add(time.Millisecond)},
 		} {
-			whatsapp.recordReceivedText(owner, types.MessageInfo{
+			whatsapp.recordReceivedText(t, owner, types.MessageInfo{
 				MessageSource: types.MessageSource{Chat: chat, Sender: owner},
 				ID:            row.id, Timestamp: row.at,
 			}, row.id)
@@ -361,7 +368,7 @@ func TestTextHistoryRetention(t *testing.T) {
 	if err := otherDevice.Save(ctx); err != nil {
 		t.Fatal(err)
 	}
-	first.recordReceivedText(otherOwner, types.MessageInfo{
+	first.recordReceivedText(t, otherOwner, types.MessageInfo{
 		MessageSource: types.MessageSource{Chat: chat, Sender: otherOwner},
 		ID:            "other-device", Timestamp: now.Add(-3 * time.Hour),
 	}, "other device")

@@ -76,8 +76,9 @@ type fakeServer struct {
 	mute   bool
 	lifted chan struct{}
 	// answers, when set, holds the answer to every question until it is closed.
-	answers chan struct{}
-	group   *waBinary.Node
+	answers      chan struct{}
+	group        *waBinary.Node
+	contactReply func(waBinary.Node) waBinary.Node
 	// unanswered messages are received and not acknowledged; received keeps the ID of each one.
 	unanswered int
 	tokens     int // privacy tokens answered
@@ -417,7 +418,7 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 			}
 		case "iq":
 			s.mu.Lock()
-			answers, group := s.answers, s.group
+			answers, group, contactReply := s.answers, s.group, s.contactReply
 			s.mu.Unlock()
 			if answers != nil {
 				select {
@@ -428,10 +429,16 @@ func (s *fakeServer) serve(response http.ResponseWriter, request *http.Request) 
 			}
 			content := waBinary.Node{Tag: "count", Attrs: waBinary.Attrs{"value": "100"}}
 			switch node.Attrs["xmlns"] {
+			case "blocklist", "w:qr", "privacy", "w:biz", "newsletter":
+				if contactReply != nil {
+					content = contactReply(*node)
+				}
 			case "usync":
 				content = deviceLists(*node)
 			case "w:g2":
-				if group != nil {
+				if _, subgroups := node.GetOptionalChildByTag("sub_groups"); subgroups && contactReply != nil {
+					content = contactReply(*node)
+				} else if group != nil {
 					content = *group
 				}
 			case "w:m":

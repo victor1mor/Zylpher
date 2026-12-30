@@ -45,6 +45,12 @@ func conversationAddress(jid string) string {
 	return account + "@" + server
 }
 
+func validProviderURL(base string) bool {
+	u, err := url.Parse(base)
+	return err == nil && u.Hostname() != "" && u.User == nil && u.Path == "" && !strings.ContainsAny(base, "?#") &&
+		(u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))
+}
+
 func loadIntegration(getenv func(string) string) (*integration, error) {
 	provider := getenv("ZYLPHER_INTEGRATION")
 	if provider == "" {
@@ -55,12 +61,17 @@ func loadIntegration(getenv func(string) string) (*integration, error) {
 		provider: provider, base: strings.TrimSuffix(get("URL"), "/"), token: get("TOKEN"),
 		session: get("SESSION"), from: get("PEER"), to: get("OWNER"),
 	}
-	u, err := url.Parse(c.base)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || strings.ContainsAny(c.base, "?#") ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) ||
-		!media.ValidID(c.session) || len(c.session) > 64 || conversationAddress(c.from) == conversationAddress(c.to) ||
-		!privateAddress.MatchString(c.from) || !privateAddress.MatchString(c.to) ||
-		(c.provider != "typebot" && strings.TrimSpace(c.token) == "") || strings.ContainsAny(c.token, "\r\n") {
+	if provider == "whisper" {
+		if c.base != "" || c.token != "" || !validWhisperModel(get("TRANSCRIPTION_MODEL")) {
+			return nil, errConfig
+		}
+		// Local jobs never construct a provider URL or use a provider token.
+	} else if !validProviderURL(c.base) || (provider != "typebot" && strings.TrimSpace(c.token) == "") || strings.ContainsAny(c.token, "\r\n") {
+		return nil, errConfig
+	}
+	var err error
+	if !media.ValidID(c.session) || len(c.session) > 64 || conversationAddress(c.from) == conversationAddress(c.to) ||
+		!privateAddress.MatchString(c.from) || !privateAddress.MatchString(c.to) {
 		return nil, errConfig
 	}
 	c.since, err = time.Parse(time.RFC3339, get("SINCE"))
@@ -96,6 +107,8 @@ func loadIntegration(getenv func(string) string) (*integration, error) {
 			return nil, errConfig
 		}
 	case "dify":
+	case "whisper":
+		c.transcriber = get("TRANSCRIPTION_MODEL")
 	case "openai":
 		c.model = get("MODEL")
 		c.transcriber = get("TRANSCRIPTION_MODEL")
@@ -138,11 +151,11 @@ func (c integration) match(body []byte) (string, domain.ReceivedMessage) {
 	}
 	want := domain.ReceivedMessage{ID: m.ID, Session: c.session, From: c.from, To: c.to, Text: m.Text, Timestamp: m.Timestamp}
 	if m.Media != nil {
-		if c.provider != "openai" || c.transcriber == "" || m.Text != "" || audioExtension(m) == "" {
+		if c.transcriber == "" || m.Text != "" || audioExtension(m) == "" {
 			return "", m
 		}
 		want.Media = m.Media
-	} else if strings.TrimSpace(m.Text) == "" || c.provider == "openai" && c.model == "" {
+	} else if strings.TrimSpace(m.Text) == "" || c.provider == "whisper" || c.provider == "openai" && c.model == "" {
 		return "", m
 	}
 	// Compare exact dispatcher bytes. Any extra protected/group metadata,

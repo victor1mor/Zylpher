@@ -165,6 +165,8 @@ func testChatwootReply(t *testing.T, db *sql.DB, open func() *sql.DB, route inte
 			strings.Replace(older, `"conversation_id":11`, `"conversation_id":12`, 1),
 			strings.Replace(older, `"message_type":0`, `"message_type":null`, 1),
 			strings.Replace(older, `"message_type":0`, `"message_type":0,"private":true`, 1),
+			strings.Replace(older, `"message_type":0`, `"message_type":0,"status":"pending"`, 1),
+			strings.Replace(older, `"message_type":0`, `"message_type":0,"status":"failed"`, 1),
 			`{"payload":[` + original + "," + original + `]}`,
 			`{"payload":[` + original + "," + answer + `]}`,
 		} {

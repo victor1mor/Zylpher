@@ -379,7 +379,11 @@ func (d *Dispatcher) deliverNext(ctx context.Context, log *slog.Logger) (time.Du
 	err = q.attempt(attemptCtx, body)
 	cancel()
 	if err == nil {
-		_, err = q.db.ExecContext(ctx, "DELETE FROM webhook_outbox WHERE id = ?", id)
+		// An acknowledged delivery must survive graceful shutdown. The worker
+		// still owns this row and Close waits for Run to finish.
+		ackCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer stop()
+		_, err = q.db.ExecContext(ackCtx, "DELETE FROM webhook_outbox WHERE id = ?", id)
 		return 0, err
 	}
 	if ctx.Err() != nil {
